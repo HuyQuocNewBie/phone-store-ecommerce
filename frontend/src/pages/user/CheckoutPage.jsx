@@ -606,7 +606,7 @@ const CheckoutPage = () => {
         shipping_method:  shippingMethodLabel,
         paymentMethod:    paymentMethod,
         payment_method:   paymentMethod,
-        TrangThaiDonHang: ORDER_STATUS.CHO_XAC_NHAN,
+        TrangThaiDonHang: paymentMethod === 'COD' ? ORDER_STATUS.CHO_XAC_NHAN : ORDER_STATUS.CHO_THANH_TOAN,
         items: items.map((it) => ({
           MaSanPham: it.MaSanPham,
           MaBienThe: it.MaBienThe || null,
@@ -628,7 +628,9 @@ const CheckoutPage = () => {
 
         notifyOrderStatusChanged({
           orderId: newOrderId,
-          status: orderData?.TrangThaiDonHang || ORDER_STATUS.CHO_XAC_NHAN,
+          status:
+            orderData?.TrangThaiDonHang ||
+            (paymentMethod === 'COD' ? ORDER_STATUS.CHO_XAC_NHAN : ORDER_STATUS.CHO_THANH_TOAN),
           source: 'checkout',
         });
 

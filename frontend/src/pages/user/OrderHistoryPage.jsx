@@ -10,13 +10,14 @@ import { notifyOrderStatusChanged, subscribeOrderStatusChanges } from '../../uti
 
 /* ─── Tabs Trạng Thái Đơn Hàng ────────────────────────────────────────────── */
 const ORDER_TABS = [
-  { id: 'ALL',        label: 'Tất cả',       icon: 'receipt_long' },
-  { id: 'PENDING',    label: 'Chờ xác nhận', icon: 'schedule' },
-  { id: 'PROCESSING', label: 'Đang xử lý',   icon: 'inventory_2' },
-  { id: 'SHIPPING',   label: 'Đang giao',    icon: 'local_shipping' },
-  { id: 'DELIVERED',  label: 'Hoàn thành',   icon: 'task_alt' },
-  { id: 'RETURN',     label: 'Đổi trả',      icon: 'assignment_return' },
-  { id: 'CANCELLED',  label: 'Đã hủy',       icon: 'cancel' },
+  { id: 'ALL',        label: 'Tất cả',         icon: 'receipt_long' },
+  { id: 'UNPAID',     label: 'Chờ thanh toán', icon: 'credit_card' },
+  { id: 'PENDING',    label: 'Chờ xác nhận',   icon: 'schedule' },
+  { id: 'PROCESSING', label: 'Đang xử lý',     icon: 'inventory_2' },
+  { id: 'SHIPPING',   label: 'Đang giao',      icon: 'local_shipping' },
+  { id: 'DELIVERED',  label: 'Hoàn thành',     icon: 'task_alt' },
+  { id: 'RETURN',     label: 'Đổi trả',        icon: 'assignment_return' },
+  { id: 'CANCELLED',  label: 'Đã hủy',         icon: 'cancel' },
 ];
 
 /* ─── 5 Bước Stepper Timeline Theo TrangThaiDonHang ──────────────────────── */
@@ -56,6 +57,9 @@ const getVisiblePageNumbers = (currentPage, totalPages) => {
 };
 
 /* ─── Status Helpers ─────────────────────────────────────────────────────── */
+const isOrderWaitingPayment = (status) =>
+  ['Chờ thanh toán', 'ChoThanhToan'].includes(status);
+
 const isOrderCancellable = (status) =>
   ['Chờ xác nhận', 'ChoXacNhan', 'Chờ thanh toán', 'ChoThanhToan'].includes(status);
 
@@ -72,7 +76,10 @@ const isOrderCancelled = (status) =>
   ['Đã hủy', 'DaHuy'].includes(status);
 
 const getTabKeyForStatus = (status) => {
-  if (['Chờ xác nhận', 'ChoXacNhan', 'Chờ thanh toán', 'ChoThanhToan'].includes(status)) {
+  if (['Chờ thanh toán', 'ChoThanhToan'].includes(status)) {
+    return 'UNPAID';
+  }
+  if (['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status)) {
     return 'PENDING';
   }
   if (['Đang xử lý', 'DangXuLy', 'DaXacNhan', 'Đã xác nhận', 'DangDongGoi', 'Đang đóng gói'].includes(status)) {
@@ -191,10 +198,10 @@ const getStatusInfo = (status) => {
     case 'Chờ thanh toán':
     case 'ChoThanhToan':
       return {
-        label: 'CHỜ THANH TOÁN',
+        label: 'Chờ thanh toán',
         icon: 'credit_card',
-        badgeClass: 'bg-purple-500/10 text-purple-600 border border-purple-500/20',
-        dotClass: 'bg-purple-500 animate-pulse',
+        badgeClass: 'bg-orange-500/15 text-orange-700 border border-orange-500/30',
+        dotClass: 'bg-orange-500 animate-pulse',
       };
     case 'DaXacNhan':
     case 'Đã xác nhận':
@@ -1786,6 +1793,7 @@ const OrderHistoryPage = () => {
   const [returnTargetOrder, setReturnTargetOrder] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
   const [reorderingOrderId, setReorderingOrderId] = useState(null);
+  const [retryingPaymentOrderId, setRetryingPaymentOrderId] = useState(null);
   const [reviewOrder, setReviewOrder] = useState(null);
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -1919,6 +1927,7 @@ const OrderHistoryPage = () => {
   const tabCounts = useMemo(() => {
     const counts = {
       ALL: allOrdersForCounts.length,
+      UNPAID: 0,
       PENDING: 0,
       PROCESSING: 0,
       SHIPPING: 0,
@@ -2008,6 +2017,50 @@ const OrderHistoryPage = () => {
       toast.error(error.response?.data?.message || 'Sản phẩm hiện không khả dụng để mua lại.');
     } finally {
       setReorderingOrderId(null);
+    }
+  };
+
+  /* ── 8. Thanh toán lại đơn hàng Online (ZaloPay / VNPay) khi ở trạng thái ChoThanhToan ── */
+  const handleRetryPayment = async (order) => {
+    if (!order || !order.MaDonHang) return;
+    const orderId = order.MaDonHang;
+    const methodUpper = String(order.PhuongThucThanhToan || '').toUpperCase();
+    const isVnpay = methodUpper.includes('VNPAY') || methodUpper.includes('VN PAY');
+    const gatewayLabel = isVnpay ? 'VNPay' : 'ZaloPay';
+    const endpoint = isVnpay ? '/payment/create-vnpay' : '/payment/create-zalopay';
+
+    setRetryingPaymentOrderId(orderId);
+    toast.loading(`Đang tạo liên kết thanh toán ${gatewayLabel}...`, { id: `retry-pay-${orderId}` });
+
+    try {
+      const res = await api.post(endpoint, {
+        orderId,
+        amount: Number(order.TongTien) > 0 ? Number(order.TongTien) : undefined,
+        orderInfo: `Thanh toan don hang #${orderId}`,
+      });
+      toast.dismiss(`retry-pay-${orderId}`);
+
+      const payUrl =
+        res.data?.payUrl ||
+        res.data?.paymentUrl ||
+        res.data?.order_url ||
+        res.data?.data?.payUrl ||
+        res.data?.url;
+
+      if (res.data?.success && payUrl) {
+        toast.success(`Đang chuyển hướng tới cổng thanh toán ${gatewayLabel}...`);
+        window.location.href = payUrl;
+      } else {
+        toast.error(res.data?.message || `Không thể khởi tạo liên kết thanh toán ${gatewayLabel}.`);
+      }
+    } catch (error) {
+      toast.dismiss(`retry-pay-${orderId}`);
+      console.error('Lỗi khi thanh toán lại:', error);
+      toast.error(
+        error.response?.data?.message || `Không thể kết nối cổng thanh toán ${gatewayLabel}. Vui lòng thử lại!`
+      );
+    } finally {
+      setRetryingPaymentOrderId(null);
     }
   };
 
@@ -2327,6 +2380,28 @@ const OrderHistoryPage = () => {
                               {isExpanded ? 'expand_less' : 'expand_more'}
                             </span>
                           </button>
+
+                          {/* Thanh toán lại khi đơn đang Chờ thanh toán (ZaloPay / VNPay) */}
+                          {isOrderWaitingPayment(order.TrangThaiDonHang) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRetryPayment(order)}
+                              disabled={retryingPaymentOrderId === order.MaDonHang}
+                              className="px-unit-md py-unit-xs bg-orange-500 hover:bg-orange-600 text-white font-body-md text-body-md font-bold rounded-xl transition-all flex items-center gap-unit-2xs shadow-sm active:scale-95 disabled:opacity-60"
+                              title="Thanh toán lại đơn hàng trực tuyến"
+                            >
+                              <span
+                                className={`material-symbols-outlined text-base leading-none ${
+                                  retryingPaymentOrderId === order.MaDonHang ? 'animate-spin' : ''
+                                }`}
+                              >
+                                {retryingPaymentOrderId === order.MaDonHang ? 'progress_activity' : 'credit_card'}
+                              </span>
+                              <span>
+                                {retryingPaymentOrderId === order.MaDonHang ? 'Đang kết nối...' : 'Thanh toán lại'}
+                              </span>
+                            </button>
+                          )}
 
                           {/* Hủy đơn khi Chờ xác nhận hoặc Chờ thanh toán */}
                           {isOrderCancellable(order.TrangThaiDonHang) && (

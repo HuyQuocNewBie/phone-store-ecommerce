@@ -301,7 +301,7 @@ const updateOrderStatus = async (req, res, next) => {
     if (!targetStatus) {
       return res.status(400).json({
         success: false,
-        message: `Trạng thái '${rawTarget}' không hợp lệ. Các trạng thái chuẩn: ChoXacNhan, DaXacNhan, DangDongGoi, DangGiao, DaGiao, DaHuy`
+        message: `Trạng thái '${rawTarget}' không hợp lệ. Các trạng thái chuẩn: ChoThanhToan, ChoXacNhan, DaXacNhan, DangDongGoi, DangGiao, DaGiao, DaHuy`
       });
     }
 
@@ -323,6 +323,16 @@ const updateOrderStatus = async (req, res, next) => {
     }
 
     const order = existing[0];
+    const currentCanonical = normalizeOrderStatus(order.TrangThaiDonHang);
+
+    if (currentCanonical === ORDER_STATUS.CHO_THANH_TOAN && targetStatus !== ORDER_STATUS.DA_HUY) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Đơn hàng chưa hoàn tất thanh toán trực tuyến (Chờ thanh toán). Quản trị viên không thể duyệt đơn chưa thanh toán.'
+      });
+    }
+
     const transition = canTransitionOrderStatus(order.TrangThaiDonHang, targetStatus);
 
     if (!transition.valid) {

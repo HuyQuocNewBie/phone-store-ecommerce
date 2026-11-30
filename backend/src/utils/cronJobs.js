@@ -1,11 +1,12 @@
 const cron = require('node-cron');
 const { pool } = require('../../config/db');
+const { ORDER_STATUS, STATUS_DB_GROUPS } = require('./orderStatus');
 const { restoreOrderItemStock } = require('./variantStockHelper');
 
 /**
- * Tự động hủy các đơn hàng ở trạng thái 'Chờ thanh toán' quá hạn 30 phút.
- * - Cập nhật TrangThaiDonHang = 'Đã hủy'
- * - Cập nhật lichsumuahang = 'Đã hủy' (nếu có)
+ * Tự động hủy các đơn hàng ở trạng thái 'ChoThanhToan' ('Chờ thanh toán') quá hạn 30 phút.
+ * - Cập nhật TrangThaiDonHang = 'DaHuy'
+ * - Cập nhật lichsumuahang = 'DaHuy' (nếu có)
  * - Hoàn trả tồn kho cho sản phẩm (TonKho = TonKho + SoLuong)
  * - Nếu sản phẩm trước đó có TrangThai = 'HetHang' mà TonKho > 0 -> chuyển về 'DangBan'
  * - Ghi log vào lichsutonkho với LoaiBienDong = 'HuyDon'
@@ -13,12 +14,15 @@ const { restoreOrderItemStock } = require('./variantStockHelper');
  */
 const cancelExpiredOrders = async () => {
   try {
-    // 1. Tìm các đơn hàng 'Chờ thanh toán' đã quá 30 phút
+    const waitingPaymentStatuses = STATUS_DB_GROUPS[ORDER_STATUS.CHO_THANH_TOAN];
+
+    // 1. Tìm các đơn hàng 'ChoThanhToan' / 'Chờ thanh toán' đã quá 30 phút
     const [expiredOrders] = await pool.query(
       `SELECT MaDonHang, MaVoucher, NgayMuaHang 
        FROM donhang 
-       WHERE TrangThaiDonHang = 'Chờ thanh toán' 
-         AND NgayMuaHang < NOW() - INTERVAL 30 MINUTE`
+       WHERE TrangThaiDonHang IN (?) 
+         AND NgayMuaHang < NOW() - INTERVAL 30 MINUTE`,
+      [waitingPaymentStatuses]
     );
 
     if (!expiredOrders || expiredOrders.length === 0) {
@@ -34,16 +38,16 @@ const cancelExpiredOrders = async () => {
         connection = await pool.getConnection();
         await connection.beginTransaction();
 
-        // Cập nhật trạng thái đơn hàng thành 'Đã hủy'
+        // Cập nhật trạng thái đơn hàng thành 'DaHuy'
         await connection.query(
-          `UPDATE donhang SET TrangThaiDonHang = 'Đã hủy' WHERE MaDonHang = ?`,
-          [order.MaDonHang]
+          `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
+          [ORDER_STATUS.DA_HUY, order.MaDonHang]
         );
 
         // Cập nhật bảng lichsumuahang nếu có
         await connection.query(
-          `UPDATE lichsumuahang SET TrangThai = 'Đã hủy' WHERE MaDonHang = ?`,
-          [order.MaDonHang]
+          `UPDATE lichsumuahang SET TrangThai = ? WHERE MaDonHang = ?`,
+          [ORDER_STATUS.DA_HUY, order.MaDonHang]
         );
 
         // Lấy chi tiết các sản phẩm của đơn hàng để hoàn trả kho theo đúng MaBienThe
@@ -64,8 +68,18 @@ const cancelExpiredOrders = async () => {
           });
         }
 
-        // Hoàn trả voucher nếu có áp dụng
-        if (order.MaVoucher) {
+        // Hoàn trả toàn bộ voucher đã áp dụng (donhang_voucher hoặc fallback MaVoucher)
+        const [usedVouchers] = await connection.query(
+          `SELECT MaVoucher FROM donhang_voucher WHERE MaDonHang = ?`,
+          [order.MaDonHang]
+        );
+        if (usedVouchers.length > 0) {
+          const voucherIds = usedVouchers.map((v) => v.MaVoucher);
+          await connection.query(
+            `UPDATE voucher SET SoLuong = SoLuong + 1 WHERE MaVoucher IN (?)`,
+            [voucherIds]
+          );
+        } else if (order.MaVoucher) {
           await connection.query(
             `UPDATE voucher SET SoLuong = SoLuong + 1 WHERE MaVoucher = ?`,
             [order.MaVoucher]

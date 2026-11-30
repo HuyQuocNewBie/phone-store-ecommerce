@@ -542,10 +542,16 @@ const createOrder = async (req, res, next) => {
       paymentMethodCode = 'COD';
     }
 
-    // Ép gán trạng thái khởi tạo chuẩn 'ChoXacNhan' cho mọi đơn hàng mới (cả COD và Thanh toán Online)
-    const initialOrderStatus = ORDER_STATUS.CHO_XAC_NHAN;
+    const isOnlinePayment = paymentMethodCode === 'VNPAY' || paymentMethodCode === 'ZALOPAY';
 
-    // 5. Tạo đơn hàng trong bảng `donhang` với TrangThaiDonHang = 'ChoXacNhan'
+    // Chuẩn hóa trạng thái khởi tạo:
+    // - Thanh toán Online (ZaloPay / VNPay): 'ChoThanhToan' (chỉ chuyển 'ChoXacNhan' khi callback/IPN xác thực thành công)
+    // - Thanh toán COD: 'ChoXacNhan'
+    const initialOrderStatus = isOnlinePayment
+      ? ORDER_STATUS.CHO_THANH_TOAN
+      : ORDER_STATUS.CHO_XAC_NHAN;
+
+    // 5. Tạo đơn hàng trong bảng `donhang` với TrangThaiDonHang tương ứng ('ChoThanhToan' cho Online, 'ChoXacNhan' cho COD)
     // Lưu giá trị shippingFee vào cột `PhiShip` trong bảng `donhang`
     const [donHangResult] = await connection.query(
       `INSERT INTO donhang 
@@ -665,29 +671,28 @@ const createOrder = async (req, res, next) => {
 
     const orderCode = formatOrderCode(maDonHang, new Date());
 
-    // Thông báo cho Admin (VaiTroNhan = 1) có đơn hàng mới cần xác nhận
-    const totalQty = orderItemsDetails.reduce((sum, i) => sum + Number(i.SoLuong || 0), 0);
-    const itemSummary = orderItemsDetails
-      .slice(0, 3)
-      .map((i) => `${i.VariantLabel} x${i.SoLuong}`)
-      .join(', ');
-    await pushNotification({
-      vaiTroNhan: 1,
-      tieuDe: `Đơn hàng mới ${orderCode} chờ xác nhận`,
-      noiDung: `Khách hàng ${finalTenNguoiNhan} (${finalSoDienThoai}) vừa đặt ${totalQty} sản phẩm: ${itemSummary}${orderItemsDetails.length > 3 ? ', ...' : ''}. Tổng tiền: ${formatVND(tongTien)} - Thanh toán: ${paymentMethodCode}.`,
-      loaiThongBao: 'DonHang',
-      lienKet: '/admin/orders'
-    });
+    // 12. Thông báo cho Admin & Gửi Email hóa đơn theo phương thức thanh toán:
+    // - NẾU COD: Bắn thông báo đơn hàng mới cho Admin (VaiTroNhan = 1) và gửi email hóa đơn ngay lập tức.
+    // - NẾU ONLINE (VNPAY / ZALOPAY): Đơn đang ở 'ChoThanhToan', CHỈ bắn thông báo Admin & gửi email sau khi callback/IPN thanh toán thành công.
+    if (!isOnlinePayment) {
+      const totalQty = orderItemsDetails.reduce((sum, i) => sum + Number(i.SoLuong || 0), 0);
+      const itemSummary = orderItemsDetails
+        .slice(0, 3)
+        .map((i) => `${i.VariantLabel} x${i.SoLuong}`)
+        .join(', ');
+      await pushNotification({
+        vaiTroNhan: 1,
+        tieuDe: `Đơn hàng mới ${orderCode} chờ xác nhận`,
+        noiDung: `Khách hàng ${finalTenNguoiNhan} (${finalSoDienThoai}) vừa đặt ${totalQty} sản phẩm: ${itemSummary}${orderItemsDetails.length > 3 ? ', ...' : ''}. Tổng tiền: ${formatVND(tongTien)} - Thanh toán: ${paymentMethodCode}.`,
+        loaiThongBao: 'DonHang',
+        lienKet: '/admin/orders'
+      });
 
-    // 12. Gửi Email hóa đơn theo phương thức thanh toán:
-    // - NẾU phuongThucThanhToan === 'COD': Tiếp tục gọi hàm sendInvoiceEmail(orderId) ngay lập tức.
-    // - NẾU phuongThucThanhToan LÀ 'VNPAY' HOẶC 'ZALOPAY': Chỉ gửi email sau khi xác nhận giao dịch thanh toán thành công qua callback.
-    if (paymentMethodCode === 'COD') {
       sendInvoiceEmail(maDonHang).catch((err) =>
         console.error(`[sendInvoiceEmail] Lỗi gửi email hóa đơn COD cho đơn hàng #${maDonHang}:`, err)
       );
     } else {
-      console.log(`[orderController] Đơn hàng #${maDonHang} (${paymentMethodCode}): Khởi tạo ở trạng thái "${initialOrderStatus}", chờ callback thanh toán để gửi email hóa đơn.`);
+      console.log(`[orderController] Đơn hàng #${maDonHang} (${paymentMethodCode}): Khởi tạo ở trạng thái "${initialOrderStatus}", chờ callback thanh toán thành công để chuyển sang "${ORDER_STATUS.CHO_XAC_NHAN}", thông báo Admin và gửi email hóa đơn.`);
     }
 
     return res.status(201).json({
@@ -1338,17 +1343,19 @@ const cancelOrder = async (req, res, next) => {
     }
 
     const order = orders[0];
+    const normalizedStatus = normalizeOrderStatus(order.TrangThaiDonHang);
     const isCancellable =
       CANCELLABLE_RAW_STATUSES.includes(order.TrangThaiDonHang) ||
-      normalizeOrderStatus(order.TrangThaiDonHang) === ORDER_STATUS.CHO_XAC_NHAN;
+      normalizedStatus === ORDER_STATUS.CHO_THANH_TOAN ||
+      normalizedStatus === ORDER_STATUS.CHO_XAC_NHAN;
 
-    // 2. Kiểm tra trạng thái đơn hàng (chỉ cho phép hủy khi ở bước 1 'ChoXacNhan' / chờ xác nhận)
+    // 2. Kiểm tra trạng thái đơn hàng (cho phép hủy khi đang ở 'ChoThanhToan' hoặc 'ChoXacNhan')
     if (!isCancellable) {
       await connection.rollback();
       connection.release();
       return res.status(400).json({
         success: false,
-        message: `Chỉ có thể hủy đơn hàng khi đang ở trạng thái chờ xác nhận (${ORDER_STATUS.CHO_XAC_NHAN}). Đơn hàng hiện tại: "${order.TrangThaiDonHang}".`
+        message: `Chỉ có thể hủy đơn hàng khi đang ở trạng thái chờ thanh toán (${ORDER_STATUS.CHO_THANH_TOAN}) hoặc chờ xác nhận (${ORDER_STATUS.CHO_XAC_NHAN}). Đơn hàng hiện tại: "${order.TrangThaiDonHang}".`
       });
     }
 

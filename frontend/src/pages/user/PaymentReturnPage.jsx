@@ -237,7 +237,7 @@ const PaymentReturnPage = () => {
         if (resData?.data?.orderId || resData?.orderId) {
           notifyOrderStatusChanged({
             orderId: resData?.data?.orderId || resData?.orderId,
-            status: resData?.data?.orderStatus || ORDER_STATUS.CHO_XAC_NHAN,
+            status: resData?.data?.orderStatus || (paymentOk ? ORDER_STATUS.CHO_XAC_NHAN : ORDER_STATUS.CHO_THANH_TOAN),
             source: 'payment_return',
           });
         }
@@ -305,8 +305,11 @@ const PaymentReturnPage = () => {
   // Số tiền giảm giá từ ZaloPay (nếu có)
   const discountAmountNum = Number(discountamount || data.discountAmount || 0);
 
-  // Trạng thái đơn hàng (hiển thị thân thiện, mặc định 'ChoXacNhan' -> 'Chờ xác nhận')
-  const rawOrderStatus = data.orderStatus || orderInfo?.TrangThaiDonHang || ORDER_STATUS.CHO_XAC_NHAN;
+  // Trạng thái đơn hàng (thành công: 'ChoXacNhan' -> 'Chờ xác nhận'; thất bại/hủy: 'ChoThanhToan' -> 'Chờ thanh toán')
+  const rawOrderStatus =
+    data.orderStatus ||
+    orderInfo?.TrangThaiDonHang ||
+    (isSuccess ? ORDER_STATUS.CHO_XAC_NHAN : ORDER_STATUS.CHO_THANH_TOAN);
   const orderStatus = getOrderStatusDisplayLabel(rawOrderStatus);
 
   // Phương thức chi tiết qua ZaloPay
@@ -396,7 +399,7 @@ const PaymentReturnPage = () => {
   // Thông báo chi tiết lý do thất bại
   const getFailureReason = () => {
     if (zaloStatus === '-49' || String(zaloStatus) === '-49') {
-      return 'Giao dịch đã bị hủy bởi người dùng trên ứng dụng ZaloPay. Đơn hàng của bạn vẫn được lưu lại an toàn với trạng thái "Chờ xác nhận".';
+      return 'Giao dịch đã bị hủy bởi người dùng trên ứng dụng ZaloPay. Đơn hàng của bạn vẫn được lưu lại an toàn với trạng thái "Chờ thanh toán".';
     }
     if (result?.message) {
       return result.message;
@@ -404,7 +407,7 @@ const PaymentReturnPage = () => {
     if (error) {
       return error;
     }
-    return 'Giao dịch qua cổng thanh toán ZaloPay không thành công hoặc đã bị gián đoạn. Đơn hàng của bạn vẫn được lưu trữ với trạng thái "Chờ xác nhận".';
+    return `Giao dịch qua cổng thanh toán ${gatewayName} không thành công hoặc đã bị gián đoạn. Đơn hàng của bạn vẫn được lưu trữ với trạng thái "Chờ thanh toán".`;
   };
 
   return (
@@ -585,9 +588,9 @@ const PaymentReturnPage = () => {
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                   isSuccess
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-orange-50 text-orange-700 border border-orange-200'
                 }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${isSuccess ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${isSuccess ? 'bg-emerald-500' : 'bg-orange-500'}`} />
                   {orderStatus}
                 </span>
               </div>
@@ -638,7 +641,7 @@ const PaymentReturnPage = () => {
                   {retrying ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Đang kết nối lại ZaloPay...</span>
+                      <span>Đang kết nối lại {gatewayName}...</span>
                     </>
                   ) : (
                     <>

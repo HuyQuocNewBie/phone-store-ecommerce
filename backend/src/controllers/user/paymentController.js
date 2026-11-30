@@ -6,6 +6,9 @@ const {
 const { pool } = require('../../../config/db');
 const { sendInvoiceEmail } = require('../../utils/mailer');
 const { ORDER_STATUS, normalizeOrderStatus } = require('../../utils/orderStatus');
+const { pushNotification } = require('../../utils/notificationHelper');
+const { formatOrderCode } = require('../../utils/formatters');
+const { formatVariantLabel, formatVND } = require('../../utils/variantStockHelper');
 const crypto = require('crypto');
 
 // Bảng ánh xạ phương thức thanh toán chuẩn số integer
@@ -137,8 +140,59 @@ const getPaymentMethodId = async (name = 'Zalo', fallbackId = 3) => {
 };
 
 /**
+ * Helper: Bắn thông báo cho Admin (VaiTroNhan = 1) khi đơn hàng Online thanh toán thành công
+ * và chuyển từ 'ChoThanhToan' -> 'ChoXacNhan'
+ */
+const notifyAdminNewPaidOrder = async (order, paymentMethodCode) => {
+  if (!order || !order.MaDonHang) return;
+  try {
+    const orderCode = formatOrderCode(order.MaDonHang, order.NgayMuaHang || new Date());
+    const [detailRows] = await pool.query(
+      `SELECT ct.SoLuong, ct.DungLuong, ct.MauSac, sp.TenSanPham, bt.MaSKU,
+              bt.MauSac AS MauSacBienThe, bt.DungLuong AS DungLuongBienThe
+       FROM chitietdonhang ct
+       LEFT JOIN sanpham sp ON ct.MaSanPham = sp.MaSanPham
+       LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+       WHERE ct.MaDonHang = ?
+       ORDER BY ct.MaChiTietDonHang ASC`,
+      [order.MaDonHang]
+    );
+
+    const totalQty = detailRows.reduce((sum, r) => sum + Number(r.SoLuong || 0), 0);
+    const itemSummary = detailRows
+      .slice(0, 3)
+      .map((r) => {
+        const label = formatVariantLabel(
+          r.TenSanPham || 'Sản phẩm',
+          r.MauSacBienThe || r.MauSac,
+          r.DungLuongBienThe || r.DungLuong,
+          r.MaSKU
+        );
+        return `${label} x${r.SoLuong}`;
+      })
+      .join(', ');
+
+    const customerName = order.TenNguoiNhan || 'Khách hàng';
+    const customerPhone = order.SoDienThoai ? ` (${order.SoDienThoai})` : '';
+    const methodLabel = paymentMethodCode || 'ONLINE';
+
+    await pushNotification({
+      vaiTroNhan: 1,
+      tieuDe: `Đơn hàng mới ${orderCode} chờ xác nhận`,
+      noiDung: `Khách hàng ${customerName}${customerPhone} đã thanh toán thành công ${totalQty} sản phẩm${itemSummary ? `: ${itemSummary}${detailRows.length > 3 ? ', ...' : ''}` : ''}. Tổng tiền: ${formatVND(order.TongTien)} - Thanh toán: ${methodLabel}.`,
+      loaiThongBao: 'DonHang',
+      lienKet: '/admin/orders'
+    });
+  } catch (notifyErr) {
+    console.error(`[notifyAdminNewPaidOrder] Lỗi gửi thông báo Admin cho đơn hàng #${order.MaDonHang}:`, notifyErr.message);
+  }
+};
+
+/**
  * Helper xử lý cập nhật trạng thái đơn hàng và lưu log giao dịch khi thanh toán thành công
  * Đảm bảo tính IDEMPOTENCY (không trùng lặp nếu callback/IPN gọi nhiều lần)
+ * - Chuyển đơn 'ChoThanhToan' -> 'ChoXacNhan'
+ * - Bắn thông báo đơn hàng mới chờ xác nhận cho Admin (chỉ 1 lần)
  * 
  * @param {Object} params
  * @param {string|number} params.orderId - Mã đơn hàng
@@ -155,14 +209,12 @@ const processSuccessfulPayment = async (params) => {
     orderId,
     amount,
     paymentMethodId,
-    transactionNo,
-    bankCode,
     phuongThucThanhToan,
     paymentMethod
   } = params || {};
 
-  const order = await findOrderById(orderId);
-  if (!order) {
+  const initialOrder = await findOrderById(orderId);
+  if (!initialOrder) {
     throw new Error(`Không tìm thấy đơn hàng #${orderId} trong hệ thống`);
   }
 
@@ -181,124 +233,152 @@ const processSuccessfulPayment = async (params) => {
     (rawMethod === 'ZALO' || rawMethod === '4' ? 3 : (rawMethod === 'VN PAY' || rawMethod === '2' ? 2 : (typeof paymentMethodId === 'number' && [1, 2, 3].includes(paymentMethodId) ? paymentMethodId : 1)))
   );
 
-  // 1. Kiểm tra Idempotency: nếu đơn hàng đã có bản ghi thanh toán thành công với phương thức này
-  const [existingPayments] = await pool.query(
-    `SELECT MaThanhToan, MaTrangThaiThanhToan, MaPhuongThucThanhToan 
-     FROM thanhtoan 
-     WHERE MaDonHang = ? AND MaPhuongThucThanhToan = ? AND MaTrangThaiThanhToan = 1 
-     LIMIT 1`,
-    [order.MaDonHang, maPhuongThucId]
-  );
+  const paymentMethodCode = maPhuongThucId === 2 ? 'VNPAY' : (maPhuongThucId === 3 ? 'ZALOPAY' : 'COD');
 
-  // Giữ nguyên trạng thái chuẩn (mới tạo là 'ChoXacNhan'; chỉ chuẩn hóa nếu là chuỗi cũ chưa xác nhận; không ghi đè nấc tiến trình cao hơn)
-  const normalizedCurrent = normalizeOrderStatus(order.TrangThaiDonHang);
-  const preservedOrderStatus = normalizedCurrent || ORDER_STATUS.CHO_XAC_NHAN;
-
-  if (order.TrangThaiDonHang !== preservedOrderStatus) {
-    await pool.query(
-      `UPDATE donhang 
-       SET TrangThaiDonHang = ? 
-       WHERE MaDonHang = ?`,
-      [preservedOrderStatus, order.MaDonHang]
-    );
-    order.TrangThaiDonHang = preservedOrderStatus;
-  }
-
-  if (existingPayments.length > 0) {
-    return {
-      order,
-      isNewRecord: false,
-      maThanhToan: existingPayments[0].MaThanhToan
-    };
-  }
-
-  // 2. Lưu bản ghi vào thanhtoan và lichsumuahang bằng Database Transaction
+  // Khóa dòng đơn hàng trong Database Transaction để đảm bảo Idempotency tuyệt đối giữa Return URL và IPN
   const connection = await pool.getConnection();
+  let updatedOrder = null;
+  let isNewRecord = false;
+  let maThanhToan = null;
+  let shouldNotifyAdmin = false;
+
   try {
     await connection.beginTransaction();
 
-    // Bảo đảm TrangThaiDonHang chuẩn (mặc định 'ChoXacNhan', giữ nguyên nếu đã xác nhận/đóng gói/đang giao)
-    await connection.query(
-      `UPDATE donhang 
-       SET TrangThaiDonHang = ? 
-       WHERE MaDonHang = ?`,
-      [preservedOrderStatus, order.MaDonHang]
-    );
-    order.TrangThaiDonHang = preservedOrderStatus;
-
-    const finalAmount = Number(amount) > 0 ? Number(amount) : Number(order.TongTien);
-    let userId = order.MaNguoiDung;
-    if (!userId) {
-      const [uRows] = await connection.query(`SELECT MaNguoiDung FROM nguoidung LIMIT 1`);
-      userId = uRows.length > 0 ? uRows[0].MaNguoiDung : 3;
-    }
-
-    // Kiểm tra xem đã có bản ghi trong thanhtoan cho đơn hàng này chưa (ví dụ lúc tạo đơn MaTrangThaiThanhToan = 2)
-    const [pendingPayments] = await connection.query(
-      `SELECT MaThanhToan FROM thanhtoan WHERE MaDonHang = ? LIMIT 1`,
-      [order.MaDonHang]
+    const [lockedRows] = await connection.query(
+      `SELECT MaDonHang, MaNguoiDung, TongTien, TrangThaiDonHang, TenNguoiNhan, SoDienThoai, DiaChiGiaoHang, PhiShip, SoTienGiam, NgayMuaHang
+       FROM donhang
+       WHERE MaDonHang = ?
+       FOR UPDATE`,
+      [initialOrder.MaDonHang]
     );
 
-    let maThanhToan;
+    const order = lockedRows.length > 0 ? lockedRows[0] : initialOrder;
+    const normalizedCurrent = normalizeOrderStatus(order.TrangThaiDonHang);
+    // Chỉ chuyển 'ChoThanhToan' -> 'ChoXacNhan'; giữ nguyên nếu đơn đã được chuyển sang nấc tiến trình cao hơn
+    const wasWaitingPayment = !normalizedCurrent || normalizedCurrent === ORDER_STATUS.CHO_THANH_TOAN;
+    const nextOrderStatus = wasWaitingPayment ? ORDER_STATUS.CHO_XAC_NHAN : normalizedCurrent;
 
-    if (pendingPayments.length > 0) {
-      maThanhToan = pendingPayments[0].MaThanhToan;
-      await connection.query(
-        `UPDATE thanhtoan 
-         SET MaTrangThaiThanhToan = 1,
-             SoTien = ?,
-             NgayThanhToan = NOW(),
-             MaPhuongThucThanhToan = ?
-         WHERE MaThanhToan = ?`,
-        [finalAmount, maPhuongThucId, maThanhToan]
-      );
+    // 1. Kiểm tra Idempotency: nếu đơn hàng đã có bản ghi thanh toán thành công với phương thức này
+    const [existingPayments] = await connection.query(
+      `SELECT MaThanhToan, MaTrangThaiThanhToan, MaPhuongThucThanhToan 
+       FROM thanhtoan 
+       WHERE MaDonHang = ? AND MaPhuongThucThanhToan = ? AND MaTrangThaiThanhToan = 1 
+       LIMIT 1`,
+      [order.MaDonHang, maPhuongThucId]
+    );
+
+    if (existingPayments.length > 0) {
+      if (order.TrangThaiDonHang !== nextOrderStatus) {
+        await connection.query(
+          `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
+          [nextOrderStatus, order.MaDonHang]
+        );
+        await connection.query(
+          `UPDATE lichsumuahang SET TrangThai = ? WHERE MaDonHang = ?`,
+          [nextOrderStatus, order.MaDonHang]
+        );
+      }
+
+      order.TrangThaiDonHang = nextOrderStatus;
+      updatedOrder = order;
+      isNewRecord = false;
+      maThanhToan = existingPayments[0].MaThanhToan;
+      shouldNotifyAdmin = wasWaitingPayment;
+
+      await connection.commit();
+      connection.release();
     } else {
-      // Lưu bản ghi mới vào bảng thanhtoan (MaTrangThaiThanhToan = 1: Thành công)
-      const [insertThanhToan] = await connection.query(
-        `INSERT INTO thanhtoan (MaDonHang, MaNguoiDung, SoTien, NgayThanhToan, MaTrangThaiThanhToan, MaPhuongThucThanhToan) VALUES (?, ?, ?, NOW(), ?, ?)`,
-        [order.MaDonHang, userId, finalAmount, 1, maPhuongThucId]
-      );
-      maThanhToan = insertThanhToan.insertId;
-    }
-
-    // Cập nhật hoặc lưu bản ghi vào bảng lichsumuahang đồng bộ với preservedOrderStatus
-    const [existingHistory] = await connection.query(
-      `SELECT MaLichSuMuaHang FROM lichsumuahang WHERE MaDonHang = ? LIMIT 1`,
-      [order.MaDonHang]
-    );
-
-    if (existingHistory.length > 0) {
+      // 2. Cập nhật TrangThaiDonHang sang 'ChoXacNhan' (hoặc giữ nguyên nấc cao hơn)
       await connection.query(
-        `UPDATE lichsumuahang 
-         SET TrangThai = ?,
-             MaPhuongThucThanhToan = ?,
-             MaThanhToan = ?,
-             TongTien = ?
-         WHERE MaLichSuMuaHang = ?`,
-        [preservedOrderStatus, maPhuongThucId, maThanhToan, Number(order.TongTien), existingHistory[0].MaLichSuMuaHang]
+        `UPDATE donhang 
+         SET TrangThaiDonHang = ? 
+         WHERE MaDonHang = ?`,
+        [nextOrderStatus, order.MaDonHang]
       );
-    } else {
-      await connection.query(
-        `INSERT INTO lichsumuahang 
-          (MaNguoiDung, MaDonHang, NgayMua, TongTien, TrangThai, MaPhuongThucThanhToan, MaThanhToan)
-         VALUES (?, ?, CURDATE(), ?, ?, ?, ?)`,
-        [userId, order.MaDonHang, Number(order.TongTien), preservedOrderStatus, maPhuongThucId, maThanhToan]
+      order.TrangThaiDonHang = nextOrderStatus;
+
+      const finalAmount = Number(amount) > 0 ? Number(amount) : Number(order.TongTien);
+      let userId = order.MaNguoiDung;
+      if (!userId) {
+        const [uRows] = await connection.query(`SELECT MaNguoiDung FROM nguoidung LIMIT 1`);
+        userId = uRows.length > 0 ? uRows[0].MaNguoiDung : 3;
+      }
+
+      // Kiểm tra xem đã có bản ghi trong thanhtoan cho đơn hàng này chưa (ví dụ lúc tạo đơn MaTrangThaiThanhToan = 2)
+      const [pendingPayments] = await connection.query(
+        `SELECT MaThanhToan FROM thanhtoan WHERE MaDonHang = ? LIMIT 1`,
+        [order.MaDonHang]
       );
+
+      if (pendingPayments.length > 0) {
+        maThanhToan = pendingPayments[0].MaThanhToan;
+        await connection.query(
+          `UPDATE thanhtoan 
+           SET MaTrangThaiThanhToan = 1,
+               SoTien = ?,
+               NgayThanhToan = NOW(),
+               MaPhuongThucThanhToan = ?
+           WHERE MaThanhToan = ?`,
+          [finalAmount, maPhuongThucId, maThanhToan]
+        );
+      } else {
+        // Lưu bản ghi mới vào bảng thanhtoan (MaTrangThaiThanhToan = 1: Thành công)
+        const [insertThanhToan] = await connection.query(
+          `INSERT INTO thanhtoan (MaDonHang, MaNguoiDung, SoTien, NgayThanhToan, MaTrangThaiThanhToan, MaPhuongThucThanhToan) VALUES (?, ?, ?, NOW(), ?, ?)`,
+          [order.MaDonHang, userId, finalAmount, 1, maPhuongThucId]
+        );
+        maThanhToan = insertThanhToan.insertId;
+      }
+
+      // Cập nhật hoặc lưu bản ghi vào bảng lichsumuahang đồng bộ với nextOrderStatus
+      const [existingHistory] = await connection.query(
+        `SELECT MaLichSuMuaHang FROM lichsumuahang WHERE MaDonHang = ? LIMIT 1`,
+        [order.MaDonHang]
+      );
+
+      if (existingHistory.length > 0) {
+        await connection.query(
+          `UPDATE lichsumuahang 
+           SET TrangThai = ?,
+               MaPhuongThucThanhToan = ?,
+               MaThanhToan = ?,
+               TongTien = ?
+           WHERE MaLichSuMuaHang = ?`,
+          [nextOrderStatus, maPhuongThucId, maThanhToan, Number(order.TongTien), existingHistory[0].MaLichSuMuaHang]
+        );
+      } else {
+        await connection.query(
+          `INSERT INTO lichsumuahang 
+            (MaNguoiDung, MaDonHang, NgayMua, TongTien, TrangThai, MaPhuongThucThanhToan, MaThanhToan)
+           VALUES (?, ?, CURDATE(), ?, ?, ?, ?)`,
+          [userId, order.MaDonHang, Number(order.TongTien), nextOrderStatus, maPhuongThucId, maThanhToan]
+        );
+      }
+
+      updatedOrder = order;
+      isNewRecord = true;
+      shouldNotifyAdmin = true;
+
+      await connection.commit();
+      connection.release();
     }
-
-    await connection.commit();
-    connection.release();
-
-    return {
-      order,
-      isNewRecord: true,
-      maThanhToan
-    };
   } catch (err) {
     await connection.rollback();
     connection.release();
     throw err;
   }
+
+  // Bắn thông báo đơn mới chờ xác nhận cho Admin CHỈ khi giao dịch online vừa xác thực thành công
+  if (shouldNotifyAdmin) {
+    await notifyAdminNewPaidOrder(updatedOrder, paymentMethodCode);
+  }
+
+  return {
+    order: updatedOrder,
+    isNewRecord,
+    maThanhToan
+  };
 };
 
 /**
@@ -426,7 +506,11 @@ const createZalopayPayment = async (req, res, next) => {
       orderInfo: orderInfo || description || `Thanh toan don hang #${orderId}`,
       description: description || orderInfo || `Thanh toan don hang #${orderId}`,
       embed_data: embed_data || embedData,
-      item: orderItems
+      item: orderItems,
+      // Truyền bank_code: "" khi tạo đơn ZaloPay sandbox để mở thẳng cổng QR/Ví ZaloPay chuẩn,
+      // tránh điều hướng sang trang NAPAS3 bị lỗi script
+      bank_code: '',
+      bankCode: ''
     };
 
     // 3. Gọi hàm createZalopayPaymentUrl và trả về JSON: { success: true, payUrl: order_url }
@@ -524,25 +608,28 @@ const verifyPayment = async (req, res, next) => {
       if (!verifyResult.isSuccess) {
         const orderInfo = await findOrderById(verifyResult.orderId);
         const items = orderInfo ? await getOrderItems(orderInfo.MaDonHang) : [];
+        const preservedStatus =
+          normalizeOrderStatus(orderInfo?.TrangThaiDonHang) || ORDER_STATUS.CHO_THANH_TOAN;
         return res.status(200).json({
           success: false,
           isSuccess: false,
           message: verifyResult.message || 'Giao dịch VNPay không thành công hoặc khách hàng đã hủy',
           data: {
             gateway: 'VNPay',
-            orderId: verifyResult.orderId,
+            orderId: orderInfo ? orderInfo.MaDonHang : verifyResult.orderId,
             responseCode: verifyResult.responseCode,
             amount: verifyResult.amount || (orderInfo ? Number(orderInfo.TongTien) : 0),
             bankCode: verifyResult.bankCode,
             transactionNo: verifyResult.transactionNo,
             orderInfo: verifyResult.orderInfo,
+            orderStatus: preservedStatus,
             order: orderInfo,
             items
           }
         });
       }
 
-      // 2.3 Thành công: Giữ trạng thái chuẩn 'ChoXacNhan' (chờ Admin/Kho xác nhận), lưu thanhtoan & lichsumuahang
+      // 2.3 Thành công: Chuyển trạng thái 'ChoThanhToan' -> 'ChoXacNhan', bắn thông báo Admin, lưu thanhtoan & lichsumuahang
       const processResult = await processSuccessfulPayment({
         orderId: verifyResult.orderId,
         amount: verifyResult.amount,
@@ -555,10 +642,12 @@ const verifyPayment = async (req, res, next) => {
 
       const items = await getOrderItems(processResult.order.MaDonHang);
 
-      // Gửi email hóa đơn cho khách hàng
-      sendInvoiceEmail(processResult.order.MaDonHang).catch((mailErr) => {
-        console.error(`[sendInvoiceEmail] Lỗi gửi email hóa đơn sau thanh toán VNPay đơn hàng #${processResult.order.MaDonHang}:`, mailErr.message);
-      });
+      // Gửi email hóa đơn cho khách hàng (chỉ gửi 1 lần nếu là bản ghi thanh toán mới)
+      if (processResult.isNewRecord) {
+        sendInvoiceEmail(processResult.order.MaDonHang).catch((mailErr) => {
+          console.error(`[sendInvoiceEmail] Lỗi gửi email hóa đơn sau thanh toán VNPay đơn hàng #${processResult.order.MaDonHang}:`, mailErr.message);
+        });
+      }
 
       const resolvedOrderStatus = processResult.order.TrangThaiDonHang || ORDER_STATUS.CHO_XAC_NHAN;
 
@@ -627,8 +716,8 @@ const verifyPayment = async (req, res, next) => {
           console.warn('[ZaloPay Return] Ghi log thanh toán:', procErr.message);
         }
 
-        // 2. Kích hoạt hàm gửi Email hóa đơn (sendInvoiceEmail)
-        if (finalOrderId) {
+        // 2. Kích hoạt hàm gửi Email hóa đơn (sendInvoiceEmail) khi thanh toán vừa hoàn tất
+        if (finalOrderId && (!processResult || processResult.isNewRecord)) {
           sendInvoiceEmail(finalOrderId).catch((mailErr) => {
             console.error(`[sendInvoiceEmail] Lỗi gửi email hóa đơn sau thanh toán ZaloPay đơn hàng #${finalOrderId}:`, mailErr.message);
           });
@@ -636,7 +725,6 @@ const verifyPayment = async (req, res, next) => {
 
         const resolvedStatus =
           processResult?.order?.TrangThaiDonHang ||
-          normalizeOrderStatus(orderInfo?.TrangThaiDonHang) ||
           ORDER_STATUS.CHO_XAC_NHAN;
 
         // 3. Trả về JSON thông báo thành công
@@ -668,9 +756,9 @@ const verifyPayment = async (req, res, next) => {
           }
         });
       } else {
-        // Nếu status != 1: Giữ nguyên trạng thái 'ChoXacNhan' của đơn hàng, không gửi email và trả về lỗi
+        // Nếu status != 1: Giữ nguyên trạng thái 'ChoThanhToan' của đơn hàng, không bắn thông báo Admin, không gửi email và trả về lỗi
         const preservedStatus =
-          normalizeOrderStatus(orderInfo?.TrangThaiDonHang) || ORDER_STATUS.CHO_XAC_NHAN;
+          normalizeOrderStatus(orderInfo?.TrangThaiDonHang) || ORDER_STATUS.CHO_THANH_TOAN;
 
         if (finalOrderId && orderInfo && orderInfo.TrangThaiDonHang !== preservedStatus) {
           try {

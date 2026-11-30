@@ -35,18 +35,23 @@ const formatDate = (dateStr) => {
   return `${day}/${month}/${year} ${hours}:${minutes}`;
 };
 
-// ── 6 Tabs: Tất cả + nhóm trạng thái đồng bộ với User ──
+// ── 7 Tabs: Tất cả + nhóm trạng thái đồng bộ với User ──
 const ORDER_TABS = [
-  { id: 'ALL',        label: 'Tất cả',       icon: Package,      statuses: null },
-  { id: 'PENDING',    label: 'Chờ xác nhận', icon: Clock,        statuses: [ORDER_STATUS.CHO_XAC_NHAN] },
-  { id: 'PROCESSING', label: 'Đang xử lý',   icon: Settings,     statuses: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DANG_DONG_GOI] },
-  { id: 'SHIPPING',   label: 'Đang giao',    icon: Truck,        statuses: [ORDER_STATUS.DANG_GIAO] },
-  { id: 'DELIVERED',  label: 'Đã giao',      icon: CheckCircle2, statuses: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.YEU_CAU_DOI_TRA, ORDER_STATUS.DA_HOAN_TIEN] },
-  { id: 'CANCELLED',  label: 'Đã hủy',       icon: XCircle,      statuses: [ORDER_STATUS.DA_HUY] },
+  { id: 'ALL',        label: 'Tất cả',         icon: Package,      statuses: null },
+  { id: 'UNPAID',     label: 'Chờ thanh toán', icon: CreditCard,   statuses: [ORDER_STATUS.CHO_THANH_TOAN] },
+  { id: 'PENDING',    label: 'Chờ xác nhận',   icon: Clock,        statuses: [ORDER_STATUS.CHO_XAC_NHAN] },
+  { id: 'PROCESSING', label: 'Đang xử lý',     icon: Settings,     statuses: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DANG_DONG_GOI] },
+  { id: 'SHIPPING',   label: 'Đang giao',      icon: Truck,        statuses: [ORDER_STATUS.DANG_GIAO] },
+  { id: 'DELIVERED',  label: 'Đã giao',        icon: CheckCircle2, statuses: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.YEU_CAU_DOI_TRA, ORDER_STATUS.DA_HOAN_TIEN] },
+  { id: 'CANCELLED',  label: 'Đã hủy',         icon: XCircle,      statuses: [ORDER_STATUS.DA_HUY] },
 ];
 
 // ── Map Badge Trạng thái (Pill bo tròn màu sắc tương ứng từng trạng thái) ──
 const STATUS_BADGE_MAP = {
+  [ORDER_STATUS.CHO_THANH_TOAN]: {
+    label: 'Chờ thanh toán',
+    style: 'bg-orange-100 text-orange-700 border-orange-300',
+  },
   [ORDER_STATUS.CHO_XAC_NHAN]: {
     label: 'Chờ xác nhận',
     style: 'bg-purple-50 text-purple-700 border-purple-200',
@@ -94,6 +99,7 @@ const getStatusBadge = (rawStatus) => {
 // ── Màu Tab khi active (Tông màu sáng) ──
 const TAB_ACTIVE_STYLE = {
   ALL:        'text-sky-700 border-b-2 border-sky-600 bg-sky-50/70 font-semibold',
+  UNPAID:     'text-orange-700 border-b-2 border-orange-500 bg-orange-50/70 font-semibold',
   PENDING:    'text-purple-700 border-b-2 border-purple-600 bg-purple-50/70 font-semibold',
   PROCESSING: 'text-sky-700 border-b-2 border-sky-600 bg-sky-50/70 font-semibold',
   SHIPPING:   'text-amber-700 border-b-2 border-amber-600 bg-amber-50/70 font-semibold',
@@ -228,12 +234,13 @@ const OrderListPage = () => {
 
   // 4. Thống kê số lượng theo tab và doanh thu
   const stats = useMemo(() => {
-    const counts = { ALL: orders.length, PENDING: 0, PROCESSING: 0, SHIPPING: 0, DELIVERED: 0, CANCELLED: 0 };
+    const counts = { ALL: orders.length, UNPAID: 0, PENDING: 0, PROCESSING: 0, SHIPPING: 0, DELIVERED: 0, CANCELLED: 0 };
     let totalDeliveredRevenue = 0;
 
     orders.forEach((o) => {
       const st = normalizeOrderStatus(o.TrangThaiDonHang);
-      if (st === ORDER_STATUS.CHO_XAC_NHAN) counts.PENDING++;
+      if (st === ORDER_STATUS.CHO_THANH_TOAN) counts.UNPAID++;
+      else if (st === ORDER_STATUS.CHO_XAC_NHAN) counts.PENDING++;
       else if (st === ORDER_STATUS.DA_XAC_NHAN || st === ORDER_STATUS.DANG_DONG_GOI) counts.PROCESSING++;
       else if (st === ORDER_STATUS.DANG_GIAO) counts.SHIPPING++;
       else if (st === ORDER_STATUS.DA_GIAO || st === ORDER_STATUS.YEU_CAU_DOI_TRA || st === ORDER_STATUS.DA_HOAN_TIEN) {
@@ -827,6 +834,13 @@ const OrderListPage = () => {
               </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                {normalizeOrderStatus(selectedOrder.TrangThaiDonHang) === ORDER_STATUS.CHO_THANH_TOAN && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 border border-orange-200 text-xs font-medium">
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <span>Chờ khách thanh toán online — không thể duyệt</span>
+                  </span>
+                )}
+
                 {normalizeOrderStatus(selectedOrder.TrangThaiDonHang) === ORDER_STATUS.CHO_XAC_NHAN && (
                   <button
                     type="button"

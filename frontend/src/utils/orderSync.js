@@ -2,6 +2,7 @@ const ORDER_SYNC_CHANNEL = 'smartzone_order_sync';
 const ORDER_SYNC_STORAGE_KEY = 'smartzone_order_sync_event';
 
 export const ORDER_STATUS = {
+  CHO_THANH_TOAN: 'ChoThanhToan',
   CHO_XAC_NHAN: 'ChoXacNhan',
   DA_XAC_NHAN: 'DaXacNhan',
   DANG_DONG_GOI: 'DangDongGoi',
@@ -13,10 +14,13 @@ export const ORDER_STATUS = {
 };
 
 const ALIAS_MAP = {
+  chothanhtoan: ORDER_STATUS.CHO_THANH_TOAN,
+  'chờ thanh toán': ORDER_STATUS.CHO_THANH_TOAN,
+  'cho thanh toan': ORDER_STATUS.CHO_THANH_TOAN,
+
   choxacnhan: ORDER_STATUS.CHO_XAC_NHAN,
   'chờ xác nhận': ORDER_STATUS.CHO_XAC_NHAN,
-  'chờ thanh toán': ORDER_STATUS.CHO_XAC_NHAN,
-  chothanhtoan: ORDER_STATUS.CHO_XAC_NHAN,
+  'cho xac nhan': ORDER_STATUS.CHO_XAC_NHAN,
   choduyet: ORDER_STATUS.CHO_XAC_NHAN,
 
   daxacnhan: ORDER_STATUS.DA_XAC_NHAN,
@@ -57,6 +61,8 @@ export const normalizeOrderStatus = (rawStatus) => {
 export const getOrderStatusDisplayLabel = (rawStatus) => {
   const code = normalizeOrderStatus(rawStatus);
   switch (code) {
+    case ORDER_STATUS.CHO_THANH_TOAN:
+      return 'Chờ thanh toán';
     case ORDER_STATUS.CHO_XAC_NHAN:
       return 'Chờ xác nhận';
     case ORDER_STATUS.DA_XAC_NHAN:

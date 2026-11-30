@@ -1,13 +1,15 @@
 /**
- * Chuẩn hóa mã trạng thái đơn hàng & kiểm tra luồng chuyển trạng thái 5 bước:
- *   1. 'ChoXacNhan'  (Khách vừa đặt đơn - Bước 1)
- *   2. 'DaXacNhan'   (Admin/Kho xác nhận -> Tab "Chờ đóng gói" của Kho - Bước 2)
- *   3. 'DangDongGoi' (Kho xác nhận đóng gói -> Tab "Sẵn sàng giao" của Kho - Bước 3)
- *   4. 'DangGiao'    (Kho bàn giao Shipper - Bước 4)
- *   5. 'DaGiao'      (Hoàn tất giao hàng - Bước 5)
+ * Chuẩn hóa mã trạng thái đơn hàng & kiểm tra luồng chuyển trạng thái:
+ *   0. 'ChoThanhToan' (Đơn thanh toán Online ZaloPay/VNPay chưa hoàn tất thanh toán)
+ *   1. 'ChoXacNhan'   (Khách đặt COD hoặc đã thanh toán Online thành công - Bước 1)
+ *   2. 'DaXacNhan'    (Admin xác nhận -> Tab "Chờ đóng gói" của Kho - Bước 2)
+ *   3. 'DangDongGoi'  (Kho xác nhận đóng gói -> Tab "Sẵn sàng giao" của Kho - Bước 3)
+ *   4. 'DangGiao'     (Kho bàn giao Shipper - Bước 4)
+ *   5. 'DaGiao'       (Hoàn tất giao hàng - Bước 5)
  */
 
 const ORDER_STATUS = {
+  CHO_THANH_TOAN: 'ChoThanhToan',
   CHO_XAC_NHAN: 'ChoXacNhan',
   DA_XAC_NHAN: 'DaXacNhan',
   DANG_DONG_GOI: 'DangDongGoi',
@@ -27,14 +29,15 @@ const STANDARD_ORDER_FLOW = [
 ];
 
 const CANCELLABLE_RAW_STATUSES = [
+  ORDER_STATUS.CHO_THANH_TOAN,
+  'Chờ thanh toán',
   ORDER_STATUS.CHO_XAC_NHAN,
   'Chờ xác nhận',
-  'Chờ thanh toán',
-  'ChoThanhToan',
   'ChoDuyet',
 ];
 
 const ORDER_STATUS_LABELS = {
+  [ORDER_STATUS.CHO_THANH_TOAN]: 'Chờ thanh toán',
   [ORDER_STATUS.CHO_XAC_NHAN]: 'Chờ xác nhận',
   [ORDER_STATUS.DA_XAC_NHAN]: 'Đã xác nhận',
   [ORDER_STATUS.DANG_DONG_GOI]: 'Đang đóng gói',
@@ -46,12 +49,13 @@ const ORDER_STATUS_LABELS = {
 };
 
 const ALIAS_MAP = {
+  chothanhtoan: ORDER_STATUS.CHO_THANH_TOAN,
+  'chờ thanh toán': ORDER_STATUS.CHO_THANH_TOAN,
+  'cho thanh toan': ORDER_STATUS.CHO_THANH_TOAN,
+
   choxacnhan: ORDER_STATUS.CHO_XAC_NHAN,
   'chờ xác nhận': ORDER_STATUS.CHO_XAC_NHAN,
   'cho xac nhan': ORDER_STATUS.CHO_XAC_NHAN,
-  chothanhtoan: ORDER_STATUS.CHO_XAC_NHAN,
-  'chờ thanh toán': ORDER_STATUS.CHO_XAC_NHAN,
-  'cho thanh toan': ORDER_STATUS.CHO_XAC_NHAN,
   choduyet: ORDER_STATUS.CHO_XAC_NHAN,
 
   daxacnhan: ORDER_STATUS.DA_XAC_NHAN,
@@ -88,7 +92,8 @@ const ALIAS_MAP = {
 
 // Nhóm giá trị lưu trong DB (mã chuẩn + chuỗi cũ) để truy vấn WHERE ... IN (?) tương thích ngược
 const STATUS_DB_GROUPS = {
-  [ORDER_STATUS.CHO_XAC_NHAN]: [ORDER_STATUS.CHO_XAC_NHAN, 'Chờ xác nhận', 'Chờ thanh toán', 'ChoThanhToan', 'ChoDuyet'],
+  [ORDER_STATUS.CHO_THANH_TOAN]: [ORDER_STATUS.CHO_THANH_TOAN, 'Chờ thanh toán'],
+  [ORDER_STATUS.CHO_XAC_NHAN]: [ORDER_STATUS.CHO_XAC_NHAN, 'Chờ xác nhận', 'ChoDuyet'],
   [ORDER_STATUS.DA_XAC_NHAN]: [ORDER_STATUS.DA_XAC_NHAN, 'Đã xác nhận', 'Đang xử lý', 'DangXuLy'],
   [ORDER_STATUS.DANG_DONG_GOI]: [ORDER_STATUS.DANG_DONG_GOI, 'Đang đóng gói'],
   [ORDER_STATUS.DANG_GIAO]: [ORDER_STATUS.DANG_GIAO, 'Đang giao', 'Đang giao hàng'],
@@ -99,6 +104,8 @@ const STATUS_DB_GROUPS = {
 };
 
 const USER_TAB_STATUS_GROUPS = {
+  UNPAID: STATUS_DB_GROUPS[ORDER_STATUS.CHO_THANH_TOAN],
+  WAITING_PAYMENT: STATUS_DB_GROUPS[ORDER_STATUS.CHO_THANH_TOAN],
   PENDING: STATUS_DB_GROUPS[ORDER_STATUS.CHO_XAC_NHAN],
   PROCESSING: [
     ...STATUS_DB_GROUPS[ORDER_STATUS.DA_XAC_NHAN],
@@ -114,8 +121,9 @@ const USER_TAB_STATUS_GROUPS = {
   CANCELED: STATUS_DB_GROUPS[ORDER_STATUS.DA_HUY],
 };
 
-// Luật chuyển trạng thái hợp lệ (từng nấc chuẩn, không nhảy cóc)
+// Luật chuyển trạng thái hợp lệ (từng nấc chuẩn, không nhảy cóc; đơn ChoThanhToan không thể duyệt bởi Admin)
 const ALLOWED_TRANSITIONS = {
+  [ORDER_STATUS.CHO_THANH_TOAN]: [ORDER_STATUS.DA_HUY],
   [ORDER_STATUS.CHO_XAC_NHAN]: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DA_HUY],
   [ORDER_STATUS.DA_XAC_NHAN]: [ORDER_STATUS.DANG_DONG_GOI, ORDER_STATUS.DA_HUY],
   [ORDER_STATUS.DANG_DONG_GOI]: [ORDER_STATUS.DANG_GIAO],

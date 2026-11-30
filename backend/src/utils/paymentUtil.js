@@ -370,6 +370,13 @@ async function createZalopayPaymentUrl(orderData = {}) {
     `Thanh toán đơn hàng #${orderId}`
   );
 
+  const resolvedBankCode =
+    orderData.bank_code !== undefined && orderData.bank_code !== null
+      ? String(orderData.bank_code)
+      : orderData.bankCode !== undefined && orderData.bankCode !== null
+      ? String(orderData.bankCode)
+      : '';
+
   const payload = {
     app_id,
     app_user,
@@ -379,7 +386,7 @@ async function createZalopayPaymentUrl(orderData = {}) {
     item,
     description,
     embed_data,
-    bank_code: orderData.bankCode || orderData.bank_code || '',
+    bank_code: resolvedBankCode,
     mac
   };
 
