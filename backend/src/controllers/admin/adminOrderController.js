@@ -32,20 +32,70 @@ const getAllOrders = async (req, res, next) => {
        ORDER BY d.MaDonHang DESC`
     );
 
-    const orders = rows.map((row) => ({
-      MaDonHang: row.MaDonHang,
-      CodeDonHang: formatOrderCode(row.MaDonHang, row.NgayMuaHang),
-      NgayMuaHang: row.NgayMuaHang,
-      TenNguoiNhan: row.TenNguoiNhan,
-      KhachHang: row.TenNguoiNhan,
-      SoDienThoai: row.SoDienThoai,
-      DiaChiGiaoHang: row.DiaChiGiaoHang,
-      GhiChu: row.GhiChu,
-      TongTien: Number(row.TongTien),
-      PhiShip: Number(row.PhiShip || 0),
-      SoTienGiam: Number(row.SoTienGiam || 0),
-      TrangThaiDonHang: row.TrangThaiDonHang
-    }));
+    const orderIds = rows.map((r) => r.MaDonHang);
+    const vouchersMap = new Map();
+
+    if (orderIds.length > 0) {
+      const [voucherRows] = await pool.query(
+        `SELECT
+           dv.MaDonHang,
+           dv.MaVoucher,
+           dv.SoTienGiam,
+           v.Code,
+           v.NhomVoucher,
+           v.LoaiGiam,
+           v.GiaTriGiam,
+           v.GiamToiDa
+         FROM donhang_voucher dv
+         LEFT JOIN voucher v ON dv.MaVoucher = v.MaVoucher
+         WHERE dv.MaDonHang IN (?)`,
+        [orderIds]
+      );
+
+      voucherRows.forEach((v) => {
+        if (!vouchersMap.has(v.MaDonHang)) {
+          vouchersMap.set(v.MaDonHang, []);
+        }
+        vouchersMap.get(v.MaDonHang).push({
+          MaVoucher: v.MaVoucher,
+          Code: v.Code || null,
+          NhomVoucher: v.NhomVoucher || (v.LoaiGiam === 'freeship' ? 'FreeShip' : 'GiamGiaDon'),
+          LoaiGiam: v.LoaiGiam || null,
+          GiaTriGiam: v.GiaTriGiam !== null && v.GiaTriGiam !== undefined ? Number(v.GiaTriGiam) : 0,
+          GiamToiDa: v.GiamToiDa !== null && v.GiamToiDa !== undefined ? Number(v.GiamToiDa) : null,
+          SoTienGiam: Number(v.SoTienGiam || 0)
+        });
+      });
+    }
+
+    const orders = rows.map((row) => {
+      const appliedList = vouchersMap.get(row.MaDonHang) || [];
+      const soTienGiamDon = appliedList
+        .filter((v) => v.NhomVoucher !== 'FreeShip')
+        .reduce((sum, v) => sum + v.SoTienGiam, 0);
+      const soTienGiamShip = appliedList
+        .filter((v) => v.NhomVoucher === 'FreeShip')
+        .reduce((sum, v) => sum + v.SoTienGiam, 0);
+      const finalSoTienGiam = Math.max(Number(row.SoTienGiam || 0), soTienGiamDon + soTienGiamShip);
+
+      return {
+        MaDonHang: row.MaDonHang,
+        CodeDonHang: formatOrderCode(row.MaDonHang, row.NgayMuaHang),
+        NgayMuaHang: row.NgayMuaHang,
+        TenNguoiNhan: row.TenNguoiNhan,
+        KhachHang: row.TenNguoiNhan,
+        SoDienThoai: row.SoDienThoai,
+        DiaChiGiaoHang: row.DiaChiGiaoHang,
+        GhiChu: row.GhiChu,
+        TongTien: Number(row.TongTien),
+        PhiShip: Number(row.PhiShip || 0),
+        SoTienGiam: finalSoTienGiam,
+        SoTienGiamDon: soTienGiamDon,
+        SoTienGiamShip: soTienGiamShip,
+        vouchers: appliedList,
+        TrangThaiDonHang: row.TrangThaiDonHang
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -136,6 +186,54 @@ const getOrderDetail = async (req, res, next) => {
       [orderId]
     );
 
+    const [voucherRows] = await pool.query(
+      `SELECT
+         dv.MaDonHang,
+         dv.MaVoucher,
+         dv.SoTienGiam,
+         v.Code,
+         v.NhomVoucher,
+         v.LoaiGiam,
+         v.GiaTriGiam,
+         v.GiamToiDa
+       FROM donhang_voucher dv
+       LEFT JOIN voucher v ON dv.MaVoucher = v.MaVoucher
+       WHERE dv.MaDonHang = ?`,
+      [orderId]
+    );
+
+    const appliedVouchers = voucherRows.map((v) => ({
+      MaVoucher: v.MaVoucher,
+      Code: v.Code || null,
+      NhomVoucher: v.NhomVoucher || (v.LoaiGiam === 'freeship' ? 'FreeShip' : 'GiamGiaDon'),
+      LoaiGiam: v.LoaiGiam || null,
+      GiaTriGiam: v.GiaTriGiam !== null && v.GiaTriGiam !== undefined ? Number(v.GiaTriGiam) : 0,
+      GiamToiDa: v.GiamToiDa !== null && v.GiamToiDa !== undefined ? Number(v.GiamToiDa) : null,
+      SoTienGiam: Number(v.SoTienGiam || 0)
+    }));
+
+    const soTienGiamDon = appliedVouchers
+      .filter((v) => v.NhomVoucher !== 'FreeShip')
+      .reduce((sum, v) => sum + v.SoTienGiam, 0);
+    const soTienGiamShip = appliedVouchers
+      .filter((v) => v.NhomVoucher === 'FreeShip')
+      .reduce((sum, v) => sum + v.SoTienGiam, 0);
+    const finalSoTienGiam = Math.max(Number(order.SoTienGiam || 0), soTienGiamDon + soTienGiamShip);
+
+    const formattedItems = items.map((item) => ({
+      MaChiTietDonHang: item.MaChiTietDonHang,
+      MaSanPham: item.MaSanPham,
+      MaBienThe: item.MaBienThe || null,
+      MaSKU: item.MaSKU || null,
+      TenSanPham: item.TenSanPham,
+      Anh: item.Anh,
+      DungLuong: item.DungLuong || null,
+      MauSac: item.MauSac || null,
+      SoLuong: Number(item.SoLuong),
+      DonGia: Number(item.DonGia),
+      TongGia: Number(item.TongGia)
+    }));
+
     return res.status(200).json({
       success: true,
       message: 'Lấy chi tiết đơn hàng thành công',
@@ -154,21 +252,14 @@ const getOrderDetail = async (req, res, next) => {
         PhuongThucThanhToan: order.PhuongThucThanhToan || 'COD',
         TongTien: Number(order.TongTien),
         PhiShip: Number(order.PhiShip || 0),
-        SoTienGiam: Number(order.SoTienGiam || 0),
+        SoTienGiam: finalSoTienGiam,
+        SoTienGiamDon: soTienGiamDon,
+        SoTienGiamShip: soTienGiamShip,
+        vouchers: appliedVouchers,
+        appliedVouchers,
         TrangThaiDonHang: order.TrangThaiDonHang,
-        items: items.map((item) => ({
-          MaChiTietDonHang: item.MaChiTietDonHang,
-          MaSanPham: item.MaSanPham,
-          MaBienThe: item.MaBienThe || null,
-          MaSKU: item.MaSKU || null,
-          TenSanPham: item.TenSanPham,
-          Anh: item.Anh,
-          DungLuong: item.DungLuong || null,
-          MauSac: item.MauSac || null,
-          SoLuong: Number(item.SoLuong),
-          DonGia: Number(item.DonGia),
-          TongGia: Number(item.TongGia)
-        }))
+        items: formattedItems,
+        chitietdonhang: formattedItems
       }
     });
   } catch (error) {
@@ -275,7 +366,18 @@ const updateOrderStatus = async (req, res, next) => {
         });
       }
 
-      if (order.MaVoucher) {
+      const [usedVouchers] = await connection.query(
+        `SELECT MaVoucher FROM donhang_voucher WHERE MaDonHang = ?`,
+        [orderId]
+      );
+
+      if (usedVouchers.length > 0) {
+        const voucherIdsToRestore = usedVouchers.map((v) => v.MaVoucher);
+        await connection.query(
+          `UPDATE voucher SET SoLuong = SoLuong + 1 WHERE MaVoucher IN (?)`,
+          [voucherIdsToRestore]
+        );
+      } else if (order.MaVoucher) {
         await connection.query(
           `UPDATE voucher SET SoLuong = SoLuong + 1 WHERE MaVoucher = ?`,
           [order.MaVoucher]

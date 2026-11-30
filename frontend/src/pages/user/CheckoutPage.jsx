@@ -19,6 +19,79 @@ const isFreeShipObj = (v) =>
   Boolean(v && (v.NhomVoucher === 'FreeShip' || String(v.LoaiGiam || '').toLowerCase() === 'freeship'));
 
 /* ─────────────────────────────────────────────
+   Biểu phí vận chuyển thực tế (đồng bộ shippingController.js)
+   - Nhận tại cửa hàng: 0đ
+   - Giao tiêu chuẩn: Nội thành TP.HCM 15.000đ | Ngoại thành TP.HCM 25.000đ | Tỉnh/TP khác 35.000đ
+   - Giao hỏa tốc 2H (Nội thành TP.HCM): 35.000đ
+───────────────────────────────────────────── */
+const STORE_PICKUP_ADDRESS =
+  'Nhận tại cửa hàng SmartZone (123 Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh)';
+
+const SHIPPING_FEE_TABLE = {
+  PICKUP: 0,
+  STANDARD_HCM_INNER: 15000,
+  STANDARD_HCM_OUTER: 25000,
+  STANDARD_OTHER: 35000,
+  EXPRESS_HCM_INNER: 35000,
+};
+
+const normalizeAddrText = (value) => {
+  if (!value) return '';
+  return String(value)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const isHCMProvinceText = (value) => {
+  const norm = normalizeAddrText(value);
+  if (!norm) return false;
+  if (norm === '202' || norm === '79') return true;
+  if (
+    ['ho chi minh', 'tp hcm', 'tp.hcm', 'tp. hcm', 'tphcm', 'sai gon', 'saigon'].some((kw) =>
+      norm.includes(kw)
+    )
+  ) {
+    return true;
+  }
+  return /(^|[\s,.-])hcm($|[\s,.-])/.test(norm);
+};
+
+const isHCMOuterDistrictText = (value) => {
+  const norm = normalizeAddrText(value);
+  if (!norm) return false;
+  if (['1460', '1462', '1463', '1464', '1465'].includes(norm)) return true;
+  return ['binh chanh', 'can gio', 'cu chi', 'hoc mon', 'nha be', 'ngoai thanh'].some((kw) =>
+    norm.includes(kw)
+  );
+};
+
+const detectShippingZone = (address, province = '', district = '') => {
+  const provinceCheck = province || address || '';
+  const districtCheck = district || address || '';
+  if (!provinceCheck.trim()) return null;
+  if (!isHCMProvinceText(provinceCheck)) return 'other_province';
+  if (isHCMOuterDistrictText(districtCheck)) return 'hcm_outer';
+  return 'hcm_inner';
+};
+
+const getStandardFeeForZone = (zone) => {
+  if (zone === 'hcm_inner') return SHIPPING_FEE_TABLE.STANDARD_HCM_INNER;
+  if (zone === 'hcm_outer') return SHIPPING_FEE_TABLE.STANDARD_HCM_OUTER;
+  if (zone === 'other_province') return SHIPPING_FEE_TABLE.STANDARD_OTHER;
+  return null;
+};
+
+const getShippingMethodLabel = (method) => {
+  if (method === 'pickup') return 'Nhận tại cửa hàng';
+  if (method === 'express') return 'Giao hỏa tốc 2H';
+  return 'Giao hàng tiêu chuẩn';
+};
+
+/* ─────────────────────────────────────────────
    Component: ZaloPay Logo Vector
 ───────────────────────────────────────────── */
 const ZaloPayLogo = ({ className = 'h-6 w-auto' }) => (
@@ -125,6 +198,8 @@ const CheckoutPage = () => {
   const [addresses, setAddresses] = useState([]);
   const [loadingAddresses, setLoadingAddresses] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [selectedProvince, setSelectedProvince] = useState('');
+  const [selectedDistrict, setSelectedDistrict] = useState('');
 
   // Tự động gọi API GET /api/v1/addresses để nạp danh sách địa chỉ nhận hàng của user
   useEffect(() => {
@@ -140,6 +215,8 @@ const CheckoutPage = () => {
           const defaultAddr = list.find((a) => a.LaMacDinh);
           if (defaultAddr && !selectedAddressId) {
             setSelectedAddressId(String(defaultAddr.MaDiaChi));
+            setSelectedProvince(defaultAddr.TinhThanh || '');
+            setSelectedDistrict(defaultAddr.QuanHuyen || '');
             const addressParts = [
               defaultAddr.DiaChiNha,
               defaultAddr.PhuongXa,
@@ -189,6 +266,9 @@ const CheckoutPage = () => {
       ].filter((part) => part && String(part).trim() !== '');
       const fullAddress = addressParts.join(', ');
 
+      setSelectedProvince(selectedAddr.TinhThanh || '');
+      setSelectedDistrict(selectedAddr.QuanHuyen || '');
+
       setFormData((prev) => ({
         ...prev,
         fullName: recipientName || prev.fullName,
@@ -208,7 +288,8 @@ const CheckoutPage = () => {
   // 3. Phương thức thanh toán (COD / VNPAY / ZALOPAY)
   const [paymentMethod, setPaymentMethod] = useState('COD');
 
-  // 4. Phí vận chuyển (null = chưa xác định khi chưa có địa chỉ, hiện "-- đ")
+  // 4. Phương thức vận chuyển & Phí vận chuyển thực tế
+  const [shippingMethod, setShippingMethod] = useState('standard'); // 'standard' | 'express' | 'pickup'
   const [shippingFee, setShippingFee] = useState(null);
 
   // 5. Loading / Submitting state
@@ -280,26 +361,67 @@ const CheckoutPage = () => {
     }, 0);
   }, [items]);
 
-  // Tính phí vận chuyển gốc tự động theo địa chỉ
+  // Xác định khu vực giao hàng thực tế từ địa chỉ / tỉnh-quận đã chọn
+  const shippingZone = useMemo(
+    () => detectShippingZone(formData.address, selectedProvince, selectedDistrict),
+    [formData.address, selectedProvince, selectedDistrict]
+  );
+  const isExpressAvailable = shippingZone === 'hcm_inner';
+  const standardFeePreview = getStandardFeeForZone(shippingZone);
+
+  // Tự động chuyển về Giao tiêu chuẩn nếu đổi địa chỉ ra ngoài Nội thành TP.HCM khi đang chọn Hỏa tốc 2H
   useEffect(() => {
-    if (subtotal >= 10000000) {
-      setShippingFee(0);
-    } else {
-      const addr = formData.address.trim().toLowerCase();
-      if (addr === '') {
-        setShippingFee(null);
-      } else if (
-        addr.includes('hcm') ||
-        addr.includes('hồ chí minh') ||
-        addr.includes('tphcm') ||
-        addr.includes('tp.hcm')
-      ) {
-        setShippingFee(20000);
-      } else {
-        setShippingFee(35000);
-      }
+    if (shippingMethod === 'express' && !isExpressAvailable) {
+      setShippingMethod('standard');
     }
-  }, [subtotal, formData.address]);
+  }, [shippingMethod, isExpressAvailable]);
+
+  // Tính phí vận chuyển thực tế theo khu vực & hình thức giao (đồng bộ API /api/v1/shipping/calculate)
+  useEffect(() => {
+    if (shippingMethod === 'pickup') {
+      setShippingFee(SHIPPING_FEE_TABLE.PICKUP);
+      return;
+    }
+
+    const trimmedAddr = formData.address.trim();
+    if (!trimmedAddr && !selectedProvince) {
+      setShippingFee(null);
+      return;
+    }
+
+    // Tính tức thì theo biểu phí chuẩn để tránh giật UI
+    const immediateFee =
+      shippingMethod === 'express' && isExpressAvailable
+        ? SHIPPING_FEE_TABLE.EXPRESS_HCM_INNER
+        : getStandardFeeForZone(shippingZone);
+    setShippingFee(immediateFee);
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.post('/shipping/calculate', {
+          province: selectedProvince || undefined,
+          district: selectedDistrict || undefined,
+          address: trimmedAddr,
+          shippingMethod,
+          order_subtotal: subtotal,
+        });
+        if (!cancelled && res.data?.success && res.data?.data) {
+          const apiFee = Number(res.data.data.shipping_fee);
+          if (!Number.isNaN(apiFee) && apiFee >= 0) {
+            setShippingFee(apiFee);
+          }
+        }
+      } catch {
+        // Giữ giá trị tính theo biểu phí chuẩn ở client
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [shippingMethod, formData.address, selectedProvince, selectedDistrict, shippingZone, isExpressAvailable, subtotal]);
 
   // Callback nhận kết quả từ MultiVoucherDrawer / API apply-multi
   const handleApplyMultiResult = useCallback((data) => {
@@ -310,8 +432,10 @@ const CheckoutPage = () => {
   }, []);
 
   // Đồng bộ & tính lại giảm giá qua POST /api/v1/vouchers/apply-multi khi subtotal / shippingFee / mã thay đổi
-  const orderCodeKey = appliedGiamGiaDon?.Code || appliedGiamGiaDon?.MaCode || '';
-  const shipCodeKey = appliedFreeShip?.Code || appliedFreeShip?.MaCode || '';
+  const orderCodeKey =
+    appliedGiamGiaDon?.Code || appliedGiamGiaDon?.MaCode || appliedGiamGiaDon?.code || '';
+  const shipCodeKey =
+    appliedFreeShip?.Code || appliedFreeShip?.MaCode || appliedFreeShip?.code || '';
 
   useEffect(() => {
     const activeCodes = [orderCodeKey, shipCodeKey].filter(Boolean);
@@ -413,10 +537,12 @@ const CheckoutPage = () => {
       errors.phone = 'Số điện thoại không hợp lệ (10 chữ số, bắt đầu bằng 03, 05, 07, 08, 09)';
     }
 
-    if (!formData.address.trim()) {
-      errors.address = 'Vui lòng nhập số nhà, tên đường / địa chỉ giao hàng';
-    } else if (formData.address.trim().length < 5) {
-      errors.address = 'Địa chỉ cần cụ thể hơn (tối thiểu 5 ký tự)';
+    if (shippingMethod !== 'pickup') {
+      if (!formData.address.trim()) {
+        errors.address = 'Vui lòng nhập số nhà, tên đường / địa chỉ giao hàng';
+      } else if (formData.address.trim().length < 5) {
+        errors.address = 'Địa chỉ cần cụ thể hơn (tối thiểu 5 ký tự)';
+      }
     }
 
     setFormErrors(errors);
@@ -427,6 +553,8 @@ const CheckoutPage = () => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (field === 'address') {
       setSelectedAddressId('');
+      setSelectedProvince('');
+      setSelectedDistrict('');
     }
     if (formErrors[field]) {
       setFormErrors((prev) => ({ ...prev, [field]: null }));
@@ -452,8 +580,11 @@ const CheckoutPage = () => {
     setIsSubmitting(true);
 
     try {
-      const fullAddressString = formData.address.trim();
+      const fullAddressString =
+        shippingMethod === 'pickup' ? STORE_PICKUP_ADDRESS : formData.address.trim();
       const activeVoucherCodes = [orderCodeKey, shipCodeKey].filter(Boolean);
+      const finalPhiShip = shippingFee ?? 0;
+      const shippingMethodLabel = getShippingMethodLabel(shippingMethod);
 
       const orderPayload = {
         TenNguoiNhan:     formData.fullName.trim(),
@@ -462,13 +593,17 @@ const CheckoutPage = () => {
         phone:            formData.phone.trim(),
         DiaChiGiaoHang:   fullAddressString,
         shipping_address: fullAddressString,
+        province:         selectedProvince || null,
+        district:         selectedDistrict || null,
         GhiChu:           formData.note.trim() || null,
         voucherCodes:     activeVoucherCodes,
         giamGiaDonCode:   orderCodeKey || null,
         freeShipCode:     shipCodeKey || null,
         MaVoucher:        orderCodeKey || shipCodeKey || null,
-        shippingFee:      shippingFee ?? 0,
-        shipping_method:  'Giao hàng tiêu chuẩn',
+        phiShip:          finalPhiShip,
+        shippingFee:      finalPhiShip,
+        shippingMethod:   shippingMethod,
+        shipping_method:  shippingMethodLabel,
         paymentMethod:    paymentMethod,
         payment_method:   paymentMethod,
         TrangThaiDonHang: ORDER_STATUS.CHO_XAC_NHAN,
@@ -563,11 +698,12 @@ const CheckoutPage = () => {
             orderSummary: {
               items,
               subtotal,
-              shippingFee: shippingFee ?? 0,
-              shippingMethod: 'Giao hàng tiêu chuẩn',
-              discount: totalDiscount,
-              productDiscount: soTienGiamDon,
-              shippingDiscount: soTienGiamShip,
+              shippingFee: Number(orderData?.PhiShip ?? finalPhiShip),
+              shippingMethod: shippingMethodLabel,
+              discount: Number(orderData?.SoTienGiam ?? totalDiscount),
+              productDiscount: Number(orderData?.soTienGiamDon ?? soTienGiamDon),
+              shippingDiscount: Number(orderData?.soTienGiamShip ?? soTienGiamShip),
+              appliedVouchers: orderData?.appliedVouchers || [],
               total: payAmount,
               paymentMethod: 'COD (Thanh toán khi nhận hàng)',
               formData: { ...formData, fullAddress: fullAddressString },
@@ -633,7 +769,7 @@ const CheckoutPage = () => {
   const isFormIncomplete =
     !formData.fullName.trim() ||
     !formData.phone.trim() ||
-    !formData.address.trim();
+    (shippingMethod !== 'pickup' && !formData.address.trim());
 
   /* ─────────────────────────────────────────────
      Main Render
@@ -778,59 +914,76 @@ const CheckoutPage = () => {
                   <div className="flex flex-col gap-unit-2xs">
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="address" className="font-body-sm text-body-sm font-semibold text-on-surface">
-                        Số nhà, tên đường / Địa chỉ giao hàng <span className="text-error">*</span>
+                        {shippingMethod === 'pickup' ? (
+                          'Địa chỉ nhận hàng (Tại cửa hàng)'
+                        ) : (
+                          <>
+                            Số nhà, tên đường / Địa chỉ giao hàng <span className="text-error">*</span>
+                          </>
+                        )}
                       </label>
 
-                      <div className="relative inline-flex items-center">
-                        <select
-                          id="addressBookSelect"
-                          aria-label="Chọn từ sổ địa chỉ"
-                          value={selectedAddressId}
-                          onChange={handleAddressSelect}
-                          disabled={loadingAddresses || addresses.length === 0}
-                          className="text-xs py-1.5 pl-2.5 pr-7 bg-surface-container-low hover:bg-surface-container border border-outline/30 rounded-lg text-on-surface focus:bg-surface-container-lowest focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer transition-colors max-w-[180px] sm:max-w-[210px] truncate disabled:opacity-60 disabled:cursor-not-allowed shadow-inner"
-                        >
-                          <option value="">
-                            {loadingAddresses
-                              ? 'Đang tải...'
-                              : addresses.length === 0
-                              ? 'Sổ địa chỉ trống'
-                              : 'Chọn từ sổ địa chỉ'}
-                          </option>
-                          {addresses.map((addr) => {
-                            const displayName = addr.TenGoiNho || addr.DiaChiNha || 'Địa chỉ';
-                            const defTag = addr.LaMacDinh ? ' (Mặc định)' : '';
-                            const fullAddr = [addr.DiaChiNha, addr.PhuongXa, addr.QuanHuyen, addr.TinhThanh]
-                              .filter(Boolean)
-                              .join(', ');
-                            return (
-                              <option key={addr.MaDiaChi} value={addr.MaDiaChi} title={fullAddr}>
-                                {displayName}{defTag}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <span className="material-symbols-outlined absolute right-1.5 text-outline pointer-events-none text-base">
-                          expand_more
-                        </span>
-                      </div>
+                      {shippingMethod !== 'pickup' && (
+                        <div className="relative inline-flex items-center">
+                          <select
+                            id="addressBookSelect"
+                            aria-label="Chọn từ sổ địa chỉ"
+                            value={selectedAddressId}
+                            onChange={handleAddressSelect}
+                            disabled={loadingAddresses || addresses.length === 0}
+                            className="text-xs py-1.5 pl-2.5 pr-7 bg-surface-container-low hover:bg-surface-container border border-outline/30 rounded-lg text-on-surface focus:bg-surface-container-lowest focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer transition-colors max-w-[180px] sm:max-w-[210px] truncate disabled:opacity-60 disabled:cursor-not-allowed shadow-inner"
+                          >
+                            <option value="">
+                              {loadingAddresses
+                                ? 'Đang tải...'
+                                : addresses.length === 0
+                                ? 'Sổ địa chỉ trống'
+                                : 'Chọn từ sổ địa chỉ'}
+                            </option>
+                            {addresses.map((addr) => {
+                              const displayName = addr.TenGoiNho || addr.DiaChiNha || 'Địa chỉ';
+                              const defTag = addr.LaMacDinh ? ' (Mặc định)' : '';
+                              const fullAddr = [addr.DiaChiNha, addr.PhuongXa, addr.QuanHuyen, addr.TinhThanh]
+                                .filter(Boolean)
+                                .join(', ');
+                              return (
+                                <option key={addr.MaDiaChi} value={addr.MaDiaChi} title={fullAddr}>
+                                  {displayName}{defTag}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <span className="material-symbols-outlined absolute right-1.5 text-outline pointer-events-none text-base">
+                            expand_more
+                          </span>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="relative flex items-center">
-                      <span className="material-symbols-outlined absolute left-unit-sm text-outline pointer-events-none text-lg">
-                        home
-                      </span>
-                      <input
-                        id="address"
-                        type="text"
-                        value={formData.address}
-                        onChange={(e) => handleInputChange('address', e.target.value)}
-                        placeholder="Ví dụ: 123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. HCM"
-                        className="w-full pl-10 pr-unit-sm py-unit-xs bg-surface-container-low rounded-lg text-body-md font-body-md text-on-surface focus:bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary shadow-inner"
-                      />
-                    </div>
-                    {formErrors.address && (
-                      <span className="text-error text-xs mt-1 font-body-sm">{formErrors.address}</span>
+                    {shippingMethod === 'pickup' ? (
+                      <div className="p-unit-sm rounded-lg bg-secondary-fixed/20 border border-secondary/30 flex items-center gap-unit-xs text-body-sm text-on-surface">
+                        <span className="material-symbols-outlined text-secondary text-lg shrink-0">storefront</span>
+                        <span className="font-medium">{STORE_PICKUP_ADDRESS}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="relative flex items-center">
+                          <span className="material-symbols-outlined absolute left-unit-sm text-outline pointer-events-none text-lg">
+                            home
+                          </span>
+                          <input
+                            id="address"
+                            type="text"
+                            value={formData.address}
+                            onChange={(e) => handleInputChange('address', e.target.value)}
+                            placeholder="Ví dụ: 123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. HCM"
+                            className="w-full pl-10 pr-unit-sm py-unit-xs bg-surface-container-low rounded-lg text-body-md font-body-md text-on-surface focus:bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary shadow-inner"
+                          />
+                        </div>
+                        {formErrors.address && (
+                          <span className="text-error text-xs mt-1 font-body-sm">{formErrors.address}</span>
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -862,7 +1015,7 @@ const CheckoutPage = () => {
                           2. Phương thức vận chuyển
                         </h2>
                         <p className="font-body-sm text-body-sm text-on-surface-variant">
-                          Tự động tính phí theo giá trị đơn hàng &amp; khu vực
+                          Biểu phí thực tế theo khu vực &amp; hình thức giao hàng
                         </p>
                       </div>
                     </div>
@@ -871,43 +1024,146 @@ const CheckoutPage = () => {
                     </span>
                   </div>
 
-                  <div className="p-unit-md rounded-xl bg-surface-container-low flex items-center justify-between gap-unit-md border border-surface-container">
-                    <div className="flex items-center gap-unit-sm">
-                      <div className="w-5 h-5 rounded-full border-2 border-primary flex items-center justify-center bg-primary-fixed/30">
-                        <div className="w-2.5 h-2.5 rounded-full bg-primary" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-unit-xs">
-                          <span className="font-body-md text-body-md font-bold text-on-surface">
-                            Giao hàng tiêu chuẩn
-                          </span>
-                          {(shippingFee === 0 || (shippingFee !== null && shippingFee - soTienGiamShip <= 0)) && (
-                            <span className="font-label-spec text-label-spec uppercase bg-secondary-fixed text-secondary px-unit-xs py-unit-2xs rounded font-bold">
-                              Freeship
+                  <div className="flex flex-col gap-unit-sm">
+                    {/* Option 1: Giao hàng tiêu chuẩn */}
+                    <label
+                      className={`p-unit-md rounded-xl flex items-center justify-between gap-unit-md transition-all cursor-pointer ${
+                        shippingMethod === 'standard'
+                          ? 'bg-primary-fixed/20 shadow-sm ring-2 ring-primary'
+                          : 'bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-unit-sm">
+                        <input
+                          id="shipping-standard"
+                          type="radio"
+                          name="shipping_method"
+                          checked={shippingMethod === 'standard'}
+                          onChange={() => setShippingMethod('standard')}
+                          className="mt-1 accent-primary cursor-pointer"
+                        />
+                        <div>
+                          <div className="flex items-center gap-unit-xs flex-wrap">
+                            <span className="font-body-md text-body-md font-bold text-on-surface">
+                              Giao hàng tiêu chuẩn
                             </span>
-                          )}
+                            {shippingZone && (
+                              <span className="font-label-spec text-label-spec bg-primary-fixed text-primary px-unit-xs py-0.5 rounded font-bold">
+                                {shippingZone === 'hcm_inner'
+                                  ? 'Nội thành TP.HCM'
+                                  : shippingZone === 'hcm_outer'
+                                  ? 'Ngoại thành TP.HCM'
+                                  : 'Tỉnh/TP khác'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant pt-unit-2xs">
+                            {shippingZone === null
+                              ? 'Nội thành TP.HCM: 15.000đ • Ngoại thành TP.HCM: 25.000đ • Tỉnh/TP khác: 35.000đ'
+                              : shippingZone === 'hcm_inner'
+                              ? 'Giao tiêu chuẩn 1 - 2 ngày làm việc (Nội thành TP.HCM)'
+                              : shippingZone === 'hcm_outer'
+                              ? 'Giao tiêu chuẩn 1 - 3 ngày làm việc (Ngoại thành TP.HCM)'
+                              : 'Giao tiêu chuẩn 2 - 4 ngày làm việc (Tỉnh/Thành phố khác)'}
+                          </p>
                         </div>
-                        <p className="font-body-sm text-body-sm text-on-surface-variant pt-unit-2xs">
-                          {shippingFee === null
-                            ? 'Nhập địa chỉ để tính phí vận chuyển'
-                            : shippingFee === 0
-                            ? 'Freeship cho đơn hàng ≥ 10.000.000đ'
-                            : 'Giao hàng tiêu chuẩn 1 - 3 ngày làm việc'}
-                        </p>
                       </div>
-                    </div>
 
-                    <div className="text-right shrink-0">
-                      {shippingFee === null ? (
-                        <span className="font-title-card text-title-card text-outline font-bold">-- đ</span>
-                      ) : shippingFee === 0 ? (
-                        <span className="font-title-card text-title-card text-secondary font-bold">Miễn phí</span>
-                      ) : (
+                      <div className="text-right shrink-0">
+                        {standardFeePreview === null ? (
+                          <span className="font-title-card text-title-card text-outline font-bold">-- đ</span>
+                        ) : (
+                          <span className="font-title-card text-title-card text-on-surface font-bold">
+                            {formatVND(standardFeePreview)}
+                          </span>
+                        )}
+                      </div>
+                    </label>
+
+                    {/* Option 2: Giao hỏa tốc 2H (Nội thành TP.HCM) */}
+                    <label
+                      className={`p-unit-md rounded-xl flex items-center justify-between gap-unit-md transition-all ${
+                        !isExpressAvailable
+                          ? 'bg-surface-container-low/60 border border-outline-variant/40 opacity-60 cursor-not-allowed'
+                          : shippingMethod === 'express'
+                          ? 'bg-primary-fixed/20 shadow-sm ring-2 ring-primary cursor-pointer'
+                          : 'bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/50 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-start gap-unit-sm">
+                        <input
+                          id="shipping-express"
+                          type="radio"
+                          name="shipping_method"
+                          checked={shippingMethod === 'express'}
+                          disabled={!isExpressAvailable}
+                          onChange={() => {
+                            if (isExpressAvailable) setShippingMethod('express');
+                          }}
+                          className="mt-1 accent-primary cursor-pointer disabled:cursor-not-allowed"
+                        />
+                        <div>
+                          <div className="flex items-center gap-unit-xs flex-wrap">
+                            <span className="font-body-md text-body-md font-bold text-on-surface">
+                              Giao hỏa tốc 2H
+                            </span>
+                            <span className="font-label-spec text-label-spec bg-amber-100 text-amber-800 px-unit-xs py-0.5 rounded font-bold uppercase">
+                              Nội thành TP.HCM
+                            </span>
+                          </div>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant pt-unit-2xs">
+                            {isExpressAvailable
+                              ? 'Nhận hàng siêu tốc trong vòng 2 giờ tại khu vực Nội thành TP.HCM'
+                              : 'Chỉ áp dụng cho địa chỉ giao hàng thuộc Nội thành TP.HCM'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
                         <span className="font-title-card text-title-card text-on-surface font-bold">
-                          {formatVND(shippingFee)}
+                          {formatVND(SHIPPING_FEE_TABLE.EXPRESS_HCM_INNER)}
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    </label>
+
+                    {/* Option 3: Nhận tại cửa hàng (0đ) */}
+                    <label
+                      className={`p-unit-md rounded-xl flex items-center justify-between gap-unit-md transition-all cursor-pointer ${
+                        shippingMethod === 'pickup'
+                          ? 'bg-secondary-fixed/25 shadow-sm ring-2 ring-secondary'
+                          : 'bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-unit-sm">
+                        <input
+                          id="shipping-pickup"
+                          type="radio"
+                          name="shipping_method"
+                          checked={shippingMethod === 'pickup'}
+                          onChange={() => setShippingMethod('pickup')}
+                          className="mt-1 accent-secondary cursor-pointer"
+                        />
+                        <div>
+                          <div className="flex items-center gap-unit-xs flex-wrap">
+                            <span className="font-body-md text-body-md font-bold text-on-surface">
+                              Nhận tại cửa hàng
+                            </span>
+                            <span className="font-label-spec text-label-spec uppercase bg-secondary-fixed text-secondary px-unit-xs py-0.5 rounded font-bold">
+                              Miễn phí
+                            </span>
+                          </div>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant pt-unit-2xs">
+                            Nhận trực tiếp tại Showroom SmartZone (123 Lê Lợi, Q.1, TP.HCM)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className="font-title-card text-title-card text-secondary font-bold">
+                          0 ₫
+                        </span>
+                      </div>
+                    </label>
                   </div>
                 </div>
 
@@ -1144,10 +1400,10 @@ const CheckoutPage = () => {
                                 {shipCodeKey}
                               </span>
                               <span className="text-[11px] font-semibold text-emerald-600 truncate">
-                                {shippingFee === null
+                                {shippingMethod === 'pickup'
+                                  ? '(Nhận tại cửa hàng - 0đ ship)'
+                                  : shippingFee === null
                                   ? '(Nhập địa chỉ để tính)'
-                                  : shippingFee === 0
-                                  ? '(Đơn ≥ 10tr đã freeship)'
                                   : `(-${formatVND(soTienGiamShip)})`}
                               </span>
                             </div>

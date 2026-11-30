@@ -39,6 +39,9 @@ const CheckoutSuccessPage = () => {
   const items = orderSummary?.items || orderData?.items || [];
   const shippingFee = orderSummary?.shippingFee ?? orderData?.PhiShip ?? 0;
   const discountAmount = orderSummary?.discount ?? orderData?.SoTienGiam ?? 0;
+  const productDiscount = orderSummary?.productDiscount ?? orderData?.soTienGiamDon ?? 0;
+  const shippingDiscount = orderSummary?.shippingDiscount ?? orderData?.soTienGiamShip ?? 0;
+  const appliedVouchers = orderSummary?.appliedVouchers || orderData?.appliedVouchers || orderData?.vouchers || [];
   const paymentMethod = orderSummary?.paymentMethod || orderData?.PhuongThucThanhToan || 'COD nhận hàng';
 
   // Hàm kích hoạt hiệu ứng pháo hoa Confetti
@@ -325,11 +328,39 @@ const CheckoutSuccessPage = () => {
                     {shippingFee === 0 ? 'Miễn phí giao hàng' : formatVND(shippingFee)}
                   </span>
                 </div>
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-xs text-emerald-600 font-medium">
-                    <span>Mã giảm giá đã áp dụng:</span>
-                    <span>-{formatVND(discountAmount)}</span>
-                  </div>
+                {appliedVouchers.length > 0 ? (
+                  appliedVouchers.map((v) => {
+                    const isShip = v.NhomVoucher === 'FreeShip' || v.LoaiGiam === 'freeship';
+                    return (
+                      <div key={v.MaVoucher || v.Code} className="flex justify-between text-xs text-emerald-600 font-medium">
+                        <span>
+                          {isShip ? 'Giảm phí vận chuyển' : 'Giảm giá đơn hàng'} ({v.Code}):
+                        </span>
+                        <span>-{formatVND(v.SoTienGiam || 0)}</span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <>
+                    {productDiscount > 0 && (
+                      <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                        <span>Giảm giá sản phẩm:</span>
+                        <span>-{formatVND(productDiscount)}</span>
+                      </div>
+                    )}
+                    {shippingDiscount > 0 && (
+                      <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                        <span>Giảm phí vận chuyển:</span>
+                        <span>-{formatVND(shippingDiscount)}</span>
+                      </div>
+                    )}
+                    {productDiscount === 0 && shippingDiscount === 0 && discountAmount > 0 && (
+                      <div className="flex justify-between text-xs text-emerald-600 font-medium">
+                        <span>Mã giảm giá đã áp dụng:</span>
+                        <span>-{formatVND(discountAmount)}</span>
+                      </div>
+                    )}
+                  </>
                 )}
                 <div className="flex justify-between items-center text-sm sm:text-base pt-2 font-bold text-slate-900">
                   <span>Tổng tiền thanh toán:</span>

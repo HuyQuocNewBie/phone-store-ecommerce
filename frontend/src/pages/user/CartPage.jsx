@@ -142,9 +142,8 @@ const CartPage = () => {
     (sum, item) => sum + Number(item.Gia) * Number(item.SoLuong),
     0
   );
-  // Phí vận chuyển tạm tính: Freeship đơn >= 10tr, ngược lại tạm tính 35.000đ
-  const estimatedShippingFee =
-    selectedItems.length === 0 ? 0 : subtotal >= 10000000 ? 0 : 35000;
+  // Phí vận chuyển tạm tính tiêu chuẩn (phí thực tế theo khu vực & hình thức giao sẽ được tính tại trang Thanh toán)
+  const estimatedShippingFee = selectedItems.length === 0 ? 0 : 35000;
 
   const totalDiscount = soTienGiamDon + soTienGiamShip;
   const total = Math.max(0, subtotal + estimatedShippingFee - totalDiscount);
@@ -746,9 +745,7 @@ const CartPage = () => {
                               {appliedFreeShip.Code}
                             </span>
                             <span className="block text-[11px] text-slate-600 font-semibold">
-                              {estimatedShippingFee === 0
-                                ? 'Đơn từ 10tr đã freeship'
-                                : `Giảm phí ship: -${formatVND(soTienGiamShip)}`}
+                              Giảm phí ship: -{formatVND(soTienGiamShip)}
                             </span>
                           </div>
                         </div>

@@ -972,12 +972,49 @@ const OrderDetailModal = ({
               </h4>
               <div className="flex justify-between">
                 <span className="text-on-surface-variant">Phí vận chuyển:</span>
-                <span className="font-semibold text-on-surface">{formatVND(order.PhiShip || 0)}</span>
+                <span className="font-semibold text-on-surface">
+                  {Number(order.PhiShip || 0) === 0 ? 'Miễn phí (0 ₫)' : formatVND(order.PhiShip)}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant">Giảm giá voucher:</span>
-                <span className="font-semibold text-error">-{formatVND(order.SoTienGiam || 0)}</span>
-              </div>
+              {Array.isArray(order.vouchers) && order.vouchers.length > 0 ? (
+                <div className="space-y-1.5 pt-1 border-t border-surface-container/60">
+                  {order.vouchers.map((v) => {
+                    const isShip = v.NhomVoucher === 'FreeShip' || v.LoaiGiam === 'freeship';
+                    return (
+                      <div key={v.MaVoucher || v.Code} className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-on-surface-variant min-w-0">
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
+                              isShip
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {v.Code || `#${v.MaVoucher}`}
+                          </span>
+                          <span className="truncate">
+                            {isShip ? 'Giảm phí ship' : 'Giảm giá đơn'}:
+                          </span>
+                        </span>
+                        <span className={`font-semibold shrink-0 ${isShip ? 'text-emerald-600' : 'text-error'}`}>
+                          -{formatVND(v.SoTienGiam || 0)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div className="flex justify-between pt-0.5">
+                    <span className="text-on-surface-variant font-medium">Tổng giảm giá voucher:</span>
+                    <span className="font-bold text-error">-{formatVND(order.SoTienGiam || 0)}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-between">
+                  <span className="text-on-surface-variant">Giảm giá voucher:</span>
+                  <span className="font-semibold text-error">
+                    {Number(order.SoTienGiam || 0) > 0 ? `-${formatVND(order.SoTienGiam)}` : '0 ₫'}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between pt-1 border-t border-surface-container text-sm font-bold">
                 <span className="text-on-surface">Tổng thanh toán:</span>
                 <span className="text-primary">{formatVND(order.TongTien)}</span>
@@ -2469,10 +2506,42 @@ const OrderHistoryPage = () => {
                               {Number(currentFeaturedOrder.PhiShip) === 0 ? 'Miễn phí' : formatVND(currentFeaturedOrder.PhiShip)}
                             </span>
                           </div>
-                          <div className="flex justify-between text-tertiary-container font-semibold">
-                            <span>Voucher:</span>
-                            <span>{Number(currentFeaturedOrder.SoTienGiam) > 0 ? `-${formatVND(currentFeaturedOrder.SoTienGiam)}` : '0đ'}</span>
-                          </div>
+                          {Array.isArray(currentFeaturedOrder.vouchers) && currentFeaturedOrder.vouchers.length > 0 ? (
+                            <div className="flex flex-col gap-1 py-1">
+                              {currentFeaturedOrder.vouchers.map((v) => {
+                                const isShip = v.NhomVoucher === 'FreeShip' || v.LoaiGiam === 'freeship';
+                                return (
+                                  <div
+                                    key={v.MaVoucher || v.Code}
+                                    className={`flex items-center justify-between gap-2 font-semibold ${
+                                      isShip ? 'text-secondary' : 'text-tertiary-container'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-bold border ${
+                                          isShip
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                                        }`}
+                                      >
+                                        {v.Code || `#${v.MaVoucher}`}
+                                      </span>
+                                      <span className="truncate text-xs">
+                                        {isShip ? 'Giảm phí vận chuyển' : 'Giảm giá đơn hàng'}:
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0">-{formatVND(v.SoTienGiam || 0)}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="flex justify-between text-tertiary-container font-semibold">
+                              <span>Voucher:</span>
+                              <span>{Number(currentFeaturedOrder.SoTienGiam) > 0 ? `-${formatVND(currentFeaturedOrder.SoTienGiam)}` : '0 ₫'}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="pt-unit-sm border-t-0 flex items-baseline justify-between bg-surface-container-low p-unit-sm rounded-xl">

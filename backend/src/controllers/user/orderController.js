@@ -20,6 +20,13 @@ const {
   formatVND
 } = require('../../utils/variantStockHelper');
 const { evaluateMultiVouchers } = require('./voucherController');
+const {
+  SHIPPING_METHODS,
+  STORE_PICKUP_ADDRESS,
+  resolveShippingMethod,
+  computeShippingFee,
+  calculateShipping
+} = require('./shippingController');
 
 /**
  * Helper: đọc MaBienThe hợp lệ từ payload item
@@ -36,115 +43,6 @@ const METHOD_MAP = {
   'COD': 1,
   'VNPAY': 2,
   'ZALOPAY': 3
-};
-
-/**
- * Helper kiểm tra xem tỉnh thành có thuộc TP.HCM hay không
- */
-const isHCMProvince = (prov) => {
-  if (!prov) return false;
-  const pStr = String(prov).toLowerCase().trim();
-  // Mã tỉnh GHN = 202, mã GSO = 79, hoặc tên chuỗi
-  if (['202', '79', 'hcm', 'hồ chí minh', 'ho chi minh', 'tp hcm', 'tp.hcm', 'thành phố hồ chí minh', 'thành phố hcm'].includes(pStr)) {
-    return true;
-  }
-  return pStr.includes('hồ chí minh') || pStr.includes('hcm');
-};
-
-/**
- * Helper kiểm tra xem quận huyện thuộc TP.HCM Ngoại thành hay không
- */
-const isHCMOuterDistrict = (dist) => {
-  if (!dist) return false;
-  const dStr = String(dist).toLowerCase().trim();
-  // Mã GHN Ngoại thành HCM: 1460 (Bình Chánh), 1462 (Cần Giờ), 1463 (Củ Chi), 1464 (Hóc Môn), 1465 (Nhà Bè)
-  const outerKeys = [
-    '1460', '1462', '1463', '1464', '1465',
-    'binh chanh', 'bình chánh',
-    'can gio', 'cần giờ',
-    'cu chi', 'củ chi',
-    'hoc mon', 'hóc môn',
-    'nha be', 'nhà bè',
-    'ngoai thanh', 'ngoại thành'
-  ];
-  return outerKeys.some((key) => dStr === key || dStr.includes(key));
-};
-
-/**
- * Hàm tính phí giao hàng theo quy tắc
- */
-const computeShippingFee = (province, district, subtotal) => {
-  const numSubtotal = Number(subtotal) || 0;
-
-  // Đơn >= 10.000.000đ -> Phí ship = 0đ (Freeship)
-  if (numSubtotal >= 10000000) {
-    return {
-      shipping_fee: 0,
-      is_freeship: true,
-      rule_applied: 'Freeship đơn hàng >= 10.000.000đ'
-    };
-  }
-
-  // Tỉnh khác (Không thuộc TP.HCM) = 35.000đ
-  if (!isHCMProvince(province)) {
-    return {
-      shipping_fee: 35000,
-      is_freeship: false,
-      rule_applied: 'Phí giao hàng Tỉnh/Thành khác (35.000đ)'
-    };
-  }
-
-  // TP.HCM Ngoại thành = 20.000đ
-  if (isHCMOuterDistrict(district)) {
-    return {
-      shipping_fee: 20000,
-      is_freeship: false,
-      rule_applied: 'Phí giao hàng TP.HCM Ngoại thành (20.000đ)'
-    };
-  }
-
-  // TP.HCM Nội thành = 0đ
-  return {
-    shipping_fee: 0,
-    is_freeship: true,
-    rule_applied: 'Phí giao hàng TP.HCM Nội thành (0đ)'
-  };
-};
-
-/**
- * 1. POST /api/v1/shipping/calculate (và /api/v1/orders/shipping/calculate)
- * Nhận province_id, district_id, order_subtotal.
- */
-const calculateShipping = async (req, res, next) => {
-  try {
-    const province = req.body.province_id || req.body.province || req.body.tinh_thanh;
-    const district = req.body.district_id || req.body.district || req.body.quan_huyen;
-    const rawSubtotal = req.body.order_subtotal ?? req.body.subtotal ?? req.body.tong_tien_hang ?? 0;
-
-    const subtotal = Number(rawSubtotal);
-
-    if (isNaN(subtotal) || subtotal < 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Giá trị order_subtotal không hợp lệ'
-      });
-    }
-
-    const feeResult = computeShippingFee(province, district, subtotal);
-
-    return res.status(200).json({
-      success: true,
-      message: 'Tính phí vận chuyển thành công',
-      data: {
-        province_id: province || null,
-        district_id: district || null,
-        order_subtotal: subtotal,
-        ...feeResult
-      }
-    });
-  } catch (error) {
-    next(error);
-  }
 };
 
 /**
@@ -168,8 +66,15 @@ const createOrder = async (req, res, next) => {
       note,
       province_id,
       province,
+      tinh_thanh,
       district_id,
       district,
+      quan_huyen,
+      shippingMethod,
+      shipping_method,
+      hinhThucGiaoHang,
+      hinh_thuc_giao_hang,
+      phiShip: bodyPhiShip,
       shippingFee,
       shipping_fee,
       PhiShip,
@@ -196,12 +101,19 @@ const createOrder = async (req, res, next) => {
       MaPhuongThucThanhToan
     } = req.body;
 
+    const resolvedShippingMethod = resolveShippingMethod(
+      shippingMethod || shipping_method || hinhThucGiaoHang || hinh_thuc_giao_hang
+    );
+
     const finalTenNguoiNhan = String(TenNguoiNhan || receiver_name || '').trim();
     const finalSoDienThoai = String(SoDienThoai || phone || '').trim();
-    const finalDiaChiGiaoHang = String(DiaChiGiaoHang || shipping_address || '').trim();
+    const rawAddressInput = String(DiaChiGiaoHang || shipping_address || '').trim();
+    const finalDiaChiGiaoHang =
+      rawAddressInput ||
+      (resolvedShippingMethod === SHIPPING_METHODS.PICKUP ? STORE_PICKUP_ADDRESS : '');
     const finalGhiChu = GhiChu || note || null;
-    const finalProvince = province_id || province;
-    const finalDistrict = district_id || district;
+    const finalProvince = province_id || province || tinh_thanh || null;
+    const finalDistrict = district_id || district || quan_huyen || null;
 
     if (!finalTenNguoiNhan || !finalSoDienThoai || !finalDiaChiGiaoHang) {
       connection.release();
@@ -489,12 +401,19 @@ const createOrder = async (req, res, next) => {
       });
     }
 
-    // 2. Nhận và xác thực phí giao hàng (shippingFee / PhiShip) từ Frontend & Backend validation
+    // 2. Tính phí vận chuyển thực tế theo khu vực & hình thức giao (KHÔNG tự động miễn phí theo giá trị đơn)
     const orderSubtotal = subtotal;
-    let validatedShippingFee = 0;
+    const shippingCalc = computeShippingFee({
+      province: finalProvince,
+      district: finalDistrict,
+      address: finalDiaChiGiaoHang,
+      shippingMethod: resolvedShippingMethod
+    });
 
-    const rawShippingFee =
-      shippingFee !== undefined
+    const rawClientShippingFee =
+      bodyPhiShip !== undefined
+        ? bodyPhiShip
+        : shippingFee !== undefined
         ? shippingFee
         : shipping_fee !== undefined
         ? shipping_fee
@@ -502,20 +421,17 @@ const createOrder = async (req, res, next) => {
         ? PhiShip
         : phi_ship;
 
-    if (rawShippingFee !== undefined && rawShippingFee !== null && !isNaN(Number(rawShippingFee))) {
-      validatedShippingFee = Math.max(0, Number(rawShippingFee));
-    } else {
-      // Fallback tính toán nếu frontend không truyền phí ship
-      const shippingCalc = computeShippingFee(finalProvince, finalDistrict, orderSubtotal);
-      validatedShippingFee = shippingCalc.shipping_fee;
+    // Ưu tiên biểu phí chuẩn theo địa chỉ & hình thức giao từ shippingController
+    // (đồng thời vẫn nhận diện đúng nếu client gửi phiShip khớp biểu phí thực tế)
+    let phiShip = shippingCalc.shipping_fee;
+    if (
+      (phiShip === undefined || phiShip === null || isNaN(Number(phiShip))) &&
+      rawClientShippingFee !== undefined &&
+      rawClientShippingFee !== null &&
+      !isNaN(Number(rawClientShippingFee))
+    ) {
+      phiShip = Math.max(0, Number(rawClientShippingFee));
     }
-
-    // Bổ sung kiểm tra phía Backend: NẾU orderSubtotal >= 10.000.000đ -> Bắt buộc shippingFee = 0
-    if (orderSubtotal >= 10000000) {
-      validatedShippingFee = 0;
-    }
-
-    const phiShip = validatedShippingFee;
 
     // 3. Kiểm tra và áp dụng đa Voucher (tối đa 01 mã GiamGiaDon + 01 mã FreeShip)
     let soTienGiamDon = 0;
@@ -524,21 +440,21 @@ const createOrder = async (req, res, next) => {
     let appliedVoucherId = null;
 
     // Thu thập danh sách mã/ID voucher từ các định dạng payload (tương thích ngược MaVoucher / voucher_code cũ)
-    const rawMultiInput =
-      Array.isArray(voucherCodes)
-        ? voucherCodes
-        : Array.isArray(voucher_codes)
-        ? voucher_codes
-        : Array.isArray(codes)
-        ? codes
-        : Array.isArray(rawVoucherList)
-        ? rawVoucherList
-        : Array.isArray(MaVouchers)
-        ? MaVouchers
-        : null;
+    const rawMultiCandidate =
+      voucherCodes ?? voucher_codes ?? codes ?? rawVoucherList ?? MaVouchers ?? null;
+
+    let rawMultiInput = null;
+    if (Array.isArray(rawMultiCandidate)) {
+      rawMultiInput = rawMultiCandidate.filter((item) => item !== null && item !== undefined && String(item).trim() !== '');
+    } else if (typeof rawMultiCandidate === 'string' && rawMultiCandidate.trim() !== '') {
+      rawMultiInput = rawMultiCandidate
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
 
     const requestedVoucherIdentifiers = [];
-    if (rawMultiInput) {
+    if (rawMultiInput && rawMultiInput.length > 0) {
       requestedVoucherIdentifiers.push(...rawMultiInput);
     } else {
       if (giamGiaDonCode) requestedVoucherIdentifiers.push(giamGiaDonCode);
@@ -784,12 +700,19 @@ const createOrder = async (req, res, next) => {
         TrangThaiDonHang: initialOrderStatus,
         TongTien: tongTien,
         PhiShip: phiShip,
+        phiShip,
         shippingFee: phiShip,
+        shippingMethod: shippingCalc.shipping_method,
+        shippingMethodLabel: shippingCalc.shipping_method_label,
+        shippingRule: shippingCalc.rule_applied,
         SoTienGiam: voucherDiscount,
         voucherDiscount,
         soTienGiamDon,
         soTienGiamShip,
+        SoTienGiamDon: soTienGiamDon,
+        SoTienGiamShip: soTienGiamShip,
         appliedVouchers,
+        vouchers: appliedVouchers,
         subtotal: orderSubtotal,
         orderSubtotal,
         TenNguoiNhan: finalTenNguoiNhan,
@@ -985,6 +908,8 @@ const getUserOrders = async (req, res, next) => {
       const soTienGiamShip = appliedList
         .filter((v) => v.NhomVoucher === 'FreeShip')
         .reduce((sum, v) => sum + v.SoTienGiam, 0);
+      const totalVoucherDiscount = soTienGiamDon + soTienGiamShip;
+      const finalSoTienGiam = Math.max(Number(order.SoTienGiam || 0), totalVoucherDiscount);
 
       return {
         MaDonHang: order.MaDonHang,
@@ -999,10 +924,11 @@ const getUserOrders = async (req, res, next) => {
         TenNguoiNhan: order.TenNguoiNhan,
         TongTien: Number(order.TongTien),
         PhiShip: Number(order.PhiShip || 0),
-        SoTienGiam: Number(order.SoTienGiam || 0),
+        SoTienGiam: finalSoTienGiam,
         SoTienGiamDon: soTienGiamDon,
         SoTienGiamShip: soTienGiamShip,
         vouchers: appliedList,
+        appliedVouchers: appliedList,
         PhuongThucThanhToan: pttt,
         isCOD,
         chitietdonhang: itemsMap.get(order.MaDonHang) || []
@@ -1013,6 +939,174 @@ const getUserOrders = async (req, res, next) => {
       success: true,
       message: 'Lấy danh sách đơn hàng thành công',
       data: formattedOrders
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 3b. GET /api/v1/orders/:id
+ * Lấy chi tiết một đơn hàng của người dùng hiện tại, JOIN donhang_voucher & voucher
+ */
+const getOrderDetail = async (req, res, next) => {
+  try {
+    const { MaNguoiDung } = req.user;
+    const rawId = req.params.id || req.params.order_id;
+    const orderId = parseInt(rawId, 10);
+
+    if (isNaN(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đơn hàng không hợp lệ'
+      });
+    }
+
+    const [orders] = await pool.query(
+      `SELECT 
+         d.MaDonHang,
+         d.MaNguoiDung,
+         d.NgayMuaHang,
+         d.TrangThaiDonHang,
+         d.MaVoucher,
+         d.DiaChiGiaoHang,
+         d.GhiChu,
+         d.SoDienThoai,
+         d.TenNguoiNhan,
+         d.TongTien,
+         d.PhiShip,
+         d.SoTienGiam,
+         COALESCE(
+           (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
+           (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
+           'COD'
+         ) AS PhuongThucThanhToan
+       FROM donhang d
+       WHERE d.MaDonHang = ? AND d.MaNguoiDung = ?
+       LIMIT 1`,
+      [orderId, MaNguoiDung]
+    );
+
+    if (orders.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập'
+      });
+    }
+
+    const order = orders[0];
+
+    const [itemRows] = await pool.query(
+      `SELECT 
+         ct.MaChiTietDonHang,
+         ct.MaDonHang,
+         ct.MaSanPham,
+         ct.MaBienThe,
+         ct.SoLuong,
+         ct.DonGia,
+         ct.DungLuong,
+         ct.MauSac,
+         (ct.SoLuong * ct.DonGia) AS TongGia,
+         sp.TenSanPham,
+         sp.Anh,
+         sp.TrangThai AS TrangThaiSanPham,
+         sp.TonKho,
+         bt.MaSKU,
+         bt.TonKho AS TonKhoBienThe,
+         bt.TrangThai AS TrangThaiBienThe
+       FROM chitietdonhang ct
+       LEFT JOIN sanpham sp ON ct.MaSanPham = sp.MaSanPham
+       LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+       WHERE ct.MaDonHang = ?
+       ORDER BY ct.MaChiTietDonHang ASC`,
+      [orderId]
+    );
+
+    const formattedItems = itemRows.map((item) => {
+      const hasVariant = item.MaBienThe !== null && item.MaBienThe !== undefined && item.MaSKU;
+      return {
+        MaChiTietDonHang: item.MaChiTietDonHang,
+        MaDonHang: item.MaDonHang,
+        MaSanPham: item.MaSanPham,
+        MaBienThe: item.MaBienThe || null,
+        MaSKU: item.MaSKU || null,
+        TenSanPham: item.TenSanPham || null,
+        Anh: item.Anh || null,
+        DungLuong: item.DungLuong || null,
+        MauSac: item.MauSac || null,
+        SoLuong: Number(item.SoLuong),
+        DonGia: Number(item.DonGia),
+        TongGia: Number(item.TongGia || item.SoLuong * item.DonGia),
+        TrangThaiSanPham: hasVariant ? item.TrangThaiBienThe : (item.TrangThaiSanPham || null),
+        TonKho: hasVariant
+          ? Number(item.TonKhoBienThe || 0)
+          : (item.TonKho !== null && item.TonKho !== undefined ? Number(item.TonKho) : 0)
+      };
+    });
+
+    const [voucherRows] = await pool.query(
+      `SELECT
+         dv.MaDonHang,
+         dv.MaVoucher,
+         dv.SoTienGiam,
+         v.Code,
+         v.NhomVoucher,
+         v.LoaiGiam,
+         v.GiaTriGiam,
+         v.GiamToiDa
+       FROM donhang_voucher dv
+       INNER JOIN voucher v ON dv.MaVoucher = v.MaVoucher
+       WHERE dv.MaDonHang = ?`,
+      [orderId]
+    );
+
+    const appliedList = voucherRows.map((v) => ({
+      MaVoucher: v.MaVoucher,
+      Code: v.Code || null,
+      NhomVoucher: v.NhomVoucher || (v.LoaiGiam === 'freeship' ? 'FreeShip' : 'GiamGiaDon'),
+      LoaiGiam: v.LoaiGiam || null,
+      GiaTriGiam: v.GiaTriGiam !== null && v.GiaTriGiam !== undefined ? Number(v.GiaTriGiam) : 0,
+      GiamToiDa: v.GiamToiDa !== null && v.GiamToiDa !== undefined ? Number(v.GiamToiDa) : null,
+      SoTienGiam: Number(v.SoTienGiam || 0)
+    }));
+
+    const soTienGiamDon = appliedList
+      .filter((v) => v.NhomVoucher !== 'FreeShip')
+      .reduce((sum, v) => sum + v.SoTienGiam, 0);
+    const soTienGiamShip = appliedList
+      .filter((v) => v.NhomVoucher === 'FreeShip')
+      .reduce((sum, v) => sum + v.SoTienGiam, 0);
+    const finalSoTienGiam = Math.max(Number(order.SoTienGiam || 0), soTienGiamDon + soTienGiamShip);
+
+    const pttt = order.PhuongThucThanhToan || 'COD';
+    const isCOD = !pttt.toUpperCase().includes('VNPAY') && !pttt.toUpperCase().includes('VN PAY') && !pttt.toUpperCase().includes('ZALO');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy chi tiết đơn hàng thành công',
+      data: {
+        MaDonHang: order.MaDonHang,
+        CodeDonHang: formatOrderCode(order.MaDonHang, order.NgayMuaHang),
+        MaNguoiDung: order.MaNguoiDung,
+        NgayMuaHang: order.NgayMuaHang,
+        TrangThaiDonHang: order.TrangThaiDonHang,
+        MaVoucher: order.MaVoucher,
+        DiaChiGiaoHang: order.DiaChiGiaoHang,
+        GhiChu: order.GhiChu,
+        SoDienThoai: order.SoDienThoai,
+        TenNguoiNhan: order.TenNguoiNhan,
+        TongTien: Number(order.TongTien),
+        PhiShip: Number(order.PhiShip || 0),
+        SoTienGiam: finalSoTienGiam,
+        SoTienGiamDon: soTienGiamDon,
+        SoTienGiamShip: soTienGiamShip,
+        vouchers: appliedList,
+        appliedVouchers: appliedList,
+        PhuongThucThanhToan: pttt,
+        isCOD,
+        chitietdonhang: formattedItems,
+        items: formattedItems
+      }
     });
   } catch (error) {
     next(error);
@@ -1442,6 +1536,7 @@ module.exports = {
   calculateShipping,
   createOrder,
   getUserOrders,
+  getOrderDetail,
   reorder,
   cancelOrder,
   confirmReceived,

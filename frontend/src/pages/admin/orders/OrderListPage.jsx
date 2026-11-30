@@ -687,9 +687,39 @@ const OrderListPage = () => {
                         <p className="flex items-center gap-2">
                           <span className="text-slate-500 w-28 shrink-0">Giảm giá voucher:</span>
                           <span className="font-semibold text-rose-600">
-                            -{formatVND(modalDetail?.SoTienGiam || selectedOrder.SoTienGiam || 0)}
+                            {Number(modalDetail?.SoTienGiam ?? selectedOrder.SoTienGiam ?? 0) > 0
+                              ? `-${formatVND(modalDetail?.SoTienGiam ?? selectedOrder.SoTienGiam ?? 0)}`
+                              : '0 ₫'}
                           </span>
                         </p>
+                        {Array.isArray(modalDetail?.vouchers) && modalDetail.vouchers.length > 0 && (
+                          <div className="pl-2 border-l-2 border-slate-200 space-y-1">
+                            {modalDetail.vouchers.map((v) => {
+                              const isShip = v.NhomVoucher === 'FreeShip' || v.LoaiGiam === 'freeship';
+                              return (
+                                <div key={v.MaVoucher || v.Code} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="flex items-center gap-1">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded font-mono font-bold border ${
+                                        isShip
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                                      }`}
+                                    >
+                                      {v.Code || `#${v.MaVoucher}`}
+                                    </span>
+                                    <span className="text-slate-500">
+                                      {isShip ? 'Freeship' : 'Giảm đơn'}
+                                    </span>
+                                  </span>
+                                  <span className={`font-semibold ${isShip ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                    -{formatVND(v.SoTienGiam || 0)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         <p className="flex items-center gap-2 pt-1 border-t border-slate-200">
                           <span className="text-slate-500 w-28 shrink-0 font-bold">Tổng thanh toán:</span>
                           <span className="font-bold text-emerald-600 text-sm">
