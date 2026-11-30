@@ -16,7 +16,9 @@ import {
   RefreshCw,
   X,
   AlertCircle,
-  Boxes
+  Palette,
+  HardDrive,
+  FolderGit2
 } from 'lucide-react';
 import api from '../../../services/api';
 
@@ -25,9 +27,11 @@ const createEmptyVariant = () => ({
   maBienThe: null,
   maSKU: '',
   mauSac: '',
-  dungLuong: '',
+  anhBienThe: '',
+  imageFile: null,
+  imagePreview: '',
+  showUrlInput: false,
   giaNhapGanNhat: 0,
-  giaBan: '',
   tonKho: 0,
   trangThai: 'DangBan'
 });
@@ -41,7 +45,8 @@ const formatVND = (amount) => {
 
 /**
  * ProductFormPage
- * Trang riêng biệt (Dedicated Full Page) để Thêm mới / Chỉnh sửa Sản phẩm theo mô hình Biến thể SKU.
+ * Trang Thêm mới / Chỉnh sửa Sản phẩm bên Admin theo mô hình
+ * gom nhóm phiên bản dung lượng (NhomSanPham + DungLuong + Gia) và danh sách biến thể màu sắc kèm ảnh (AnhBienThe).
  */
 const ProductFormPage = () => {
   const navigate = useNavigate();
@@ -55,9 +60,15 @@ const ProductFormPage = () => {
 
   // ─── Form Fields State ──────────────────────────────────────────────────────
   const [tenSanPham, setTenSanPham] = useState('');
+  const [nhomSanPham, setNhomSanPham] = useState('');
+  const [dungLuong, setDungLuong] = useState('');
+  const [gia, setGia] = useState('');
+  const [trangThai, setTrangThai] = useState('DangBan');
   const [moTa, setMoTa] = useState('');
   const [maLoaiSanPham, setMaLoaiSanPham] = useState('');
   const [maNhaSanXuat, setMaNhaSanXuat] = useState('');
+
+  // Ảnh đại diện sản phẩm
   const [imageMode, setImageMode] = useState('file'); // 'file' | 'url'
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
@@ -65,7 +76,12 @@ const ProductFormPage = () => {
   const [initialImage, setInitialImage] = useState('');
   const [imageLoadError, setImageLoadError] = useState(false);
 
-  // ─── SKU Variants State ─────────────────────────────────────────────────────
+  // ─── Existing Product Group Suggestions ─────────────────────────────────────
+  const [existingGroups, setExistingGroups] = useState([]);
+  const [showGroupDropdown, setShowGroupDropdown] = useState(false);
+  const groupBoxRef = useRef(null);
+
+  // ─── Color Variants State ───────────────────────────────────────────────────
   const [variants, setVariants] = useState(() => [createEmptyVariant()]);
   const [variantErrors, setVariantErrors] = useState({});
 
@@ -89,35 +105,51 @@ const ProductFormPage = () => {
     }
   };
 
-  // ─── Tổng hợp chỉ số từ danh sách biến thể ──────────────────────────────────
+  // Đóng dropdown gợi ý nhóm khi click ra ngoài
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (groupBoxRef.current && !groupBoxRef.current.contains(e.target)) {
+        setShowGroupDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredGroupSuggestions = useMemo(() => {
+    const q = nhomSanPham.trim().toLowerCase();
+    if (!q) return existingGroups;
+    return existingGroups.filter((g) => g.toLowerCase().includes(q));
+  }, [existingGroups, nhomSanPham]);
+
+  // ─── Tổng hợp chỉ số tồn kho & cảnh báo giá nhập ────────────────────────────
   const variantSummary = useMemo(() => {
-    const validPrices = variants
-      .map((v) => Number(v.giaBan))
-      .filter((p) => Number.isFinite(p) && p > 0);
-    const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
-    const maxPrice = validPrices.length > 0 ? Math.max(...validPrices) : 0;
     const totalStock = variants.reduce((sum, v) => sum + (Number(v.tonKho) || 0), 0);
-    const lowPriceCount = variants.filter((v) => {
-      const giaBanNum = Number(v.giaBan);
-      const giaNhapNum = Number(v.giaNhapGanNhat) || 0;
-      return Number.isFinite(giaBanNum) && giaBanNum > 0 && giaBanNum <= giaNhapNum;
-    }).length;
+    const giaNum = Number(gia);
+    const maxImportPrice = variants.reduce(
+      (max, v) => Math.max(max, Number(v.giaNhapGanNhat) || 0),
+      0
+    );
+    const isPriceBelowImport =
+      Number.isFinite(giaNum) && giaNum > 0 && maxImportPrice > 0 && giaNum <= maxImportPrice;
 
-    return { minPrice, maxPrice, totalStock, lowPriceCount };
-  }, [variants]);
+    return { totalStock, maxImportPrice, isPriceBelowImport };
+  }, [variants, gia]);
 
-  // ─── Fetch danh sách Categories & Manufacturers ──────────────────────────────
+  // ─── Fetch Categories, Manufacturers & Existing Product Groups ──────────────
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
-        const [catRes, mfRes] = await Promise.all([
+        const [catRes, mfRes, groupRes] = await Promise.all([
           api.get('/admin/categories'),
-          api.get('/admin/manufacturers')
+          api.get('/admin/manufacturers'),
+          api.get('/admin/products/groups').catch(() => ({ data: { success: false, data: [] } }))
         ]);
         if (catRes.data?.success) setCategories(catRes.data.data || []);
         if (mfRes.data?.success) setManufacturers(mfRes.data.data || []);
+        if (groupRes.data?.success) setExistingGroups(groupRes.data.data || []);
       } catch (err) {
-        console.error('Lỗi khi tải danh sách loại SP / nhà sản xuất:', err);
+        console.error('Lỗi khi tải danh sách loại SP / nhà sản xuất / nhóm SP:', err);
       }
     };
     fetchDropdownData();
@@ -208,7 +240,9 @@ const ProductFormPage = () => {
         if (res.data?.success && res.data.data) {
           const product = res.data.data;
           setTenSanPham(product.TenSanPham || '');
+          setNhomSanPham(product.NhomSanPham || '');
           setMoTa(product.MoTa || '');
+          setTrangThai(product.TrangThai === 'NgungBan' ? 'NgungBan' : 'DangBan');
           setMaLoaiSanPham(product.MaLoaiSanPham ? String(product.MaLoaiSanPham) : '');
           setMaNhaSanXuat(product.MaNhaSanXuat ? String(product.MaNhaSanXuat) : '');
 
@@ -224,38 +258,51 @@ const ProductFormPage = () => {
               : 'url'
           );
 
-          // Load danh sách biến thể SKU
+          // Load danh sách biến thể màu sắc
           const rawVariants = Array.isArray(product.variants) ? product.variants : [];
           const activeVariants = rawVariants.filter((v) => (v.TrangThai || v.trangThai) !== 'NgungBan');
           const displayVariants = activeVariants.length > 0 ? activeVariants : rawVariants;
 
+          // Xác định dung lượng phiên bản & giá bán chung
+          const firstVariantCap =
+            displayVariants.find((v) => v.DungLuong || v.dungLuong)?.DungLuong ||
+            displayVariants.find((v) => v.DungLuong || v.dungLuong)?.dungLuong ||
+            '';
+          setDungLuong(product.DungLuong || firstVariantCap || '');
+
+          const firstVariantPrice = displayVariants.find((v) => Number(v.GiaBan ?? v.giaBan) > 0);
+          const resolvedPrice =
+            Number(product.Gia) > 0
+              ? Number(product.Gia)
+              : firstVariantPrice
+              ? Number(firstVariantPrice.GiaBan ?? firstVariantPrice.giaBan)
+              : '';
+          setGia(resolvedPrice !== '' ? String(resolvedPrice) : '');
+
           if (displayVariants.length > 0) {
             setVariants(
-              displayVariants.map((v, idx) => ({
-                localId: `var_${v.MaBienThe ?? idx}_${Math.random().toString(36).substring(2, 6)}`,
-                maBienThe: v.MaBienThe ?? v.maBienThe ?? null,
-                maSKU: v.MaSKU ?? v.maSKU ?? '',
-                mauSac: v.MauSac ?? v.mauSac ?? '',
-                dungLuong: v.DungLuong ?? v.dungLuong ?? '',
-                giaNhapGanNhat: Number(v.GiaNhapGanNhat ?? v.giaNhapGanNhat) || 0,
-                giaBan:
-                  v.GiaBan !== undefined && v.GiaBan !== null
-                    ? String(v.GiaBan)
-                    : v.giaBan !== undefined && v.giaBan !== null
-                    ? String(v.giaBan)
-                    : '',
-                tonKho: Number(v.TonKho ?? v.tonKho) || 0,
-                trangThai: v.TrangThai ?? v.trangThai ?? 'DangBan'
-              }))
+              displayVariants.map((v, idx) => {
+                const variantImg = v.AnhBienThe ?? v.anhBienThe ?? '';
+                return {
+                  localId: `var_${v.MaBienThe ?? idx}_${Math.random().toString(36).substring(2, 6)}`,
+                  maBienThe: v.MaBienThe ?? v.maBienThe ?? null,
+                  maSKU: v.MaSKU ?? v.maSKU ?? '',
+                  mauSac: v.MauSac ?? v.mauSac ?? '',
+                  anhBienThe: variantImg,
+                  imageFile: null,
+                  imagePreview: variantImg,
+                  showUrlInput: false,
+                  giaNhapGanNhat: Number(v.GiaNhapGanNhat ?? v.giaNhapGanNhat) || 0,
+                  tonKho: Number(v.TonKho ?? v.tonKho) || 0,
+                  trangThai: v.TrangThai ?? v.trangThai ?? 'DangBan'
+                };
+              })
             );
           } else {
-            // Fallback cho sản phẩm cũ chưa có biến thể
             setVariants([
               {
                 ...createEmptyVariant(),
                 mauSac: product.MauSac ? String(product.MauSac).split(',')[0].trim() : '',
-                dungLuong: product.DungLuong ? String(product.DungLuong).split(',')[0].trim() : '',
-                giaBan: product.Gia ? String(product.Gia) : '',
                 tonKho: Number(product.TonKho) || 0
               }
             ]);
@@ -280,7 +327,7 @@ const ProductFormPage = () => {
     fetchProductDetail();
   }, [id, isEditMode]);
 
-  // ─── SKU Variants Operations ───────────────────────────────────────────────
+  // ─── Color Variants Operations ─────────────────────────────────────────────
   const handleAddVariant = () => {
     setVariants((prev) => [...prev, createEmptyVariant()]);
     setErrors((prev) => ({ ...prev, variants: null }));
@@ -292,12 +339,12 @@ const ProductFormPage = () => {
     if (!target) return;
 
     if (variants.length <= 1) {
-      toast.error('Sản phẩm phải có ít nhất 1 biến thể.');
+      toast.error('Phiên bản sản phẩm phải có ít nhất 1 màu sắc.');
       return;
     }
 
     if (Number(target.tonKho) > 0) {
-      toast.error(`Không thể xóa biến thể đang còn tồn kho (${target.tonKho}).`);
+      toast.error(`Không thể xóa màu sắc đang còn tồn kho (${target.tonKho}).`);
       return;
     }
 
@@ -318,9 +365,6 @@ const ProductFormPage = () => {
       if (!prev[localId]) return prev;
       const nextRow = { ...prev[localId] };
       delete nextRow[field];
-      if (field === 'mauSac' || field === 'dungLuong') {
-        delete nextRow.pair;
-      }
       const next = { ...prev };
       if (Object.keys(nextRow).length === 0) {
         delete next[localId];
@@ -333,7 +377,83 @@ const ProductFormPage = () => {
     markDirty();
   };
 
-  // ─── Image Handling & Tab Switch ───────────────────────────────────────────
+  const handleVariantFileChange = (localId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Chỉ chấp nhận định dạng ảnh: .png, .jpg, .jpeg, .webp');
+      e.target.value = '';
+      return;
+    }
+
+    const maxSizeBytes = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSizeBytes) {
+      const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      toast.error(`File ảnh quá lớn (${fileSizeMB}MB). Dung lượng tối đa là 5MB.`);
+      e.target.value = '';
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    setVariants((prev) =>
+      prev.map((v) =>
+        v.localId === localId
+          ? {
+              ...v,
+              imageFile: file,
+              imagePreview: previewUrl,
+              anhBienThe: '',
+              showUrlInput: false
+            }
+          : v
+      )
+    );
+    markDirty();
+  };
+
+  const handleVariantUrlChange = (localId, url) => {
+    setVariants((prev) =>
+      prev.map((v) =>
+        v.localId === localId
+          ? {
+              ...v,
+              imageFile: null,
+              anhBienThe: url,
+              imagePreview: url
+            }
+          : v
+      )
+    );
+    markDirty();
+  };
+
+  const handleClearVariantImage = (localId) => {
+    setVariants((prev) =>
+      prev.map((v) =>
+        v.localId === localId
+          ? {
+              ...v,
+              imageFile: null,
+              anhBienThe: '',
+              imagePreview: ''
+            }
+          : v
+      )
+    );
+    markDirty();
+  };
+
+  const handleToggleVariantUrlInput = (localId) => {
+    setVariants((prev) =>
+      prev.map((v) =>
+        v.localId === localId ? { ...v, showUrlInput: !v.showUrlInput } : v
+      )
+    );
+  };
+
+  // ─── Main Product Image Handling & Tab Switch ──────────────────────────────
   const handleTabSwitch = (mode) => {
     setImageMode(mode);
     setImageLoadError(false);
@@ -350,7 +470,10 @@ const ProductFormPage = () => {
       setImageFile(null);
       if (imageUrlInput.trim()) {
         setImagePreview(imageUrlInput.trim());
-      } else if (initialImage && (initialImage.startsWith('http') || initialImage.startsWith('data:'))) {
+      } else if (
+        initialImage &&
+        (initialImage.startsWith('http') || initialImage.startsWith('data:'))
+      ) {
         setImageUrlInput(initialImage);
         setImagePreview(initialImage);
       } else {
@@ -500,30 +623,29 @@ const ProductFormPage = () => {
       newErrors.tenSanPham = 'Tên sản phẩm không được để trống';
     }
 
-    // Validate danh sách biến thể SKU
+    const giaNum = Number(gia);
+    if (!gia || !Number.isFinite(giaNum) || giaNum <= 0) {
+      newErrors.gia = 'Giá bán phiên bản phải là số lớn hơn 0';
+    }
+
+    // Validate danh sách màu sắc
     if (!Array.isArray(variants) || variants.length === 0) {
-      newErrors.variants = 'Vui lòng cấu hình ít nhất 1 biến thể sản phẩm';
+      newErrors.variants = 'Vui lòng thêm ít nhất 1 màu sắc cho phiên bản này';
     } else {
-      const pairMap = new Map();
+      const colorMap = new Map();
       variants.forEach((v) => {
         const rowErr = {};
         const mauSac = String(v.mauSac || '').trim();
-        const dungLuong = String(v.dungLuong || '').trim();
-        const giaBanNum = Number(v.giaBan);
 
-        if (!mauSac && !dungLuong) {
-          rowErr.pair = 'Cần nhập ít nhất Màu sắc hoặc Dung lượng';
+        if (!mauSac) {
+          rowErr.mauSac = 'Vui lòng nhập tên màu sắc';
         } else {
-          const pairKey = `${mauSac.toLowerCase()}__${dungLuong.toLowerCase()}`;
-          if (pairMap.has(pairKey)) {
-            rowErr.pair = 'Cặp Màu sắc & Dung lượng bị trùng lặp';
+          const key = mauSac.toLowerCase();
+          if (colorMap.has(key)) {
+            rowErr.mauSac = 'Tên màu sắc bị trùng lặp trong cùng phiên bản';
           } else {
-            pairMap.set(pairKey, v.localId);
+            colorMap.set(key, v.localId);
           }
-        }
-
-        if (!v.giaBan || !Number.isFinite(giaBanNum) || giaBanNum <= 0) {
-          rowErr.giaBan = 'Giá bán phải lớn hơn 0';
         }
 
         if (Object.keys(rowErr).length > 0) {
@@ -532,11 +654,11 @@ const ProductFormPage = () => {
       });
 
       if (Object.keys(newVariantErrors).length > 0) {
-        newErrors.variants = 'Vui lòng kiểm tra lại thông tin các biến thể bên dưới';
+        newErrors.variants = 'Vui lòng kiểm tra lại thông tin các màu sắc bên dưới';
       }
     }
 
-    // Validate ảnh sản phẩm
+    // Validate ảnh đại diện sản phẩm
     if (imageMode === 'file') {
       if (!imageFile && !imagePreview) {
         newErrors.anh = 'Vui lòng chọn file ảnh hoặc nhập URL ảnh';
@@ -574,20 +696,25 @@ const ProductFormPage = () => {
           }));
       });
 
-      // Chuẩn hóa danh sách biến thể gửi lên backend
+      const versionPrice = Number(gia);
+      const versionCapacity = dungLuong.trim() || null;
+
+      // Chuẩn hóa danh sách màu sắc gửi lên backend (tất cả dùng chung GiaBan = sanpham.Gia)
       const variantsPayload = variants.map((v) => ({
         maBienThe: v.maBienThe || null,
-        mauSac: String(v.mauSac || '').trim() || null,
-        dungLuong: String(v.dungLuong || '').trim() || null,
-        giaBan: Number(v.giaBan)
+        mauSac: String(v.mauSac || '').trim(),
+        dungLuong: versionCapacity,
+        giaBan: versionPrice,
+        anhBienThe: v.imageFile ? null : String(v.anhBienThe || '').trim() || null
       }));
 
-      const minVariantGia = Math.min(...variantsPayload.map((v) => v.giaBan));
-
-      // Đóng gói FormData (không gửi TonKho thủ công ở sản phẩm cha)
+      // Đóng gói FormData (gồm ảnh đại diện + các file ảnh màu sắc theo index)
       const formData = new FormData();
       formData.append('TenSanPham', tenSanPham.trim());
-      formData.append('Gia', String(minVariantGia));
+      formData.append('NhomSanPham', nhomSanPham.trim());
+      formData.append('DungLuong', dungLuong.trim());
+      formData.append('Gia', String(versionPrice));
+      formData.append('TrangThai', trangThai);
       formData.append('MoTa', moTa);
       if (maLoaiSanPham) formData.append('MaLoaiSanPham', maLoaiSanPham);
       if (maNhaSanXuat) formData.append('MaNhaSanXuat', maNhaSanXuat);
@@ -600,6 +727,13 @@ const ProductFormPage = () => {
       } else if (initialImage) {
         formData.append('Anh', initialImage);
       }
+
+      // Đính kèm file ảnh màu biến thể nếu người dùng chọn tải từ máy
+      variants.forEach((v, idx) => {
+        if (v.imageFile) {
+          formData.append(`variantImage_${idx}`, v.imageFile);
+        }
+      });
 
       formData.append('thongsokythuat', JSON.stringify(flatSpecs));
 
@@ -676,8 +810,8 @@ const ProductFormPage = () => {
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {isEditMode
-                ? 'Cập nhật thông tin chung, cấu hình biến thể SKU và thông số kỹ thuật của sản phẩm'
-                : 'Điền thông tin cơ bản, cấu hình các biến thể SKU (mặc định tồn kho bằng 0) và thông số kỹ thuật'}
+                ? 'Cập nhật phiên bản dung lượng, mã nhóm dòng sản phẩm, danh sách màu sắc và thông số kỹ thuật'
+                : 'Tạo phiên bản dung lượng mới với giá bán chung, ảnh từng màu sắc và thông số kỹ thuật riêng'}
             </p>
           </div>
         </div>
@@ -731,14 +865,14 @@ const ProductFormPage = () => {
       {/* ── Main Form ── */}
       <form onSubmit={handleSubmit} className="space-y-6">
 
-        {/* ── ROW 1: Thông tin chung (7 cols) & Ảnh đại diện (5 cols) ── */}
+        {/* ── ROW 1: Thông tin phiên bản (7 cols) & Ảnh đại diện (5 cols) ── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-          {/* Block 1: Thông tin cơ bản */}
+          {/* Block 1: Thông tin cơ bản & Phiên bản dung lượng */}
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-3">
               <Package className="w-4 h-4 text-sky-600" />
-              Thông tin chung
+              Thông tin phiên bản sản phẩm
             </h2>
 
             {/* Tên sản phẩm */}
@@ -754,7 +888,7 @@ const ProductFormPage = () => {
                   setErrors((prev) => ({ ...prev, tenSanPham: null }));
                   markDirty();
                 }}
-                placeholder="iPhone 15 Pro Max"
+                placeholder="iPhone 16 Pro Max 256GB"
                 className={`w-full px-3.5 py-2.5 bg-white border ${
                   errors.tenSanPham
                     ? 'border-rose-400 focus:ring-rose-500/20'
@@ -764,6 +898,162 @@ const ProductFormPage = () => {
               {errors.tenSanPham && (
                 <p className="mt-1 text-xs text-rose-500 font-medium">{errors.tenSanPham}</p>
               )}
+            </div>
+
+            {/* Mã nhóm dòng sản phẩm (NhomSanPham) & Dung lượng phiên bản (DungLuong) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div ref={groupBoxRef} className="relative">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <FolderGit2 className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Mã nhóm dòng sản phẩm</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={nhomSanPham}
+                    onFocus={() => setShowGroupDropdown(true)}
+                    onChange={(e) => {
+                      setNhomSanPham(e.target.value);
+                      setShowGroupDropdown(true);
+                      markDirty();
+                    }}
+                    placeholder="IPHONE-16-PRO-MAX"
+                    className="w-full px-3.5 py-2.5 pr-8 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all"
+                  />
+                  {nhomSanPham && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNhomSanPham('');
+                        markDirty();
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      title="Xóa mã nhóm"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {showGroupDropdown && filteredGroupSuggestions.length > 0 && (
+                  <div className="absolute z-20 mt-1.5 w-full max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg py-1">
+                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Nhóm đang có sẵn
+                    </div>
+                    {filteredGroupSuggestions.map((groupCode) => (
+                      <button
+                        key={groupCode}
+                        type="button"
+                        onClick={() => {
+                          setNhomSanPham(groupCode);
+                          setShowGroupDropdown(false);
+                          markDirty();
+                        }}
+                        className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-sky-50 hover:text-sky-700 transition-colors cursor-pointer flex items-center justify-between ${
+                          nhomSanPham === groupCode
+                            ? 'bg-sky-50 text-sky-700 font-semibold'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        <span>{groupCode}</span>
+                        {nhomSanPham === groupCode && <Check className="w-3.5 h-3.5 text-sky-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Dùng chung mã nhóm để liên kết các bản 256GB, 512GB, 1TB cùng dòng máy
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <HardDrive className="w-3.5 h-3.5 text-violet-500" />
+                  <span>Dung lượng phiên bản</span>
+                </label>
+                <input
+                  type="text"
+                  value={dungLuong}
+                  onChange={(e) => {
+                    setDungLuong(e.target.value);
+                    markDirty();
+                  }}
+                  placeholder="256GB"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Áp dụng cho tất cả màu sắc thuộc phiên bản này
+                </p>
+              </div>
+            </div>
+
+            {/* Giá bán phiên bản (VNĐ) & Trạng thái kinh doanh */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Giá bán phiên bản (VNĐ) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    value={gia}
+                    onChange={(e) => {
+                      setGia(e.target.value);
+                      setErrors((prev) => ({ ...prev, gia: null }));
+                      markDirty();
+                    }}
+                    placeholder="29990000"
+                    min="0"
+                    step="1000"
+                    className={`w-full px-3.5 py-2.5 pr-10 bg-white border ${
+                      errors.gia
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : variantSummary.isPriceBelowImport
+                        ? 'border-orange-400 focus:border-orange-500 focus:ring-orange-500/20'
+                        : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
+                    } rounded-xl text-slate-800 text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
+                    ₫
+                  </span>
+                </div>
+                {errors.gia && (
+                  <p className="mt-1 text-xs text-rose-500 font-medium">{errors.gia}</p>
+                )}
+                {!errors.gia && Number(gia) > 0 && (
+                  <p className="mt-1 text-[11px] font-medium text-sky-600">
+                    {formatVND(gia)} — áp dụng chung cho mọi màu sắc
+                  </p>
+                )}
+                {variantSummary.isPriceBelowImport && (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-orange-600">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-orange-500" />
+                    <span>
+                      Giá bán thấp hơn hoặc bằng giá nhập gần nhất ({formatVND(variantSummary.maxImportPrice)})
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Trạng thái kinh doanh
+                </label>
+                <select
+                  value={trangThai}
+                  onChange={(e) => {
+                    setTrangThai(e.target.value);
+                    markDirty();
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm focus:outline-none focus:ring-2 transition-all appearance-none cursor-pointer"
+                >
+                  <option value="DangBan">Đang bán</option>
+                  <option value="NgungBan">Ngừng bán</option>
+                </select>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Tổng tồn kho hiện tại: <strong className="text-slate-700">{variantSummary.totalStock}</strong> ({variants.length} màu sắc)
+                </p>
+              </div>
             </div>
 
             {/* Loại sản phẩm & Nhà sản xuất (2 cols) */}
@@ -811,33 +1101,6 @@ const ProductFormPage = () => {
               </div>
             </div>
 
-            {/* Tóm tắt tự động từ biến thể SKU */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div>
-                <span className="block text-[11px] font-medium text-slate-500">
-                  Giá hiển thị (tự động từ biến thể)
-                </span>
-                <p className="text-sm font-bold text-sky-600 mt-0.5">
-                  {variantSummary.minPrice > 0
-                    ? variantSummary.minPrice === variantSummary.maxPrice
-                      ? formatVND(variantSummary.minPrice)
-                      : `${formatVND(variantSummary.minPrice)} - ${formatVND(variantSummary.maxPrice)}`
-                    : 'Chưa cấu hình giá bán'}
-                </p>
-              </div>
-              <div>
-                <span className="block text-[11px] font-medium text-slate-500">
-                  Tổng tồn kho (cộng dồn biến thể)
-                </span>
-                <p className="text-sm font-bold text-slate-800 mt-0.5">
-                  {variantSummary.totalStock} cái{' '}
-                  <span className="text-[11px] font-normal text-slate-500">
-                    ({variants.length} biến thể)
-                  </span>
-                </p>
-              </div>
-            </div>
-
             {/* Mô tả sản phẩm */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -849,7 +1112,7 @@ const ProductFormPage = () => {
                   setMoTa(e.target.value);
                   markDirty();
                 }}
-                placeholder="Mô tả chi tiết về sản phẩm, tính năng nổi bật..."
+                placeholder="Mô tả chi tiết về phiên bản sản phẩm, tính năng nổi bật..."
                 rows={4}
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all resize-y"
               />
@@ -960,10 +1223,10 @@ const ProductFormPage = () => {
               {/* Preview Thumbnail Container */}
               <div className="pt-2 border-t border-slate-100">
                 <label className="block text-xs font-semibold text-slate-600 mb-2">
-                  Xem trước hình ảnh (Preview)
+                  Xem trước hình ảnh
                 </label>
                 {imagePreview ? (
-                  <div className="relative group w-40 h-40 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-sm flex items-center justify-center mx-auto sm:mx-0">
+                  <div className="relative group w-44 h-44 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-sm flex items-center justify-center mx-auto sm:mx-0">
                     <img
                       src={imagePreview}
                       alt="Xem trước ảnh sản phẩm"
@@ -989,7 +1252,7 @@ const ProductFormPage = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="w-40 h-40 rounded-2xl border border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 mx-auto sm:mx-0 space-y-1">
+                  <div className="w-44 h-44 rounded-2xl border border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 mx-auto sm:mx-0 space-y-1">
                     <ImageIcon className="w-8 h-8 text-slate-300 stroke-[1.5]" />
                     <span className="text-xs font-medium text-slate-400">Chưa có ảnh</span>
                   </div>
@@ -999,16 +1262,25 @@ const ProductFormPage = () => {
           </div>
         </div>
 
-        {/* ── ROW 2: Cấu hình Biến thể (Màu sắc & Dung lượng) ── */}
+        {/* ── ROW 2: Danh sách Màu sắc của phiên bản ── */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <Boxes className="w-4 h-4 text-sky-600" />
-                Cấu hình Biến thể (Màu sắc &amp; Dung lượng) <span className="text-rose-500">*</span>
+                <Palette className="w-4 h-4 text-sky-600" />
+                Danh sách Màu sắc của phiên bản <span className="text-rose-500">*</span>
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Khai báo các phiên bản SKU theo màu sắc và dung lượng. Tồn kho và giá nhập từng biến thể được đồng bộ tự động sau khi duyệt phiếu nhập kho.
+                Tất cả màu sắc trong phiên bản này dùng chung giá bán{' '}
+                <strong className="text-sky-600">
+                  {Number(gia) > 0 ? formatVND(gia) : 'của phiên bản'}
+                </strong>
+                {dungLuong.trim() ? (
+                  <>
+                    {' '}và dung lượng <strong className="text-slate-700">{dungLuong.trim()}</strong>
+                  </>
+                ) : null}
+                .
               </p>
             </div>
 
@@ -1018,7 +1290,7 @@ const ProductFormPage = () => {
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-xs font-semibold text-sky-700 transition-all shadow-sm shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Thêm biến thể</span>
+              <span>Thêm màu sắc</span>
             </button>
           </div>
 
@@ -1029,164 +1301,165 @@ const ProductFormPage = () => {
             </div>
           )}
 
-          {variantSummary.lowPriceCount > 0 && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-orange-50 border border-orange-200 text-orange-700 text-xs font-medium">
-              <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />
-              <span>
-                Có <strong>{variantSummary.lowPriceCount}</strong> biến thể có giá bán đang thấp hơn hoặc bằng giá nhập gần nhất. Vui lòng kiểm tra lại định giá.
-              </span>
-            </div>
-          )}
+          {/* Danh sách từng dòng màu sắc: Ảnh màu bên trái | Tên màu sắc & Tồn kho bên phải */}
+          <div className="space-y-3">
+            {variants.map((variant, idx) => {
+              const rowErr = variantErrors[variant.localId] || {};
+              const tonKhoNum = Number(variant.tonKho) || 0;
+              const cannotDelete = variants.length <= 1 || tonKhoNum > 0;
 
-          <div className="w-full overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="w-full text-left border-collapse min-w-[780px]">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4 w-[21%]">Màu sắc</th>
-                  <th className="py-3 px-4 w-[18%]">Dung lượng</th>
-                  <th className="py-3 px-4 w-[17%] text-right">Giá nhập gần nhất</th>
-                  <th className="py-3 px-4 w-[23%]">Giá bán (VNĐ) <span className="text-rose-500">*</span></th>
-                  <th className="py-3 px-4 w-[15%] text-center">Tồn kho hiện tại</th>
-                  <th className="py-3 px-3 w-[6%] text-center">Xóa</th>
-                </tr>
-              </thead>
+              return (
+                <div
+                  key={variant.localId}
+                  className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-all"
+                >
+                  {/* BÊN TRÁI: Upload / Preview Ảnh màu (AnhBienThe) */}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="relative w-20 h-20 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs flex items-center justify-center group">
+                      {variant.imagePreview ? (
+                        <>
+                          <img
+                            src={variant.imagePreview}
+                            alt={variant.mauSac || `Màu ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleClearVariantImage(variant.localId)}
+                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            title="Xóa ảnh màu"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </>
+                      ) : (
+                        <label className="w-full h-full flex flex-col items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50/50 cursor-pointer transition-colors p-1 text-center">
+                          <Upload className="w-5 h-5 mb-1" />
+                          <span className="text-[10px] font-medium leading-tight">Ảnh màu</span>
+                          <input
+                            type="file"
+                            accept="image/png, image/jpeg, image/jpg, image/webp"
+                            onChange={(e) => handleVariantFileChange(variant.localId, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
 
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {variants.map((variant) => {
-                  const rowErr = variantErrors[variant.localId] || {};
-                  const giaBanNum = Number(variant.giaBan);
-                  const giaNhapNum = Number(variant.giaNhapGanNhat) || 0;
-                  const isPriceBelowOrEqualImport =
-                    Number.isFinite(giaBanNum) && giaBanNum > 0 && giaBanNum <= giaNhapNum;
-                  const tonKhoNum = Number(variant.tonKho) || 0;
-                  const cannotDelete = variants.length <= 1 || tonKhoNum > 0;
+                    <div className="flex flex-col gap-1.5">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-sky-400 hover:text-sky-600 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors">
+                        <Upload className="w-3 h-3" />
+                        <span>{variant.imagePreview ? 'Đổi ảnh' : 'Tải ảnh'}</span>
+                        <input
+                          type="file"
+                          accept="image/png, image/jpeg, image/jpg, image/webp"
+                          onChange={(e) => handleVariantFileChange(variant.localId, e)}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVariantUrlInput(variant.localId)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                          variant.showUrlInput
+                            ? 'bg-sky-50 border-sky-300 text-sky-700'
+                            : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                        }`}
+                      >
+                        <Link className="w-3 h-3" />
+                        <span>URL ảnh</span>
+                      </button>
+                    </div>
+                  </div>
 
-                  return (
-                    <tr key={variant.localId} className="align-top hover:bg-slate-50/60 transition-colors">
-                      {/* Cột 1: Màu sắc */}
-                      <td className="py-3.5 px-4">
+                  {/* BÊN PHẢI: Tên màu sắc (MauSac) & Tồn kho hiện tại (chỉ đọc) + Xóa */}
+                  <div className="flex-1 w-full space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                      {/* Tên màu sắc */}
+                      <div className="sm:col-span-8">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Tên màu sắc <span className="text-rose-500">*</span>
+                        </label>
                         <input
                           type="text"
                           value={variant.mauSac}
-                          onChange={(e) => handleVariantChange(variant.localId, 'mauSac', e.target.value)}
-                          placeholder="VD: Titan Đen"
-                          className={`w-full px-3 py-2 bg-white border ${
-                            rowErr.pair
+                          onChange={(e) =>
+                            handleVariantChange(variant.localId, 'mauSac', e.target.value)
+                          }
+                          placeholder="Titan Sa Mạc"
+                          className={`w-full px-3.5 py-2 bg-white border ${
+                            rowErr.mauSac
                               ? 'border-rose-400 focus:ring-rose-500/20'
                               : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                          } rounded-lg text-slate-800 text-xs font-medium placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                          } rounded-xl text-slate-800 text-sm font-medium placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
                         />
                         {variant.maSKU && (
                           <p className="mt-1 text-[11px] font-mono text-slate-400">
                             SKU: {variant.maSKU}
                           </p>
                         )}
-                        {rowErr.pair && (
-                          <p className="mt-1 text-[11px] text-rose-500 font-medium">{rowErr.pair}</p>
-                        )}
-                      </td>
-
-                      {/* Cột 2: Dung lượng */}
-                      <td className="py-3.5 px-4">
-                        <input
-                          type="text"
-                          value={variant.dungLuong}
-                          onChange={(e) => handleVariantChange(variant.localId, 'dungLuong', e.target.value)}
-                          placeholder="VD: 128GB, 256GB"
-                          className={`w-full px-3 py-2 bg-white border ${
-                            rowErr.pair
-                              ? 'border-rose-400 focus:ring-rose-500/20'
-                              : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                          } rounded-lg text-slate-800 text-xs font-medium placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
-                        />
-                      </td>
-
-                      {/* Cột 3: Giá nhập gần nhất (chỉ đọc) */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-700 select-all">
-                          {formatVND(giaNhapNum)}
-                        </div>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          {giaNhapNum > 0 ? 'Từ lô nhập gần nhất' : 'Chưa có phiếu nhập duyệt'}
-                        </p>
-                      </td>
-
-                      {/* Cột 4: Giá bán (input số VNĐ + cảnh báo cam) */}
-                      <td className="py-3.5 px-4">
-                        <div className="relative">
-                          <input
-                            type="number"
-                            value={variant.giaBan}
-                            onChange={(e) => handleVariantChange(variant.localId, 'giaBan', e.target.value)}
-                            placeholder="VD: 29990000"
-                            min="0"
-                            step="1000"
-                            className={`w-full px-3 py-2 pr-10 bg-white border ${
-                              rowErr.giaBan
-                                ? 'border-rose-400 focus:ring-rose-500/20'
-                                : isPriceBelowOrEqualImport
-                                ? 'border-orange-400 focus:border-orange-500 focus:ring-orange-500/20'
-                                : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                            } rounded-lg text-slate-800 text-xs font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 pointer-events-none">
-                            ₫
-                          </span>
-                        </div>
-
-                        {rowErr.giaBan && (
-                          <p className="mt-1 text-[11px] text-rose-500 font-medium">{rowErr.giaBan}</p>
-                        )}
-
-                        {isPriceBelowOrEqualImport && (
-                          <p className="mt-1.5 flex items-start gap-1 text-[11px] font-medium text-orange-600">
-                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-orange-500 mt-0.5" />
-                            <span>Giá bán đang thấp hơn hoặc bằng giá nhập</span>
+                        {rowErr.mauSac && (
+                          <p className="mt-1 text-[11px] text-rose-500 font-medium">
+                            {rowErr.mauSac}
                           </p>
                         )}
-                      </td>
+                      </div>
 
-                      {/* Cột 5: Tồn kho hiện tại (chỉ đọc) */}
-                      <td className="py-3.5 px-4 text-center">
-                        <div
-                          className={`inline-flex items-center justify-center min-w-[64px] px-3 py-1.5 rounded-lg border text-xs font-bold ${
-                            tonKhoNum > 10
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : tonKhoNum > 0
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-slate-50 text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {tonKhoNum}
-                        </div>
-                        <p className="mt-1 text-[10px] leading-tight text-slate-400">
-                          Chỉ cập nhật qua phiếu nhập kho
-                        </p>
-                      </td>
+                      {/* Tồn kho hiện tại (chỉ đọc) */}
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Tồn kho hiện tại
+                        </label>
+                        <input
+                          type="text"
+                          value={tonKhoNum}
+                          readOnly
+                          tabIndex={-1}
+                          className="w-full px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-sm font-bold text-center cursor-default focus:outline-none"
+                        />
+                      </div>
 
-                      {/* Cột 6: Hành động Xóa */}
-                      <td className="py-3.5 px-3 text-center">
+                      {/* Nút Xóa */}
+                      <div className="sm:col-span-1 flex sm:flex-col items-center justify-end sm:pt-5">
                         <button
                           type="button"
                           onClick={() => handleRemoveVariant(variant.localId)}
                           disabled={cannotDelete}
-                          className="w-8 h-8 mx-auto rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                           title={
                             variants.length <= 1
-                              ? 'Sản phẩm phải có ít nhất 1 biến thể'
+                              ? 'Phiên bản phải có ít nhất 1 màu sắc'
                               : tonKhoNum > 0
-                              ? 'Không thể xóa biến thể đang còn tồn kho'
-                              : 'Xóa biến thể này'
+                              ? 'Không thể xóa màu sắc đang còn tồn kho'
+                              : 'Xóa màu sắc này'
                           }
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+                    </div>
+
+                    {/* Ô dán URL ảnh màu (chỉ hiển thị khi bấm nút URL ảnh) */}
+                    {variant.showUrlInput && (
+                      <div>
+                        <input
+                          type="url"
+                          value={variant.anhBienThe}
+                          onChange={(e) =>
+                            handleVariantUrlChange(variant.localId, e.target.value)
+                          }
+                          placeholder="https://example.com/color-image.jpg"
+                          className="w-full px-3 py-1.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 rounded-lg text-xs text-slate-700 placeholder-slate-400 focus:outline-none transition-all"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

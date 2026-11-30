@@ -160,6 +160,76 @@ const uploadCloudinary = {
         }
       });
     };
+  },
+
+  any: () => {
+    const multerAny = upload.any();
+
+    return (req, res, next) => {
+      multerAny(req, res, async (err) => {
+        if (err) {
+          if (err instanceof multer.MulterError) {
+            if (err.code === 'LIMIT_FILE_SIZE') {
+              return res.status(400).json({
+                success: false,
+                message: 'Lỗi upload: Kích thước file vượt quá giới hạn cho phép (10MB).'
+              });
+            }
+            return res.status(400).json({
+              success: false,
+              message: `Lỗi upload file (Multer): ${err.message}`
+            });
+          }
+          return res.status(400).json({
+            success: false,
+            message: `Lỗi tải file: ${err.message}`
+          });
+        }
+
+        if (!req.files || req.files.length === 0) {
+          return next();
+        }
+
+        try {
+          const uploadStream = (fileBuffer) => {
+            return new Promise((resolve, reject) => {
+              const stream = cloudinary.uploader.upload_stream(
+                {
+                  folder: 'products',
+                  resource_type: 'auto'
+                },
+                (error, result) => {
+                  if (error) return reject(error);
+                  resolve(result);
+                }
+              );
+              stream.end(fileBuffer);
+            });
+          };
+
+          await Promise.all(
+            req.files.map(async (file) => {
+              const result = await uploadStream(file.buffer);
+              file.path = result.secure_url;
+              file.cloudinaryId = result.public_id;
+              return result.secure_url;
+            })
+          );
+
+          const mainFile = req.files.find((f) => f.fieldname === 'Anh');
+          if (mainFile) {
+            req.file = mainFile;
+          }
+
+          next();
+        } catch (uploadError) {
+          return res.status(500).json({
+            success: false,
+            message: `Lỗi upload lên Cloudinary: ${uploadError.message}`
+          });
+        }
+      });
+    };
   }
 };
 

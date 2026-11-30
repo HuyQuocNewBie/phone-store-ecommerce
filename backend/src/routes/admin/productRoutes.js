@@ -10,14 +10,17 @@ router.use(verifyToken, verifyAdmin);
 // 1. GET /api/v1/admin/products - Lấy danh sách sản phẩm kèm biến thể SKU
 router.get('/', adminProductController.getAllProducts);
 
+// 1b. GET /api/v1/admin/products/groups - Lấy danh sách Mã nhóm dòng sản phẩm hiện có để gợi ý
+router.get('/groups', adminProductController.getProductGroups);
+
 // 2. GET /api/v1/admin/products/:id - Lấy chi tiết sản phẩm kèm thông số kỹ thuật & mảng variants
 router.get('/:id', adminProductController.getProductById);
 
-// 3. POST /api/v1/admin/products - Thêm sản phẩm mới kèm mảng variants & upload ảnh Cloudinary
-router.post('/', uploadCloudinary.single('Anh'), adminProductController.createProduct);
+// 3. POST /api/v1/admin/products - Thêm sản phẩm mới kèm mảng variants & upload ảnh sản phẩm + ảnh màu biến thể Cloudinary
+router.post('/', uploadCloudinary.any(), adminProductController.createProduct);
 
-// 4. PUT /api/v1/admin/products/:id - Cập nhật sản phẩm, thông số kỹ thuật & mảng variants
-router.put('/:id', uploadCloudinary.single('Anh'), adminProductController.updateProduct);
+// 4. PUT /api/v1/admin/products/:id - Cập nhật sản phẩm, thông số kỹ thuật & mảng variants + ảnh màu biến thể
+router.put('/:id', uploadCloudinary.any(), adminProductController.updateProduct);
 
 // 5. DELETE /api/v1/admin/products/:id - Xóa sản phẩm khỏi CSDL
 router.delete('/:id', adminProductController.deleteProduct);

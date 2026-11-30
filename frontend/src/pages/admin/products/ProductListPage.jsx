@@ -118,12 +118,14 @@ const ProductListPage = () => {
     return variant.MaSKU || variant.maSKU || 'Mặc định';
   };
 
-  // ─── Lọc danh sách theo tìm kiếm (Tên SP, Màu, Dung lượng, SKU) ─────────────
+  // ─── Lọc danh sách theo tìm kiếm (Tên SP, Mã nhóm, Màu, Dung lượng, SKU) ───
   const filteredProducts = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return products;
     return products.filter((p) => {
       if (p.TenSanPham?.toLowerCase().includes(q)) return true;
+      if (p.NhomSanPham?.toLowerCase().includes(q)) return true;
+      if (p.DungLuong?.toLowerCase().includes(q)) return true;
       const variants = Array.isArray(p.variants) ? p.variants : [];
       return variants.some((v) => {
         const mau = String(v.MauSac ?? v.mauSac ?? '').toLowerCase();
@@ -262,9 +264,10 @@ const ProductListPage = () => {
                   <th className="py-4 px-4 w-14 text-center">STT</th>
                   <th className="py-4 px-4 w-20 text-center">Ảnh</th>
                   <th className="py-4 px-5 min-w-[180px]">Tên sản phẩm</th>
-                  <th className="py-4 px-5 min-w-[280px]">Biến thể (Màu / Dung lượng) &amp; Tồn kho</th>
+                  <th className="py-4 px-5 min-w-[260px]">Màu sắc &amp; Tồn kho</th>
                   <th className="py-4 px-5 text-right whitespace-nowrap">Giá bán</th>
                   <th className="py-4 px-5 text-center whitespace-nowrap">Tổng tồn kho</th>
+                  <th className="py-4 px-5 text-center whitespace-nowrap">Trạng thái</th>
                   <th className="py-4 px-5 text-center w-32">Hành động</th>
                 </tr>
               </thead>
@@ -274,6 +277,7 @@ const ProductListPage = () => {
                   const displayVariants = getDisplayVariants(item);
                   const totalStock = getAggregatedStock(item);
                   const priceRange = getPriceRange(item);
+                  const isStopped = item.TrangThai === 'NgungBan';
 
                   return (
                     <tr
@@ -317,15 +321,29 @@ const ProductListPage = () => {
                         <div className="font-semibold text-slate-800 group-hover:text-sky-600 transition-colors">
                           {item.TenSanPham}
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">
-                          Mã SP: #{item.MaSanPham} • {displayVariants.length} biến thể
+                        <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span>#{item.MaSanPham}</span>
+                          {item.DungLuong && (
+                            <>
+                              <span>•</span>
+                              <span className="font-medium text-slate-500">{item.DungLuong}</span>
+                            </>
+                          )}
+                          {item.NhomSanPham && (
+                            <>
+                              <span>•</span>
+                              <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-600 font-medium border border-sky-100">
+                                {item.NhomSanPham}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
 
-                      {/* Danh sách Biến thể màu / dung lượng kèm tồn kho riêng */}
+                      {/* Danh sách Màu sắc kèm tồn kho riêng */}
                       <td className="py-4 px-5">
                         {displayVariants.length === 0 ? (
-                          <span className="text-xs text-slate-400 italic">Chưa cấu hình biến thể</span>
+                          <span className="text-xs text-slate-400 italic">Chưa cấu hình màu sắc</span>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
                             {displayVariants.map((variant, vIdx) => {
@@ -333,18 +351,29 @@ const ProductListPage = () => {
                               const vPrice = Number(variant.GiaBan ?? variant.giaBan) || 0;
                               const vImport = Number(variant.GiaNhapGanNhat ?? variant.giaNhapGanNhat) || 0;
                               const vSku = variant.MaSKU ?? variant.maSKU ?? '';
+                              const vImg = variant.AnhBienThe ?? variant.anhBienThe ?? '';
                               const isLowPrice = vPrice > 0 && vImport > 0 && vPrice <= vImport;
 
                               return (
                                 <div
                                   key={variant.MaBienThe ?? variant.maBienThe ?? vIdx}
                                   title={`SKU: ${vSku || 'N/A'} | Giá bán: ${formatVND(vPrice)} | Giá nhập gần nhất: ${formatVND(vImport)}`}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs bg-white shadow-xs ${
+                                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs bg-white shadow-xs ${
                                     isLowPrice
                                       ? 'border-orange-300 bg-orange-50/40'
                                       : 'border-slate-200'
                                   }`}
                                 >
+                                  {vImg && (
+                                    <img
+                                      src={vImg}
+                                      alt={variant.MauSac || 'Màu sắc'}
+                                      className="w-4 h-4 rounded object-cover border border-slate-200 shrink-0"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                      }}
+                                    />
+                                  )}
                                   <span className="font-medium text-slate-700">
                                     {formatVariantName(variant)}
                                   </span>
@@ -354,7 +383,7 @@ const ProductListPage = () => {
                                         ? 'bg-emerald-50 text-emerald-700'
                                         : vStock > 0
                                         ? 'bg-amber-50 text-amber-700'
-                                        : 'bg-rose-50 text-rose-600'
+                                        : 'bg-slate-100 text-slate-500'
                                     }`}
                                   >
                                     {vStock}
@@ -378,18 +407,23 @@ const ProductListPage = () => {
                         )}
                       </td>
 
-                      {/* Tổng Tồn Kho cộng dồn */}
+                      {/* Tổng Tồn Kho: chỉ hiển thị con số thuần */}
+                      <td className="py-4 px-5 text-center whitespace-nowrap">
+                        <span className="font-bold text-slate-800 tabular-nums">
+                          {totalStock}
+                        </span>
+                      </td>
+
+                      {/* Trạng thái kinh doanh riêng biệt */}
                       <td className="py-4 px-5 text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                            totalStock > 10
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : totalStock > 0
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-rose-50 text-rose-600 border-rose-200'
+                            isStopped
+                              ? 'bg-slate-100 text-slate-600 border-slate-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           }`}
                         >
-                          {totalStock > 0 ? `${totalStock} cái` : 'Hết hàng'}
+                          {isStopped ? 'Ngừng bán' : 'Đang bán'}
                         </span>
                       </td>
 

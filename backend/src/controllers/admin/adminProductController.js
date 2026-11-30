@@ -76,6 +76,10 @@ const formatVariant = (row) => {
     ? String(row.DungLuong).trim()
     : null;
   const trangThai = row.TrangThai || 'DangBan';
+  const anhBienThe =
+    row.AnhBienThe !== undefined && row.AnhBienThe !== null && String(row.AnhBienThe).trim() !== ''
+      ? String(row.AnhBienThe).trim()
+      : null;
 
   return {
     MaBienThe: maBienThe,
@@ -83,6 +87,7 @@ const formatVariant = (row) => {
     MaSKU: row.MaSKU,
     MauSac: mauSac,
     DungLuong: dungLuong,
+    AnhBienThe: anhBienThe,
     GiaBan: giaBan,
     GiaNhapGanNhat: giaNhapGanNhat,
     TonKho: tonKho,
@@ -92,11 +97,29 @@ const formatVariant = (row) => {
     maSKU: row.MaSKU,
     mauSac,
     dungLuong,
+    anhBienThe,
     giaBan,
     giaNhapGanNhat,
     tonKho,
     trangThai
   };
+};
+
+/**
+ * Trích xuất map ảnh biến thể theo index từ req.files (fieldname dạng `variantImage_0`, `variantImage_1`, ...)
+ */
+const extractVariantImageMap = (files = []) => {
+  const map = new Map();
+  if (!Array.isArray(files)) return map;
+  for (const file of files) {
+    if (file && typeof file.fieldname === 'string' && file.fieldname.startsWith('variantImage_')) {
+      const idx = Number(file.fieldname.slice('variantImage_'.length));
+      if (Number.isInteger(idx) && idx >= 0 && file.path) {
+        map.set(idx, file.path);
+      }
+    }
+  }
+  return map;
 };
 
 /**
@@ -106,7 +129,9 @@ const formatVariant = (row) => {
  *   - { provided: true, variants: [...] } nếu hợp lệ
  *   - { error: 'message' } nếu dữ liệu không hợp lệ
  */
-const parseAndValidateVariants = (body = {}) => {
+const parseAndValidateVariants = (body = {}, options = {}) => {
+  const { defaultPrice, defaultCapacity, variantFileMap = new Map() } = options;
+
   let rawVariants =
     body.variants ?? body.Variants ?? body.sanpham_bienthe ?? body.bienthe;
 
@@ -128,6 +153,11 @@ const parseAndValidateVariants = (body = {}) => {
 
   const normalized = [];
   const pairSet = new Set();
+  const hasDefaultPrice = Number.isFinite(defaultPrice) && defaultPrice > 0;
+  const normalizedDefaultCapacity =
+    defaultCapacity !== undefined && defaultCapacity !== null && String(defaultCapacity).trim() !== ''
+      ? String(defaultCapacity).trim()
+      : null;
 
   for (let i = 0; i < rawVariants.length; i++) {
     const item = rawVariants[i] || {};
@@ -146,15 +176,17 @@ const parseAndValidateVariants = (body = {}) => {
     const rawDungLuong = item.dungLuong ?? item.DungLuong;
     const rawGiaBan = item.giaBan ?? item.GiaBan ?? item.gia ?? item.Gia;
     const rawTrangThai = item.trangThai ?? item.TrangThai;
+    const rawAnhBienThe = item.anhBienThe ?? item.AnhBienThe;
 
     const mauSac =
       rawMauSac !== undefined && rawMauSac !== null && String(rawMauSac).trim() !== ''
         ? String(rawMauSac).trim()
         : null;
     const dungLuong =
-      rawDungLuong !== undefined && rawDungLuong !== null && String(rawDungLuong).trim() !== ''
+      normalizedDefaultCapacity ||
+      (rawDungLuong !== undefined && rawDungLuong !== null && String(rawDungLuong).trim() !== ''
         ? String(rawDungLuong).trim()
-        : null;
+        : null);
 
     if (!mauSac && !dungLuong) {
       return {
@@ -162,17 +194,17 @@ const parseAndValidateVariants = (body = {}) => {
       };
     }
 
-    const giaBan = Number(rawGiaBan);
+    const giaBan = hasDefaultPrice ? defaultPrice : Number(rawGiaBan);
     if (!Number.isFinite(giaBan) || giaBan <= 0) {
       return {
-        error: `Giá bán (giaBan) của biến thể ở vị trí ${i + 1} phải là số lớn hơn 0`
+        error: `Giá bán của sản phẩm/biến thể ở vị trí ${i + 1} phải là số lớn hơn 0`
       };
     }
 
     const pairKey = `${(mauSac || '').toLowerCase()}__${(dungLuong || '').toLowerCase()}`;
     if (pairSet.has(pairKey)) {
       return {
-        error: `Biến thể cặp Màu sắc "${mauSac || 'Mặc định'}" - Dung lượng "${dungLuong || 'Tiêu chuẩn'}" bị trùng lặp`
+        error: `Biến thể màu sắc "${mauSac || 'Mặc định'}"${dungLuong ? ` (${dungLuong})` : ''} bị trùng lặp`
       };
     }
     pairSet.add(pairKey);
@@ -182,10 +214,18 @@ const parseAndValidateVariants = (body = {}) => {
         ? String(rawTrangThai).trim()
         : null;
 
+    const uploadedVariantImg = variantFileMap.get(i);
+    const anhBienThe = uploadedVariantImg
+      ? uploadedVariantImg
+      : rawAnhBienThe !== undefined && rawAnhBienThe !== null && String(rawAnhBienThe).trim() !== ''
+      ? String(rawAnhBienThe).trim()
+      : null;
+
     normalized.push({
       maBienThe,
       mauSac,
       dungLuong,
+      anhBienThe,
       giaBan,
       trangThai
     });
@@ -217,6 +257,7 @@ const buildFallbackVariantsFromLegacyFields = ({ gia, mauSac, dungLuong }) => {
         maBienThe: null,
         mauSac: color,
         dungLuong: cap,
+        anhBienThe: null,
         giaBan: gia,
         trangThai: 'DangBan'
       });
@@ -226,8 +267,31 @@ const buildFallbackVariantsFromLegacyFields = ({ gia, mauSac, dungLuong }) => {
 };
 
 /**
+ * 1b. GET /api/v1/admin/products/groups
+ * Lấy danh sách các Mã nhóm dòng sản phẩm (NhomSanPham) đang có sẵn để gợi ý liên kết phiên bản
+ */
+const getProductGroups = async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT DISTINCT TRIM(NhomSanPham) AS NhomSanPham
+       FROM sanpham
+       WHERE NhomSanPham IS NOT NULL AND TRIM(NhomSanPham) <> ''
+       ORDER BY NhomSanPham ASC`
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách mã nhóm sản phẩm thành công',
+      data: rows.map((r) => r.NhomSanPham)
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * 1. GET /api/v1/admin/products
- * Lấy danh sách toàn bộ sản phẩm kèm tổng tồn kho, giá thấp nhất và danh sách biến thể SKU
+ * Lấy danh sách toàn bộ sản phẩm kèm tổng tồn kho, giá bán, mã nhóm và danh sách biến thể SKU
  */
 const getAllProducts = async (req, res, next) => {
   try {
@@ -235,6 +299,7 @@ const getAllProducts = async (req, res, next) => {
       `SELECT
          sp.MaSanPham,
          sp.TenSanPham,
+         sp.NhomSanPham,
          sp.Anh,
          sp.Gia,
          sp.TonKho,
@@ -257,6 +322,7 @@ const getAllProducts = async (req, res, next) => {
            MaSKU,
            MauSac,
            DungLuong,
+           AnhBienThe,
            GiaBan,
            GiaNhapGanNhat,
            TonKho,
@@ -287,14 +353,18 @@ const getAllProducts = async (req, res, next) => {
           : Number(item.TonKho) || 0;
 
       const computedGia =
-        sourceVariants.length > 0
+        Number(item.Gia) > 0
+          ? Number(item.Gia)
+          : sourceVariants.length > 0
           ? Math.min(...sourceVariants.map((v) => Number(v.GiaBan) || 0))
-          : Number(item.Gia) || 0;
+          : 0;
 
       return {
         STT: index + 1,
         MaSanPham: item.MaSanPham,
         TenSanPham: item.TenSanPham,
+        NhomSanPham: item.NhomSanPham || null,
+        DungLuong: item.DungLuong || null,
         Anh: item.Anh,
         Gia: computedGia,
         TonKho: computedTonKho,
@@ -318,7 +388,7 @@ const getAllProducts = async (req, res, next) => {
 
 /**
  * 2. GET /api/v1/admin/products/:id
- * Lấy chi tiết sản phẩm kèm thông số kỹ thuật và đầy đủ mảng `variants` (gồm GiaNhapGanNhat & TonKho từng biến thể)
+ * Lấy chi tiết sản phẩm kèm thông số kỹ thuật và đầy đủ mảng `variants` (gồm AnhBienThe, GiaNhapGanNhat & TonKho từng biến thể)
  */
 const getProductById = async (req, res, next) => {
   try {
@@ -358,6 +428,7 @@ const getProductById = async (req, res, next) => {
            MaSKU,
            MauSac,
            DungLuong,
+           AnhBienThe,
            GiaBan,
            GiaNhapGanNhat,
            TonKho,
@@ -375,9 +446,11 @@ const getProductById = async (req, res, next) => {
 
     const product = productRows[0];
     product.Gia =
-      sourceVariants.length > 0
+      Number(product.Gia) > 0
+        ? Number(product.Gia)
+        : sourceVariants.length > 0
         ? Math.min(...sourceVariants.map((v) => v.GiaBan))
-        : Number(product.Gia) || 0;
+        : 0;
     product.TonKho =
       variants.length > 0
         ? sourceVariants.reduce((sum, v) => sum + v.TonKho, 0)
@@ -397,7 +470,9 @@ const getProductById = async (req, res, next) => {
 
 /**
  * 3. POST /api/v1/admin/products
- * Tạo sản phẩm mới kèm mảng `variants`: [{ maBienThe, mauSac, dungLuong, giaBan }]
+ * Tạo sản phẩm mới theo phiên bản dung lượng kèm danh sách biến thể màu sắc:
+ * - Lưu `NhomSanPham`, `DungLuong`, `Gia` vào `sanpham`.
+ * - Lưu `AnhBienThe` và `GiaBan = sanpham.Gia` vào `sanpham_bienthe`.
  * - Biến thể tạo mới mặc định TonKho = 0, GiaNhapGanNhat = 0, tự sinh MaSKU duy nhất.
  */
 const createProduct = async (req, res, next) => {
@@ -406,6 +481,7 @@ const createProduct = async (req, res, next) => {
     const body = req.body || {};
     const {
       TenSanPham,
+      NhomSanPham,
       Gia,
       DungLuong,
       MauSac,
@@ -422,8 +498,25 @@ const createProduct = async (req, res, next) => {
       });
     }
 
-    // Parse & validate danh sách biến thể
-    const parsedVariantsResult = parseAndValidateVariants(body);
+    const normalizedNhomSanPham =
+      NhomSanPham !== undefined && NhomSanPham !== null && String(NhomSanPham).trim() !== ''
+        ? String(NhomSanPham).trim()
+        : null;
+    const normalizedDungLuong =
+      DungLuong !== undefined && DungLuong !== null && String(DungLuong).trim() !== ''
+        ? String(DungLuong).trim()
+        : null;
+
+    let numericGia = Gia !== undefined && Gia !== null && String(Gia).trim() !== '' ? Number(Gia) : NaN;
+    const hasValidProductPrice = Number.isFinite(numericGia) && numericGia > 0;
+    const variantFileMap = extractVariantImageMap(req.files);
+
+    // Parse & validate danh sách biến thể (tất cả màu sắc dùng chung mức giá sanpham.Gia nếu có)
+    const parsedVariantsResult = parseAndValidateVariants(body, {
+      defaultPrice: hasValidProductPrice ? numericGia : undefined,
+      defaultCapacity: normalizedDungLuong,
+      variantFileMap
+    });
     if (parsedVariantsResult.error) {
       return res.status(400).json({
         success: false,
@@ -432,29 +525,36 @@ const createProduct = async (req, res, next) => {
     }
 
     let variantsToCreate = parsedVariantsResult.variants;
-    let numericGia = Gia !== undefined && Gia !== null && String(Gia).trim() !== '' ? Number(Gia) : NaN;
 
     if (parsedVariantsResult.provided) {
-      const minVariantPrice = Math.min(...variantsToCreate.map((v) => v.giaBan));
-      if (!Number.isFinite(numericGia) || numericGia <= 0) {
-        numericGia = minVariantPrice;
+      if (!hasValidProductPrice) {
+        numericGia = Math.min(...variantsToCreate.map((v) => v.giaBan));
       }
+      // Đảm bảo tất cả màu sắc dùng chung mức giá của phiên bản sản phẩm
+      variantsToCreate = variantsToCreate.map((v) => ({
+        ...v,
+        giaBan: numericGia,
+        dungLuong: normalizedDungLuong || v.dungLuong
+      }));
     } else {
-      if (!Number.isFinite(numericGia) || numericGia <= 0) {
+      if (!hasValidProductPrice) {
         return res.status(400).json({
           success: false,
-          message: 'Vui lòng cung cấp danh sách biến thể (variants) hoặc Giá sản phẩm hợp lệ lớn hơn 0'
+          message: 'Vui lòng cung cấp danh sách màu sắc (variants) và Giá sản phẩm hợp lệ lớn hơn 0'
         });
       }
       variantsToCreate = buildFallbackVariantsFromLegacyFields({
         gia: numericGia,
         mauSac: MauSac,
-        dungLuong: DungLuong
+        dungLuong: normalizedDungLuong
       });
     }
 
-    const anhUrl = req.file
-      ? req.file.path
+    const mainFile =
+      req.file ||
+      (Array.isArray(req.files) ? req.files.find((f) => f.fieldname === 'Anh') : null);
+    const anhUrl = mainFile
+      ? mainFile.path
       : body.Anh && String(body.Anh).trim()
       ? String(body.Anh).trim()
       : null;
@@ -476,11 +576,8 @@ const createProduct = async (req, res, next) => {
         ? uniqueColors.join(', ')
         : null;
     const summaryDungLuong =
-      DungLuong && String(DungLuong).trim() !== ''
-        ? String(DungLuong).trim()
-        : uniqueCapacities.length > 0
-        ? uniqueCapacities.join(', ')
-        : null;
+      normalizedDungLuong ||
+      (uniqueCapacities.length > 0 ? uniqueCapacities.join(', ') : null);
 
     const productStatus =
       TrangThai && VALID_PRODUCT_STATUSES.includes(String(TrangThai).trim())
@@ -502,10 +599,11 @@ const createProduct = async (req, res, next) => {
     // Tồn kho khởi tạo khi thêm mới sản phẩm & biến thể luôn mặc định = 0
     const [productResult] = await connection.query(
       `INSERT INTO sanpham
-         (TenSanPham, Anh, Gia, TonKho, DungLuong, MauSac, TrangThai, MoTa, MaLoaiSanPham, MaNhaSanXuat)
-       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+         (TenSanPham, NhomSanPham, Anh, Gia, TonKho, DungLuong, MauSac, TrangThai, MoTa, MaLoaiSanPham, MaNhaSanXuat)
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       [
         String(TenSanPham).trim(),
+        normalizedNhomSanPham,
         anhUrl,
         numericGia,
         summaryDungLuong,
@@ -531,12 +629,12 @@ const createProduct = async (req, res, next) => {
       const variantStatus =
         productStatus === 'NgungBan' ? 'NgungBan' : v.trangThai || 'DangBan';
 
-      // Khi tạo mới biến thể: Mặc định TonKho = 0, GiaNhapGanNhat = 0, tự sinh MaSKU duy nhất
+      // Khi tạo mới biến thể: Mặc định TonKho = 0, GiaNhapGanNhat = 0, GiaBan = sanpham.Gia, tự sinh MaSKU duy nhất
       await connection.query(
         `INSERT INTO sanpham_bienthe
-           (MaSanPham, MaSKU, MauSac, DungLuong, GiaBan, GiaNhapGanNhat, TonKho, TrangThai)
-         VALUES (?, ?, ?, ?, ?, 0, 0, ?)`,
-        [newProductId, maSKU, v.mauSac, v.dungLuong, v.giaBan, variantStatus]
+           (MaSanPham, MaSKU, MauSac, DungLuong, AnhBienThe, GiaBan, GiaNhapGanNhat, TonKho, TrangThai)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+        [newProductId, maSKU, v.mauSac, v.dungLuong, v.anhBienThe || null, numericGia, variantStatus]
       );
     }
 
@@ -567,6 +665,7 @@ const createProduct = async (req, res, next) => {
          MaSKU,
          MauSac,
          DungLuong,
+         AnhBienThe,
          GiaBan,
          GiaNhapGanNhat,
          TonKho,
@@ -585,6 +684,7 @@ const createProduct = async (req, res, next) => {
       data: {
         MaSanPham: newProductId,
         TenSanPham: String(TenSanPham).trim(),
+        NhomSanPham: normalizedNhomSanPham,
         Anh: anhUrl,
         Gia: numericGia,
         TonKho: 0,
@@ -624,7 +724,24 @@ const updateProduct = async (req, res, next) => {
     }
 
     const body = req.body || {};
-    const parsedVariantsResult = parseAndValidateVariants(body);
+    const rawExplicitGia =
+      body.Gia !== undefined && body.Gia !== null && String(body.Gia).trim() !== ''
+        ? Number(body.Gia)
+        : NaN;
+    const hasExplicitGia = Number.isFinite(rawExplicitGia) && rawExplicitGia > 0;
+    const normalizedIncomingDungLuong =
+      body.DungLuong !== undefined
+        ? body.DungLuong !== null && String(body.DungLuong).trim() !== ''
+          ? String(body.DungLuong).trim()
+          : null
+        : undefined;
+    const variantFileMap = extractVariantImageMap(req.files);
+
+    const parsedVariantsResult = parseAndValidateVariants(body, {
+      defaultPrice: hasExplicitGia ? rawExplicitGia : undefined,
+      defaultCapacity: normalizedIncomingDungLuong,
+      variantFileMap
+    });
     if (parsedVariantsResult.error) {
       return res.status(400).json({
         success: false,
@@ -651,6 +768,7 @@ const updateProduct = async (req, res, next) => {
     const currentProduct = existing[0];
     const {
       TenSanPham,
+      NhomSanPham,
       Gia,
       DungLuong,
       MauSac,
@@ -670,9 +788,24 @@ const updateProduct = async (req, res, next) => {
       });
     }
 
+    const updatedNhomSanPham =
+      NhomSanPham !== undefined
+        ? NhomSanPham !== null && String(NhomSanPham).trim() !== ''
+          ? String(NhomSanPham).trim()
+          : null
+        : currentProduct.NhomSanPham || null;
+
+    const effectiveVersionDungLuong =
+      normalizedIncomingDungLuong !== undefined
+        ? normalizedIncomingDungLuong
+        : currentProduct.DungLuong || null;
+
+    const mainFile =
+      req.file ||
+      (Array.isArray(req.files) ? req.files.find((f) => f.fieldname === 'Anh') : null);
     let updatedAnh = null;
-    if (req.file) {
-      updatedAnh = req.file.path;
+    if (mainFile) {
+      updatedAnh = mainFile.path;
     } else if (body.Anh !== undefined && String(body.Anh).trim() !== '') {
       updatedAnh = String(body.Anh).trim();
     } else if (currentProduct.Anh) {
@@ -710,6 +843,10 @@ const updateProduct = async (req, res, next) => {
       const submittedIds = new Set();
 
       for (const v of incomingVariants) {
+        const variantGiaBan = hasExplicitGia ? rawExplicitGia : v.giaBan;
+        const variantDungLuong =
+          effectiveVersionDungLuong !== null ? effectiveVersionDungLuong : v.dungLuong;
+
         if (v.maBienThe !== null) {
           if (!existingVariantMap.has(v.maBienThe)) {
             await connection.rollback();
@@ -736,15 +873,24 @@ const updateProduct = async (req, res, next) => {
                 : 'HetHang'
               : prevVar.TrangThai);
 
-          // Cập nhật thông tin hiển thị & giá bán, giữ nguyên TonKho, GiaNhapGanNhat và MaSKU
+          // Cập nhật thông tin hiển thị, ảnh màu & giá bán dùng chung, giữ nguyên TonKho, GiaNhapGanNhat và MaSKU
           await connection.query(
             `UPDATE sanpham_bienthe
              SET MauSac = ?,
                  DungLuong = ?,
+                 AnhBienThe = ?,
                  GiaBan = ?,
                  TrangThai = ?
              WHERE MaBienThe = ? AND MaSanPham = ?`,
-            [v.mauSac, v.dungLuong, v.giaBan, nextVarStatus, v.maBienThe, productId]
+            [
+              v.mauSac,
+              variantDungLuong,
+              v.anhBienThe || null,
+              variantGiaBan,
+              nextVarStatus,
+              v.maBienThe,
+              productId
+            ]
           );
         } else {
           // Tạo mới biến thể: TonKho = 0, GiaNhapGanNhat = 0, tự sinh MaSKU duy nhất
@@ -752,16 +898,24 @@ const updateProduct = async (req, res, next) => {
             connection,
             productId,
             v.mauSac,
-            v.dungLuong,
+            variantDungLuong,
             reservedSkus
           );
           const newVarStatus = v.trangThai || 'DangBan';
 
           const [insRes] = await connection.query(
             `INSERT INTO sanpham_bienthe
-               (MaSanPham, MaSKU, MauSac, DungLuong, GiaBan, GiaNhapGanNhat, TonKho, TrangThai)
-             VALUES (?, ?, ?, ?, ?, 0, 0, ?)`,
-            [productId, newSku, v.mauSac, v.dungLuong, v.giaBan, newVarStatus]
+               (MaSanPham, MaSKU, MauSac, DungLuong, AnhBienThe, GiaBan, GiaNhapGanNhat, TonKho, TrangThai)
+             VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+            [
+              productId,
+              newSku,
+              v.mauSac,
+              variantDungLuong,
+              v.anhBienThe || null,
+              variantGiaBan,
+              newVarStatus
+            ]
           );
           submittedIds.add(Number(insRes.insertId));
         }
@@ -839,6 +993,7 @@ const updateProduct = async (req, res, next) => {
          MaSKU,
          MauSac,
          DungLuong,
+         AnhBienThe,
          GiaBan,
          GiaNhapGanNhat,
          TonKho,
@@ -852,18 +1007,10 @@ const updateProduct = async (req, res, next) => {
     const activeVariants = latestVariants.filter((v) => v.TrangThai !== 'NgungBan');
     const sourceVariants = activeVariants.length > 0 ? activeVariants : latestVariants;
 
-    let updatedGia =
-      Gia !== undefined && Gia !== null && String(Gia).trim() !== ''
-        ? Number(Gia)
-        : Number(currentProduct.Gia);
+    let updatedGia = hasExplicitGia ? rawExplicitGia : Number(currentProduct.Gia);
 
-    if (parsedVariantsResult.provided && sourceVariants.length > 0) {
-      const minVariantGia = Math.min(...sourceVariants.map((v) => Number(v.GiaBan) || 0));
-      if (Gia === undefined || Gia === null || String(Gia).trim() === '' || Number(Gia) <= 0) {
-        updatedGia = minVariantGia;
-      } else {
-        updatedGia = minVariantGia;
-      }
+    if (!hasExplicitGia && parsedVariantsResult.provided && sourceVariants.length > 0) {
+      updatedGia = Math.min(...sourceVariants.map((v) => Number(v.GiaBan) || 0));
     }
 
     if (!Number.isFinite(updatedGia) || updatedGia <= 0) {
@@ -872,6 +1019,14 @@ const updateProduct = async (req, res, next) => {
         success: false,
         message: 'Giá sản phẩm phải lớn hơn 0'
       });
+    }
+
+    // Nếu client chỉ cập nhật Gia mà không gửi mảng variants, đồng bộ giá bán dùng chung cho toàn bộ biến thể
+    if (hasExplicitGia && !parsedVariantsResult.provided && latestVariants.length > 0) {
+      await connection.query(
+        `UPDATE sanpham_bienthe SET GiaBan = ? WHERE MaSanPham = ?`,
+        [updatedGia, productId]
+      );
     }
 
     const totalTonKho =
@@ -894,13 +1049,16 @@ const updateProduct = async (req, res, next) => {
       ? MauSac
       : currentProduct.MauSac;
 
-    const updatedDungLuong = parsedVariantsResult.provided
-      ? uniqueCapacities.length > 0
-        ? uniqueCapacities.join(', ')
-        : currentProduct.DungLuong
-      : DungLuong !== undefined
-      ? DungLuong
-      : currentProduct.DungLuong;
+    const updatedDungLuong =
+      normalizedIncomingDungLuong !== undefined
+        ? normalizedIncomingDungLuong
+        : parsedVariantsResult.provided
+        ? uniqueCapacities.length > 0
+          ? uniqueCapacities.join(', ')
+          : currentProduct.DungLuong
+        : DungLuong !== undefined
+        ? DungLuong
+        : currentProduct.DungLuong;
 
     const updatedTrangThai =
       TrangThai !== undefined && VALID_PRODUCT_STATUSES.includes(String(TrangThai).trim())
@@ -910,6 +1068,7 @@ const updateProduct = async (req, res, next) => {
     await connection.query(
       `UPDATE sanpham SET
          TenSanPham = ?,
+         NhomSanPham = ?,
          Anh = ?,
          Gia = ?,
          TonKho = ?,
@@ -922,6 +1081,7 @@ const updateProduct = async (req, res, next) => {
        WHERE MaSanPham = ?`,
       [
         updatedTenSanPham,
+        updatedNhomSanPham,
         updatedAnh,
         updatedGia,
         totalTonKho,
@@ -975,6 +1135,7 @@ const updateProduct = async (req, res, next) => {
       data: {
         MaSanPham: productId,
         TenSanPham: updatedTenSanPham,
+        NhomSanPham: updatedNhomSanPham,
         Anh: updatedAnh,
         Gia: updatedGia,
         TonKho: totalTonKho,
@@ -1045,6 +1206,7 @@ const deleteProduct = async (req, res, next) => {
 
 module.exports = {
   getAllProducts,
+  getProductGroups,
   getProductById,
   createProduct,
   updateProduct,
