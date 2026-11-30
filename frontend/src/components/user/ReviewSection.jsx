@@ -410,7 +410,7 @@ const ReviewCard = ({ review, onLike, onLikeReply, onReplySuccess }) => {
                       {reply.isAdmin && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold shadow-xs">
                           <Shield className="w-3 h-3" />
-                          Quản trị viên
+                          QTV
                         </span>
                       )}
                       <span className="text-[11px] text-slate-400">

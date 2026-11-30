@@ -297,7 +297,7 @@ const AdminReviewsPage = () => {
             Quản lý Đánh giá
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Theo dõi nhận xét của khách hàng, phản hồi chính thức từ SmartZone Official và xử lý đánh giá vi phạm.
+            Theo dõi nhận xét của khách hàng, phản hồi chính thức từ Quản trị viên và xử lý đánh giá vi phạm.
           </p>
         </div>
 
@@ -347,7 +347,7 @@ const AdminReviewsPage = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Điểm đánh giá trung bình (Toàn hệ thống)
+              Điểm đánh giá trung bình
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
               <p className="text-2xl font-bold text-slate-900">{stats.avgRating}</p>
@@ -654,7 +654,7 @@ const AdminReviewsPage = () => {
                               {isOfficial ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
                                   <ShieldCheck className="w-4 h-4 text-blue-600" />
-                                  SmartZone Official
+                                  Quản trị viên
                                 </span>
                               ) : (
                                 <span className="text-xs font-semibold text-slate-800">
@@ -663,7 +663,7 @@ const AdminReviewsPage = () => {
                               )}
                               {isOfficial && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-600 text-white">
-                                  Quản trị viên
+                                  QTV
                                 </span>
                               )}
                             </div>
@@ -689,7 +689,7 @@ const AdminReviewsPage = () => {
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
                         <ShieldCheck className="w-4 h-4 text-blue-600" />
-                        Phản hồi dưới danh nghĩa SmartZone Official
+                        Phản hồi dưới danh nghĩa Quản trị viên
                       </span>
                       <button
                         type="button"
