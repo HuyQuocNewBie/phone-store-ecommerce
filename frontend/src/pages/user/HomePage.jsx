@@ -204,11 +204,12 @@ const HomePage = () => {
             {/* 1. Hero Showcase Area — Ẩn hoàn toàn khi không có banner kích hoạt */}
             {(() => {
               if (!loadingBanners && banners.length === 0) return null;
+              const activeIndex = banners.length > 0 ? currentSlide % banners.length : 0;
               return (
-                <section className="grid grid-cols-12 gap-unit-md pt-unit-md pb-unit-xl">
+                <section className="pt-unit-md pb-unit-xl">
                   {/* Dynamic Promotional Banner Slider (16:5) */}
                   <div
-                    className="col-span-12 relative rounded-2xl overflow-hidden shadow-md bg-surface-container-lowest group aspect-[16/6] sm:aspect-[16/5]"
+                    className="relative w-full aspect-[16/5] max-h-[420px] rounded-2xl overflow-hidden shadow-md bg-slate-50 group"
                     onMouseEnter={() => setIsBannerPaused(true)}
                     onMouseLeave={() => setIsBannerPaused(false)}
                   >
@@ -223,7 +224,7 @@ const HomePage = () => {
                         {/* Sliding Track */}
                         <div
                           className="flex w-full h-full transition-transform duration-500 ease-out"
-                          style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+                          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
                         >
                           {banners.map((banner) => {
                             const hasLink = Boolean(
@@ -241,42 +242,28 @@ const HomePage = () => {
                                     handleBannerClick(banner);
                                   }
                                 }}
-                                className={`w-full h-full shrink-0 relative select-none ${
+                                className={`w-full min-w-full h-full shrink-0 relative select-none flex items-center justify-center bg-slate-50 ${
                                   hasLink ? 'cursor-pointer' : 'cursor-default'
                                 }`}
                               >
                                 <img
                                   src={banner.HinhAnh}
                                   alt={banner.TieuDe || 'Banner quảng cáo'}
-                                  className="w-full h-full object-cover"
+                                  className="w-full h-full max-h-[420px] object-contain bg-slate-50"
                                 />
-                                {(banner.TieuDe || banner.MoTaNgan) && (
-                                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent px-4 sm:px-8 pt-10 pb-8 sm:pb-9 pointer-events-none">
-                                    {banner.TieuDe && (
-                                      <h2 className="text-white font-bold text-base sm:text-2xl leading-snug drop-shadow-sm line-clamp-1">
-                                        {banner.TieuDe}
-                                      </h2>
-                                    )}
-                                    {banner.MoTaNgan && (
-                                      <p className="text-white/90 text-xs sm:text-sm mt-1 max-w-2xl line-clamp-1 sm:line-clamp-2 drop-shadow-sm">
-                                        {banner.MoTaNgan}
-                                      </p>
-                                    )}
-                                  </div>
-                                )}
                               </div>
                             );
                           })}
                         </div>
 
-                        {/* Nút mũi tên Trái / Phải */}
+                        {/* 1 cặp nút Prev / Next duy nhất điều khiển chuyển qua lại giữa các banner */}
                         {banners.length > 1 && (
                           <>
                             <button
                               type="button"
                               aria-label="Banner trước"
                               onClick={handlePrevSlide}
-                              className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
+                              className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer shadow-md"
                             >
                               <ChevronLeft className="w-5 h-5" />
                             </button>
@@ -284,7 +271,7 @@ const HomePage = () => {
                               type="button"
                               aria-label="Banner tiếp theo"
                               onClick={handleNextSlide}
-                              className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
+                              className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer shadow-md"
                             >
                               <ChevronRight className="w-5 h-5" />
                             </button>
@@ -304,7 +291,7 @@ const HomePage = () => {
                                   setCurrentSlide(idx);
                                 }}
                                 className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                                  currentSlide === idx
+                                  activeIndex === idx
                                     ? 'w-6 bg-white'
                                     : 'w-2 bg-white/55 hover:bg-white/80'
                                 }`}
@@ -315,73 +302,6 @@ const HomePage = () => {
                       </>
                     )}
                   </div>
-
-                  {/* 2 Side Sub-Banners */}
-                  {!loadingBanners && (
-                    <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-unit-md">
-                      {/* Sub Banner 1 */}
-                      <div
-                        onClick={() => navigate('/products?search=Galaxy%20S24')}
-                        className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-unit-2xs">
-                            <span className="px-unit-xs py-unit-2xs bg-primary-fixed text-primary rounded font-label-spec text-label-spec uppercase">
-                              Galaxy AI
-                            </span>
-                            <span className="font-body-sm text-body-sm text-tertiary font-bold">
-                              Giảm 5.000.000đ
-                            </span>
-                          </div>
-                          <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
-                            Galaxy S24 Ultra
-                          </h2>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant">
-                            Quyền năng trí tuệ nhân tạo thế hệ mới, khung viền Titanium chống trầy.
-                          </p>
-                        </div>
-                        <div className="pt-unit-sm flex items-center justify-between">
-                          <span className="font-price-regular text-price-regular text-primary font-bold">
-                            25.990.000đ
-                          </span>
-                          <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
-                            Chi tiết
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Sub Banner 2 */}
-                      <div
-                        onClick={() => navigate('/products?search=Xiaomi')}
-                        className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-unit-2xs">
-                            <span className="px-unit-xs py-unit-2xs bg-secondary-fixed text-secondary rounded font-label-spec text-label-spec uppercase">
-                              Leica Optics
-                            </span>
-                            <span className="font-body-sm text-body-sm text-tertiary font-bold">
-                              Sạc 120W Tặng Kèm
-                            </span>
-                          </div>
-                          <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
-                            Xiaomi 14T Series
-                          </h2>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant">
-                            Nhiếp ảnh bậc thầy ống kính Summilux Leica, màn hình 144Hz AI chân thực.
-                          </p>
-                        </div>
-                        <div className="pt-unit-sm flex items-center justify-between">
-                          <span className="font-price-regular text-price-regular text-primary font-bold">
-                            12.490.000đ
-                          </span>
-                          <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
-                            Chi tiết
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </section>
               );
             })()}
@@ -458,8 +378,10 @@ const HomePage = () => {
                     <button
                       key={cat.MaLoaiSanPham}
                       type="button"
-                      onClick={() => navigate(`/products?category=${cat.MaLoaiSanPham}`)}
-                      className="px-unit-md py-unit-xs rounded-full bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container hover:text-primary font-body-md text-body-md whitespace-nowrap transition-colors"
+                      onClick={() =>
+                        navigate(`/products?brand=${encodeURIComponent(cat.TenLoaiSanPham)}`)
+                      }
+                      className="px-unit-md py-unit-xs rounded-full bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container hover:text-primary font-body-md text-body-md whitespace-nowrap transition-colors cursor-pointer"
                     >
                       {cat.TenLoaiSanPham}
                     </button>

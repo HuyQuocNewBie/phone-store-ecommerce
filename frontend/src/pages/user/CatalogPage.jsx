@@ -74,6 +74,7 @@ const CatalogPage = () => {
 
   /* ── 2. Local State ── */
   const [manufacturers, setManufacturers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: pageParam, limit: 9, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -88,7 +89,7 @@ const CatalogPage = () => {
     setSliderMax(priceMaxParam);
   }, [priceMinParam, priceMaxParam]);
 
-  /* ── 3. Fetch Hãng Sản Xuất từ API ── */
+  /* ── 3. Fetch Hãng Sản Xuất & Danh Mục từ API ── */
   useEffect(() => {
     api.get('/manufacturers')
       .then((res) => {
@@ -99,7 +100,97 @@ const CatalogPage = () => {
       .catch((err) => {
         console.error('Lỗi lấy danh sách nhà sản xuất:', err);
       });
+
+    api.get('/categories')
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setCategories(res.data.data);
+        }
+      })
+      .catch(() => {
+        api.get('/products/categories')
+          .then((res2) => {
+            if (res2.data?.success && Array.isArray(res2.data.data)) {
+              setCategories(res2.data.data);
+            }
+          })
+          .catch(() => {});
+      });
   }, []);
+
+  /* ── 3b. Helpers tra cứu Tên nhà sản xuất & Danh mục từ ID hoặc tên ── */
+  const findManufacturerByToken = useCallback(
+    (token) => {
+      if (!token || manufacturers.length === 0) return null;
+      const normalized = String(token).trim().toLowerCase();
+      // 1. Khớp theo MaNhaSanXuat (ID số)
+      const byId = manufacturers.find((m) => String(m.MaNhaSanXuat) === normalized);
+      if (byId) return byId;
+      // 2. Khớp chính xác TenNhaSanXuat
+      const byExactName = manufacturers.find(
+        (m) => String(m.TenNhaSanXuat).trim().toLowerCase() === normalized
+      );
+      if (byExactName) return byExactName;
+      // 3. Khớp gần đúng (VD: "Samsung" <-> "Samsung Electronics", "Apple" <-> "Apple Inc")
+      const byPartialName = manufacturers.find((m) => {
+        const mName = String(m.TenNhaSanXuat).trim().toLowerCase();
+        return mName.includes(normalized) || normalized.includes(mName);
+      });
+      return byPartialName || null;
+    },
+    [manufacturers]
+  );
+
+  const getBrandDisplayName = useCallback(
+    (token) => {
+      if (!token) return '';
+      const raw = String(token).trim();
+      const matched = findManufacturerByToken(raw);
+      if (/^\d+$/.test(raw)) {
+        if (matched) return matched.TenNhaSanXuat;
+        const matchedCat = categories.find((c) => String(c.MaLoaiSanPham) === raw);
+        if (matchedCat) return matchedCat.TenLoaiSanPham;
+        return '';
+      }
+      return raw;
+    },
+    [findManufacturerByToken, categories]
+  );
+
+  const getCategoryDisplayName = useCallback(
+    (catParam) => {
+      if (!catParam) return '';
+      const raw = String(catParam).trim();
+      const matchedCat = categories.find(
+        (c) =>
+          String(c.MaLoaiSanPham) === raw ||
+          String(c.TenLoaiSanPham).trim().toLowerCase() === raw.toLowerCase()
+      );
+      if (matchedCat) return matchedCat.TenLoaiSanPham;
+      if (/^\d+$/.test(raw)) {
+        const matchedMan = findManufacturerByToken(raw);
+        return matchedMan ? matchedMan.TenNhaSanXuat : '';
+      }
+      return raw;
+    },
+    [categories, findManufacturerByToken]
+  );
+
+  const isManufacturerSelected = useCallback(
+    (manufacturer) => {
+      return selectedBrands.some((token) => {
+        const matched = findManufacturerByToken(token);
+        if (matched) {
+          return Number(matched.MaNhaSanXuat) === Number(manufacturer.MaNhaSanXuat);
+        }
+        return (
+          String(token).trim().toLowerCase() ===
+          String(manufacturer.TenNhaSanXuat).trim().toLowerCase()
+        );
+      });
+    },
+    [selectedBrands, findManufacturerByToken]
+  );
 
   /* ── 4. Fetch Sản Phẩm Đồng Bộ URL Params ── */
   const fetchProducts = useCallback(async () => {
@@ -158,12 +249,40 @@ const CatalogPage = () => {
   };
 
   /* ── 6. Filter Handlers ── */
-  // Toggle Brand
-  const handleToggleBrand = (brandName) => {
-    const updated = selectedBrands.includes(brandName)
-      ? selectedBrands.filter((b) => b !== brandName)
-      : [...selectedBrands, brandName];
-    updateQueryParams({ brand: updated.length > 0 ? updated.join(',') : '' });
+  // Toggle Brand (hỗ trợ cả ID nhà sản xuất, tên ngắn hoặc tên đầy đủ)
+  const handleToggleBrand = (targetValue) => {
+    const targetMatched = findManufacturerByToken(targetValue);
+    const isSameBrand = (token) => {
+      if (String(token).trim().toLowerCase() === String(targetValue).trim().toLowerCase()) {
+        return true;
+      }
+      if (targetMatched) {
+        const tokenMatched = findManufacturerByToken(token);
+        if (
+          tokenMatched &&
+          Number(tokenMatched.MaNhaSanXuat) === Number(targetMatched.MaNhaSanXuat)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const exists = selectedBrands.some(isSameBrand);
+    const updated = exists
+      ? selectedBrands.filter((b) => !isSameBrand(b))
+      : [...selectedBrands, targetMatched ? targetMatched.TenNhaSanXuat : targetValue];
+
+    const normalizedUpdated = updated.map((b) => {
+      const m = findManufacturerByToken(b);
+      return m ? m.TenNhaSanXuat : b;
+    });
+
+    updateQueryParams({
+      brand: normalizedUpdated.length > 0 ? normalizedUpdated.join(',') : '',
+      manufacturer: '',
+      manufacturer_id: '',
+    });
   };
 
   // Toggle ROM
@@ -260,21 +379,45 @@ const CatalogPage = () => {
         {activeFiltersCount > 0 ? (
           <div className="flex flex-wrap gap-unit-xs pt-unit-2xs">
             {/* Tag Hãng */}
-            {selectedBrands.map((brandName) => (
-              <span
-                key={brandName}
-                className="inline-flex items-center gap-1 px-unit-xs py-1 rounded-full bg-surface-container-high text-primary font-body-sm text-body-sm font-semibold"
-              >
-                {brandName}
-                <button
-                  type="button"
-                  onClick={() => handleToggleBrand(brandName)}
-                  className="material-symbols-outlined text-sm hover:text-error cursor-pointer leading-none"
+            {selectedBrands.map((brandToken) => {
+              const displayName = getBrandDisplayName(brandToken);
+              if (!displayName) return null;
+              return (
+                <span
+                  key={brandToken}
+                  className="inline-flex items-center gap-1 px-unit-xs py-1 rounded-full bg-surface-container-high text-primary font-body-sm text-body-sm font-semibold"
                 >
-                  close
-                </button>
-              </span>
-            ))}
+                  {displayName}
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBrand(brandToken)}
+                    className="material-symbols-outlined text-sm hover:text-error cursor-pointer leading-none"
+                    aria-label={`Xóa bộ lọc ${displayName}`}
+                  >
+                    close
+                  </button>
+                </span>
+              );
+            })}
+
+            {/* Tag Danh mục nếu truyền qua ?category=... */}
+            {categoryParam && (() => {
+              const catLabel = getCategoryDisplayName(categoryParam);
+              if (!catLabel) return null;
+              return (
+                <span className="inline-flex items-center gap-1 px-unit-xs py-1 rounded-full bg-surface-container-high text-primary font-body-sm text-body-sm font-semibold">
+                  {catLabel}
+                  <button
+                    type="button"
+                    onClick={() => updateQueryParams({ category: '', category_id: '' })}
+                    className="material-symbols-outlined text-sm hover:text-error cursor-pointer leading-none"
+                    aria-label={`Xóa bộ lọc ${catLabel}`}
+                  >
+                    close
+                  </button>
+                </span>
+              );
+            })()}
 
             {/* Tag Mức Giá */}
             {(priceMinParam > MIN_PRICE_LIMIT || priceMaxParam < MAX_PRICE_LIMIT) && (
@@ -348,7 +491,7 @@ const CatalogPage = () => {
             </div>
           ) : (
             manufacturers.map((m) => {
-              const isChecked = selectedBrands.includes(m.TenNhaSanXuat);
+              const isChecked = isManufacturerSelected(m);
               return (
                 <label
                   key={m.MaNhaSanXuat}

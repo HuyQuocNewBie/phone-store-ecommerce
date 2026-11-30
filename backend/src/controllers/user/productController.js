@@ -38,7 +38,7 @@ const getProducts = async (req, res, next) => {
     const limit = Math.max(1, parseInt(req.query.limit, 10) || 12);
     const offset = (page - 1) * limit;
 
-    const { category_id, category, brand, manufacturer_id, price_min, price_max, rom, sort_by, search, q } = req.query;
+    const { category_id, category, brand, manufacturer, manufacturer_id, price_min, price_max, rom, sort_by, search, q } = req.query;
 
     const whereClauses = ["TrangThai = 'DangBan'"];
     const queryParams = [];
@@ -57,11 +57,23 @@ const getProducts = async (req, res, next) => {
       if (!isNaN(parsedCategoryId)) {
         whereClauses.push('MaLoaiSanPham = ?');
         queryParams.push(parsedCategoryId);
+      } else {
+        whereClauses.push(`EXISTS (
+          SELECT 1 FROM loaisanpham lsp
+          WHERE lsp.MaLoaiSanPham = sanpham.MaLoaiSanPham
+            AND lsp.TenLoaiSanPham LIKE ?
+        )`);
+        queryParams.push(`%${String(targetCategory).trim()}%`);
       }
     }
 
-    // Lọc theo hãng sản xuất (brand / manufacturer_id)
-    const targetBrand = brand !== undefined && brand !== '' ? brand : manufacturer_id;
+    // Lọc theo hãng sản xuất (brand / manufacturer / manufacturer_id)
+    const targetBrand =
+      brand !== undefined && brand !== ''
+        ? brand
+        : manufacturer !== undefined && manufacturer !== ''
+        ? manufacturer
+        : manufacturer_id;
     if (targetBrand !== undefined && String(targetBrand).trim() !== '') {
       const brandList = Array.isArray(targetBrand)
         ? targetBrand
@@ -77,11 +89,19 @@ const getProducts = async (req, res, next) => {
           numericBrands.forEach((id) => queryParams.push(id));
         }
         if (stringBrands.length > 0) {
-          brandConditions.push(`EXISTS (
-            SELECT 1 FROM nhasanxuat nsx 
-            WHERE nsx.MaNhaSanXuat = sanpham.MaNhaSanXuat 
-              AND (${stringBrands.map(() => 'nsx.TenNhaSanXuat LIKE ?').join(' OR ')})
+          brandConditions.push(`(
+            EXISTS (
+              SELECT 1 FROM nhasanxuat nsx 
+              WHERE nsx.MaNhaSanXuat = sanpham.MaNhaSanXuat 
+                AND (${stringBrands.map(() => 'nsx.TenNhaSanXuat LIKE ?').join(' OR ')})
+            )
+            OR EXISTS (
+              SELECT 1 FROM loaisanpham lsp
+              WHERE lsp.MaLoaiSanPham = sanpham.MaLoaiSanPham
+                AND (${stringBrands.map(() => 'lsp.TenLoaiSanPham LIKE ?').join(' OR ')})
+            )
           )`);
+          stringBrands.forEach((name) => queryParams.push(`%${name}%`));
           stringBrands.forEach((name) => queryParams.push(`%${name}%`));
         }
 
