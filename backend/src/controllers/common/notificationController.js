@@ -1,4 +1,5 @@
 const { pool } = require('../../../config/db');
+const { sanitizeNotificationText } = require('../../utils/notificationHelper');
 
 /**
  * Helper trích xuất và chuẩn hóa MaVaiTro từ req.user
@@ -18,13 +19,13 @@ const resolveUserRole = (req) => {
 };
 
 /**
- * Helper format bản ghi thông báo
+ * Helper format bản ghi thông báo (đồng thời làm sạch các mã ID kỹ thuật #? còn sót)
  */
 const formatNotification = (row) => ({
   MaThongBao: Number(row.MaThongBao),
   VaiTroNhan: Number(row.VaiTroNhan),
-  TieuDe: row.TieuDe,
-  NoiDung: row.NoiDung || null,
+  TieuDe: sanitizeNotificationText(row.TieuDe, true),
+  NoiDung: row.NoiDung ? sanitizeNotificationText(row.NoiDung, false) : null,
   LoaiThongBao: row.LoaiThongBao,
   LienKet: row.LienKet || null,
   DaDoc: Number(row.DaDoc) === 1 ? 1 : 0,

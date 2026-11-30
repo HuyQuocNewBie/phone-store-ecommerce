@@ -328,7 +328,7 @@ const inspectReturn = async (req, res, next) => {
 
       await pushNotification({
         vaiTroNhan: 1,
-        tieuDe: `Phiếu đổi trả #${returnId} đạt kiểm định - chờ hoàn tiền`,
+        tieuDe: 'Yêu cầu đổi trả đạt kiểm định — chờ hoàn tiền',
         noiDung: `Kho đã kiểm định ĐẠT cho ${variantLabel}${formatted.MaSKU ? ` [${formatted.MaSKU}]` : ''} thuộc đơn hàng ${formatted.CodeDonHang} (Khách hàng: ${formatted.TenKhachHang}). Ghi chú kho: ${ghiChuKho.length > 140 ? `${ghiChuKho.slice(0, 140)}...` : ghiChuKho}`,
         loaiThongBao: 'DoiTra',
         lienKet: '/admin/returns'

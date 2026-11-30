@@ -3,6 +3,47 @@ const { pool } = require('../../config/db');
 const VALID_NOTIFICATION_TYPES = ['DonHang', 'KhoVan', 'DoiTra', 'DanhGia'];
 
 /**
+ * Làm sạch mã ID kỹ thuật (#21, #11, #?...) khỏi tiêu đề và nội dung thông báo hệ thống
+ * @param {string|null|undefined} rawText
+ * @param {boolean} [isTitle=false]
+ * @returns {string}
+ */
+const sanitizeNotificationText = (rawText, isTitle = false) => {
+  if (rawText === undefined || rawText === null) return '';
+  let text = String(rawText).trim();
+  if (!text) return '';
+
+  // 1. Chuẩn hóa các mẫu câu tiêu đề/nội dung theo yêu cầu
+  text = text
+    .replace(/Phiếu nhập kho\s+#(?:\d+|\?+)\s+chờ phê duyệt/gi, 'Phiếu nhập kho mới chờ phê duyệt')
+    .replace(/Phiếu báo lệch kho\s+#(?:\d+|\?+)\s+chờ phê duyệt/gi, 'Phiếu báo lệch kho mới chờ phê duyệt')
+    .replace(
+      /Phiếu đổi trả\s+#(?:\d+|\?+)\s+đạt kiểm định\s*[-—–]\s*chờ hoàn tiền/gi,
+      'Yêu cầu đổi trả đạt kiểm định — chờ hoàn tiền'
+    )
+    .replace(
+      /Yêu cầu đổi trả(?:\s+#(?:\d+|\?+))?\s+đạt kiểm định\s*[-—–]\s*chờ hoàn tiền/gi,
+      'Yêu cầu đổi trả đạt kiểm định — chờ hoàn tiền'
+    )
+    .replace(/Kho vừa tạo phiếu nhập\s+#(?:\d+|\?+)/gi, 'Kho vừa tạo phiếu nhập kho mới')
+    .replace(/Kho vừa tạo phiếu nhập kho\s+#(?:\d+|\?+)/gi, 'Kho vừa tạo phiếu nhập kho mới');
+
+  // 2. Xóa bỏ các mã ID database (#21, #11, #?...) còn sót lại
+  text = text
+    .replace(/\s+#(?:\d+|\?+)(?=\s|[.,:;!?)-\]]|$)/g, '')
+    .replace(/#(?:\d+|\?+)\s+/g, '')
+    .replace(/#(?:\d+|\?+)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (isTitle && /^Phiếu nhập kho chờ phê duyệt$/i.test(text)) {
+    text = 'Phiếu nhập kho mới chờ phê duyệt';
+  }
+
+  return text;
+};
+
+/**
  * Helper tạo thông báo nội bộ cho Admin (Role 1) hoặc Nhân viên Kho (Role 3).
  *
  * @param {Object} params
@@ -27,16 +68,14 @@ const pushNotification = async ({
       return null;
     }
 
-    const title = tieuDe !== undefined && tieuDe !== null ? String(tieuDe).trim() : '';
+    const title = sanitizeNotificationText(tieuDe, true);
     if (!title) {
       console.warn('[notificationHelper] tieuDe không được để trống.');
       return null;
     }
 
-    const content =
-      noiDung !== undefined && noiDung !== null && String(noiDung).trim() !== ''
-        ? String(noiDung).trim()
-        : null;
+    const sanitizedContent = sanitizeNotificationText(noiDung, false);
+    const content = sanitizedContent !== '' ? sanitizedContent : null;
 
     const rawType = loaiThongBao !== undefined && loaiThongBao !== null ? String(loaiThongBao).trim() : 'DonHang';
     const type = VALID_NOTIFICATION_TYPES.includes(rawType) ? rawType : 'DonHang';
@@ -70,5 +109,6 @@ const pushNotification = async ({
 
 module.exports = {
   pushNotification,
+  sanitizeNotificationText,
   VALID_NOTIFICATION_TYPES
 };

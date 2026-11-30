@@ -18,8 +18,179 @@ const { geminiTools, executeChatbotTool } = require('../../utils/chatbotTools');
 const formatCurrencyVND = (price) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(price) || 0);
 
+// 1. Cấu hình Model chuẩn `gemini-3.5-flash` & Kiểm tra biến môi trường GEMINI_API_KEY
+const DEFAULT_MODEL = 'gemini-3.5-flash';
+const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest'
+];
+
+if (!process.env.GEMINI_API_KEY || !String(process.env.GEMINI_API_KEY).trim()) {
+  console.error('[chatbotController] LỖI CẤU HÌNH: Chưa tìm thấy biến môi trường GEMINI_API_KEY trong file .env');
+}
+
+// Khởi tạo instance Google Gen AI SDK (tự động cập nhật nếu GEMINI_API_KEY thay đổi)
+let aiClient = null;
+let cachedApiKey = null;
+
+const getAIClient = () => {
+  require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+  const apiKey = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim() : '';
+
+  if (!apiKey) {
+    const err = new Error('Biến môi trường GEMINI_API_KEY chưa được cấu hình trong file .env');
+    console.error('[chatbotController.getAIClient] Lỗi thiếu GEMINI_API_KEY:', err);
+    throw err;
+  }
+
+  if (!aiClient || cachedApiKey !== apiKey) {
+    aiClient = new GoogleGenAI({ apiKey });
+    cachedApiKey = apiKey;
+  }
+
+  return aiClient;
+};
+
 /**
- * Truy vấn nhanh danh sách voucher đang hoạt động để đưa vào ngữ cảnh hệ thống của AI Chatbot
+ * Truy vấn danh sách sản phẩm và biến thể đang hoạt động từ bảng `sanpham` & `sanpham_bienthe`
+ * Đảm bảo khớp 100% tên cột trong DB (`sanpham`, `sanpham_bienthe`) và bọc trong try/catch riêng.
+ */
+const buildActiveProductsContext = async () => {
+  let products = [];
+  let contextText = '';
+
+  try {
+    const [rows] = await pool.query(
+      `SELECT
+         sp.MaSanPham,
+         sp.TenSanPham,
+         sp.NhomSanPham,
+         sp.Anh,
+         sp.Gia,
+         sp.TonKho,
+         sp.DungLuong,
+         sp.MauSac,
+         sp.TrangThai,
+         sp.MoTa,
+         sp.MaLoaiSanPham,
+         sp.MaNhaSanXuat,
+         l.TenLoaiSanPham AS DanhMuc,
+         nsx.TenNhaSanXuat AS ThuongHieu,
+         bt.MaBienThe,
+         bt.MaSKU,
+         bt.MauSac AS MauSacBienThe,
+         bt.DungLuong AS DungLuongBienThe,
+         bt.AnhBienThe,
+         bt.GiaBan,
+         bt.GiaNhapGanNhat,
+         bt.TonKho AS TonKhoBienThe,
+         bt.TrangThai AS TrangThaiBienThe
+       FROM sanpham sp
+       LEFT JOIN sanpham_bienthe bt
+         ON sp.MaSanPham = bt.MaSanPham
+         AND bt.TrangThai != 'NgungBan'
+       LEFT JOIN loaisanpham l ON sp.MaLoaiSanPham = l.MaLoaiSanPham
+       LEFT JOIN nhasanxuat nsx ON sp.MaNhaSanXuat = nsx.MaNhaSanXuat
+       WHERE sp.TrangThai = 'DangBan'
+       ORDER BY sp.MaSanPham DESC, bt.GiaBan ASC, bt.MaBienThe ASC`
+    );
+
+    if (!rows || rows.length === 0) {
+      return {
+        products: [],
+        contextText: `
+
+--- DANH SÁCH SẢN PHẨM & BIẾN THỂ ĐANG KINH DOANH TẠI SMARTZONE ---
+Hiện tại hệ thống chưa có sản phẩm nào ở trạng thái đang bán.`
+      };
+    }
+
+    const productMap = new Map();
+    for (const row of rows) {
+      const pid = Number(row.MaSanPham);
+      if (!productMap.has(pid)) {
+        productMap.set(pid, {
+          MaSanPham: pid,
+          productId: pid,
+          TenSanPham: row.TenSanPham,
+          name: row.TenSanPham,
+          NhomSanPham: row.NhomSanPham || null,
+          Anh: row.Anh || null,
+          imageUrl: row.Anh || null,
+          Gia: Number(row.Gia) || 0,
+          price: Number(row.Gia) || 0,
+          priceFormatted: formatCurrencyVND(row.Gia),
+          TonKho: Number(row.TonKho) || 0,
+          stock: Number(row.TonKho) || 0,
+          DungLuong: row.DungLuong || 'Tiêu chuẩn',
+          storage: row.DungLuong || 'Tiêu chuẩn',
+          MauSac: row.MauSac || 'Tiêu chuẩn',
+          color: row.MauSac || 'Tiêu chuẩn',
+          TrangThai: row.TrangThai,
+          status: row.TrangThai,
+          MoTa: row.MoTa || '',
+          description: row.MoTa ? row.MoTa.slice(0, 150) + (row.MoTa.length > 150 ? '...' : '') : '',
+          DanhMuc: row.DanhMuc || 'Điện thoại',
+          category: row.DanhMuc || 'Điện thoại',
+          ThuongHieu: row.ThuongHieu || 'Chưa cập nhật',
+          brand: row.ThuongHieu || 'Chưa cập nhật',
+          variants: []
+        });
+      }
+
+      if (row.MaBienThe) {
+        const prod = productMap.get(pid);
+        prod.variants.push({
+          MaBienThe: Number(row.MaBienThe),
+          MaSanPham: pid,
+          MaSKU: row.MaSKU || null,
+          MauSac: row.MauSacBienThe || row.MauSac || 'Tiêu chuẩn',
+          DungLuong: row.DungLuongBienThe || row.DungLuong || 'Tiêu chuẩn',
+          AnhBienThe: row.AnhBienThe || row.Anh || null,
+          GiaBan: Number(row.GiaBan) || Number(row.Gia) || 0,
+          GiaBanFormatted: formatCurrencyVND(row.GiaBan || row.Gia),
+          TonKho: Number(row.TonKhoBienThe) || 0,
+          TrangThai: row.TrangThaiBienThe || 'DangBan'
+        });
+      }
+    }
+
+    products = Array.from(productMap.values());
+
+    const productLines = products.map((p) => {
+      const variantLines =
+        p.variants.length > 0
+          ? p.variants
+              .map(
+                (v) =>
+                  `    * Biến thể [${v.MaSKU || `BT-${v.MaBienThe}`}]: Màu ${v.MauSac} - Dung lượng ${v.DungLuong} | Giá bán: ${v.GiaBanFormatted} | Tồn kho: ${v.TonKho} (${v.TrangThai === 'DangBan' && v.TonKho > 0 ? 'Còn hàng' : 'Hết hàng'})`
+              )
+              .join('\n')
+          : `    * Bản tiêu chuẩn: Màu ${p.MauSac} - Dung lượng ${p.DungLuong} | Giá bán: ${p.priceFormatted} | Tồn kho: ${p.TonKho}`;
+
+      return `  + [ID: ${p.MaSanPham}] ${p.TenSanPham} (Hãng: ${p.ThuongHieu} | Giá từ: ${p.priceFormatted} | Tổng tồn: ${p.TonKho}):\n${variantLines}`;
+    });
+
+    contextText = `
+
+--- DANH SÁCH SẢN PHẨM & BIẾN THỂ ĐANG KINH DOANH TẠI SMARTZONE ---
+${productLines.join('\n')}`;
+  } catch (productErr) {
+    console.error('[chatbotController.buildActiveProductsContext] Lỗi truy vấn sản phẩm & biến thể:', productErr);
+    contextText = '';
+    products = [];
+  }
+
+  return { products, contextText };
+};
+
+/**
+ * Truy vấn nhanh danh sách voucher đang hoạt động từ bảng `voucher`
+ * Đảm bảo khớp đúng tên cột trong DB (`MaVoucher`, `Code`, `NhomVoucher`, `GiaTriGiam`, `LoaiGiam`,
+ * `GiamToiDa`, `GiaTriToiThieu`, `SoLuong`, `NgayHetHan`, `TrangThai`) và bọc trong try/catch riêng
+ * để không làm gián đoạn luồng chat nếu có lỗi.
  */
 const buildActiveVouchersContext = async () => {
   try {
@@ -33,7 +204,8 @@ const buildActiveVouchersContext = async () => {
          GiamToiDa,
          GiaTriToiThieu,
          SoLuong,
-         NgayHetHan
+         NgayHetHan,
+         TrangThai
        FROM voucher
        WHERE TrangThai = 1
          AND SoLuong > 0
@@ -107,41 +279,20 @@ ${giamGiaDonText}
 ${freeShipText}
 
 HƯỚNG DẪN TƯ VẤN VOUCHER CHỦ ĐỘNG:
-- Khi khách hàng hỏi tư vấn mua điện thoại, hỏi giá sản phẩm hoặc phân vân chọn máy: Ngoài tư vấn cấu hình/giá bán, HÃY CHỦ ĐỘNG gợi ý 01 mã Giảm giá đơn hàng phù hợp với mức giá máy (đảm bảo giá máy >= đơn tối thiểu của mã, có thể tính ước lượng giá sau giảm) KÈM 01 mã Freeship đang có (nếu đủ điều kiện) để giúp khách tiết kiệm tối đa.
+- Khi khách hàng hỏi tư vấn mua điện thoại, hỏi giá sản phẩm hoặc phân vân chọn máy: Ngoài tư vấn cấu hình/giá bán và các biến thể màu sắc/dung lượng đang có, HÃY CHỦ ĐỘNG gợi ý 01 mã Giảm giá đơn hàng phù hợp với mức giá máy (đảm bảo giá máy >= đơn tối thiểu của mã, có thể tính ước lượng giá sau giảm) KÈM 01 mã Freeship đang có (nếu đủ điều kiện) để giúp khách tiết kiệm tối đa.
 - Nếu khách hỏi trực tiếp về "mã giảm giá", "săn voucher", "khuyến mãi", "mã freeship": Hãy gọi thêm tool \`getVouchers\` để giao diện hiển thị thẻ voucher tương tác, đồng thời tư vấn cách kết hợp 1 mã giảm giá máy + 1 mã Freeship.
 - Tuyệt đối chỉ gợi ý các mã có thật trong danh sách trên, không tự bịa mã voucher.`;
   } catch (err) {
-    console.warn('[chatbotController] Không thể nạp ngữ cảnh voucher:', err.message);
+    console.error('[chatbotController.buildActiveVouchersContext] Lỗi không thể nạp ngữ cảnh voucher:', err);
     return '';
   }
-};
-
-// 1. Đọc API Key & Cấu hình Model từ biến môi trường
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
-
-if (!GEMINI_API_KEY) {
-  console.warn('[chatbotController] CẢNH BÁO: Chưa tìm thấy GEMINI_API_KEY trong .env');
-}
-
-// Khởi tạo instance Google Gen AI SDK
-let aiClient = null;
-const getAIClient = () => {
-  if (!aiClient) {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error('Chưa cấu hình GEMINI_API_KEY trong file .env');
-    }
-    aiClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  }
-  return aiClient;
 };
 
 // 2. Thiết lập System Instruction định hình nhân cách Chuyên gia SmartZone & Rào cản phạm vi (Guardrails)
 const SYSTEM_INSTRUCTION = `
 Hãy đóng vai Trợ lý tư vấn bán hàng SmartZone thân thiện, nói chuyện tự nhiên như người thật. SmartZone là hệ thống bán lẻ điện thoại & thiết bị công nghệ chính hãng.
 
-Nhiệm vụ: Tư vấn thiết bị công nghệ, so sánh cấu hình, check đơn hàng, săn voucher và hướng dẫn thanh toán tại SmartZone.
+Nhiệm vụ: Tư vấn thiết bị công nghệ, biến thể màu sắc/dung lượng, so sánh cấu hình, check đơn hàng, săn voucher và hướng dẫn thanh toán tại SmartZone.
 
 TỪ CHỐI BẮT BUỘC (DOMAIN GUARDRAIL):
 Nếu người dùng hỏi câu hỏi ngoài phạm vi công nghệ/SmartZone (như quán ăn, bò né, thời tiết, giải toán, viết thơ, tâm sự không liên quan, chính trị, y tế...): Hãy từ chối ngắn gọn:
@@ -156,7 +307,7 @@ Phong cách & Quy tắc giao tiếp:
    - Khi khách tra cứu trạng thái đơn hàng, kiểm tra đơn hàng bằng mã đơn hoặc số điện thoại: Hãy gọi hàm \`getOrderStatus\`.
    - Khi khách hỏi mã giảm giá, săn voucher, khuyến mãi hiện có: Hãy gọi hàm \`getVouchers\`.
    - Khi khách hỏi về quy trình hoặc cách thanh toán (COD, VNPay, ZaloPay): Hãy gọi hàm \`getPaymentGuide\`.
-3. Khi nhận danh sách sản phẩm từ Tool: Tự do tóm tắt ngắn gọn các sản phẩm nổi bật phù hợp với yêu cầu của khách hàng (liệt kê đầy đủ các máy tìm được), không sử dụng văn mẫu gập khuôn cứng nhắc. Nhấn mạnh thông số nổi bật (Chip, RAM/ROM, Màn hình, Camera, Pin) và giá bán theo định dạng VNĐ.
+3. Khi nhận danh sách sản phẩm từ Tool: Tự do tóm tắt ngắn gọn các sản phẩm nổi bật phù hợp với yêu cầu của khách hàng (liệt kê đầy đủ các máy và biến thể màu sắc/dung lượng kèm giá bán VNĐ), không sử dụng văn mẫu gập khuôn cứng nhắc. Nhấn mạnh thông số nổi bật (Chip, RAM/ROM, Màn hình, Camera, Pin) và giá bán theo định dạng VNĐ.
 4. Nếu không có sản phẩm hoặc đơn hàng tương ứng trong DB, hãy trả lời nhã nhặn và gợi ý giải pháp thay thế. Luôn mời khách hàng đặt câu hỏi thêm nếu cần tư vấn sâu hơn.
 5. QUY TẮC BẮT BUỘC KHI NHẬN KẾT QUẢ TỪ TOOL \`searchProducts\`:
    - NẾU mảng sản phẩm \`data\` CÓ chứa sản phẩm phù hợp: TUYỆT ĐỐI KHÔNG ĐƯỢC NÓI 'Hiện tại SmartZone chưa có mẫu...' hay bất kỳ cụm từ phủ định tương tự.
@@ -219,19 +370,28 @@ const formatContents = (history = [], currentMessage = '') => {
   return contents;
 };
 
-let cachedActiveModel = null;
+let cachedFallbackModel = null;
+let cachedFallbackTimestamp = 0;
+const FALLBACK_CACHE_TTL_MS = 60 * 1000;
 
 /**
- * Gọi Gemini generateContent với cơ chế tự động chuyển model dự phòng nếu runtime model gặp lỗi phiên bản
+ * Gọi Gemini generateContent ưu tiên model `gemini-3.5-flash`, tự động fallback nếu model chạm giới hạn quota hoặc quá tải
  * @param {Object} ai
  * @param {Array} contents
  * @param {Array} tools
+ * @param {string} systemInstruction
  * @returns {Promise<Object>}
  */
 const generateContentWithFallback = async (ai, contents, tools, systemInstruction = SYSTEM_INSTRUCTION) => {
-  const modelsToTry = cachedActiveModel
-    ? [cachedActiveModel, DEFAULT_MODEL, ...FALLBACK_MODELS]
-    : [DEFAULT_MODEL, ...FALLBACK_MODELS.filter((m) => m !== DEFAULT_MODEL)];
+  const now = Date.now();
+  const recentFallback =
+    cachedFallbackModel && now - cachedFallbackTimestamp < FALLBACK_CACHE_TTL_MS
+      ? cachedFallbackModel
+      : null;
+
+  const modelsToTry = recentFallback
+    ? [recentFallback, DEFAULT_MODEL, ...FALLBACK_MODELS]
+    : [DEFAULT_MODEL, ...FALLBACK_MODELS];
 
   const uniqueModels = [...new Set(modelsToTry)];
   let lastError = null;
@@ -246,21 +406,44 @@ const generateContentWithFallback = async (ai, contents, tools, systemInstructio
           tools
         }
       });
-      cachedActiveModel = modelName;
+
+      if (modelName !== DEFAULT_MODEL) {
+        cachedFallbackModel = modelName;
+        cachedFallbackTimestamp = Date.now();
+      } else {
+        cachedFallbackModel = null;
+      }
+
       return { response, activeModel: modelName };
     } catch (err) {
       lastError = err;
       const errMsg = err?.message || '';
-      // Nếu lỗi 404 (model retired hoặc not found trong phiên bản API hiện tại) hoặc lỗi 429/quota, thử model tiếp theo
+      const errStatus = err?.status || err?.statusCode || err?.response?.status;
+
+      console.error(
+        `[chatbotController.generateContentWithFallback] Lỗi khi gọi model "${modelName}" (status: ${errStatus || 'N/A'}):`,
+        errMsg || err
+      );
+
+      // Nếu lỗi 404 (not found), 429 (quota/rate-limit) hoặc 500/503 (high demand / unavailable), thử model dự phòng tiếp theo
       if (
+        errStatus === 404 ||
+        errStatus === 429 ||
+        errStatus === 500 ||
+        errStatus === 502 ||
+        errStatus === 503 ||
+        errStatus === 504 ||
         errMsg.includes('404') ||
         errMsg.includes('not found') ||
         errMsg.includes('no longer available') ||
         errMsg.includes('429') ||
         errMsg.includes('RESOURCE_EXHAUSTED') ||
-        errMsg.includes('quota')
+        errMsg.includes('quota') ||
+        errMsg.includes('503') ||
+        errMsg.includes('UNAVAILABLE') ||
+        errMsg.includes('high demand') ||
+        errMsg.includes('overloaded')
       ) {
-        console.warn(`[chatbotController] Model "${modelName}" không khả dụng, chuyển sang model dự phòng...`);
         continue;
       }
       throw err;
@@ -271,10 +454,123 @@ const generateContentWithFallback = async (ai, contents, tools, systemInstructio
 };
 
 /**
+ * Fallback thông minh từ dữ liệu DB (sản phẩm, biến thể, voucher) khi tất cả model Gemini đều chạm giới hạn quota tạm thời
+ */
+const buildDatabaseFallbackResponse = async (message, activeProducts = []) => {
+  const lowerMsg = String(message || '').toLowerCase();
+
+  // 1. Nếu khách hỏi về thanh toán
+  if (
+    lowerMsg.includes('thanh toán') ||
+    lowerMsg.includes('vnpay') ||
+    lowerMsg.includes('zalopay') ||
+    lowerMsg.includes('cod')
+  ) {
+    const guideRes = await executeChatbotTool('getPaymentGuide', {});
+    return {
+      reply:
+        'Dạ SmartZone hiện hỗ trợ 3 phương thức thanh toán an toàn và tiện lợi: **Thanh toán khi nhận hàng (COD)**, **Cổng thanh toán trực tuyến VNPay** và **Ví điện tử ZaloPay**. Quý khách có thể xem hướng dẫn chi tiết bên dưới ạ:',
+      type: 'PAYMENT_GUIDE',
+      data: guideRes.supportedMethods || []
+    };
+  }
+
+  // 2. Nếu khách chỉ hỏi thuần về mã giảm giá / voucher / freeship
+  const isPureVoucherQuery =
+    (lowerMsg.includes('voucher') ||
+      lowerMsg.includes('mã giảm') ||
+      lowerMsg.includes('khuyến mãi') ||
+      lowerMsg.includes('freeship') ||
+      lowerMsg.includes('ưu đãi')) &&
+    !lowerMsg.includes('điện thoại') &&
+    !lowerMsg.includes('iphone') &&
+    !lowerMsg.includes('samsung') &&
+    !lowerMsg.includes('galaxy') &&
+    !lowerMsg.includes('tư vấn') &&
+    !lowerMsg.includes('mua');
+
+  const voucherRes = await executeChatbotTool('getVouchers', {});
+  const vouchers = voucherRes.vouchers || [];
+
+  if (isPureVoucherQuery) {
+    const voucherLines =
+      vouchers.length > 0
+        ? vouchers
+            .map(
+              (v) =>
+                `- **\`${v.code}\`** (${v.voucherGroup === 'FreeShip' ? 'Miễn phí vận chuyển' : 'Giảm giá đơn hàng'}): ${v.discountDisplay} (${v.minOrderValue > 0 ? `Đơn tối thiểu ${v.minOrderValueFormatted}` : 'Mọi đơn hàng'} • HSD: ${v.expiryDateFormatted})`
+            )
+            .join('\n')
+        : 'Hiện tại hệ thống chưa có mã giảm giá nào đang kích hoạt.';
+
+    return {
+      reply: `Dạ đây là danh sách các mã giảm giá và Freeship đang hoạt động tại SmartZone ạ:\n\n${voucherLines}\n\n💡 **Mẹo tiết kiệm:** Quý khách có thể áp dụng đồng thời **01 mã Giảm giá đơn hàng** + **01 mã Freeship** khi thanh toán!`,
+      type: 'VOUCHER_LIST',
+      data: vouchers
+    };
+  }
+
+  // 3. Mặc định: Tư vấn sản phẩm kèm biến thể & mã giảm giá/Freeship
+  let keyword = '';
+  if (lowerMsg.includes('iphone')) keyword = 'iPhone';
+  else if (lowerMsg.includes('samsung') || lowerMsg.includes('galaxy')) keyword = 'Samsung';
+
+  const searchRes = await executeChatbotTool('searchProducts', { keyword });
+  const productList =
+    Array.isArray(searchRes.products) && searchRes.products.length > 0
+      ? searchRes.products
+      : activeProducts;
+
+  const productSummary =
+    productList.length > 0
+      ? productList
+          .slice(0, 4)
+          .map((p) => {
+            const variantDesc =
+              Array.isArray(p.variants) && p.variants.length > 0
+                ? p.variants
+                    .map(
+                      (v) =>
+                        `${v.MauSac || v.color} - ${v.DungLuong || v.storage}: **${v.GiaBanFormatted || v.priceFormatted || formatCurrencyVND(v.GiaBan || v.price)}** (${(v.TonKho ?? v.stock) > 0 ? `Còn ${v.TonKho ?? v.stock} máy` : 'Tạm hết'})`
+                    )
+                    .join(' | ')
+                : `Màu ${p.color || p.MauSac} - ${p.storage || p.DungLuong}: **${p.priceFormatted}**`;
+            return `📱 **${p.name || p.TenSanPham}** — Giá từ **${p.priceFormatted}**\n   • Phiên bản: ${variantDesc}`;
+          })
+          .join('\n\n')
+      : 'Hiện tại SmartZone đang cập nhật danh mục sản phẩm mới.';
+
+  const discountVoucher = vouchers.find((v) => v.voucherGroup !== 'FreeShip');
+  const freeshipVoucher = vouchers.find((v) => v.voucherGroup === 'FreeShip');
+
+  let voucherAdvice = '';
+  if (discountVoucher || freeshipVoucher) {
+    voucherAdvice = '\n\n🎁 **Ưu đãi Voucher & Freeship áp dụng kèm:**';
+    if (discountVoucher) {
+      voucherAdvice += `\n- Mã giảm giá đơn hàng: **\`${discountVoucher.code}\`** (${discountVoucher.discountDisplay}, đơn từ ${discountVoucher.minOrderValueFormatted})`;
+    }
+    if (freeshipVoucher) {
+      voucherAdvice += `\n- Mã miễn phí vận chuyển: **\`${freeshipVoucher.code}\`** (${freeshipVoucher.discountDisplay}, đơn từ ${freeshipVoucher.minOrderValueFormatted})`;
+    }
+    voucherAdvice +=
+      '\n*(Quý khách được áp dụng đồng thời 01 mã giảm giá đơn + 01 mã Freeship trên cùng đơn hàng)*';
+  }
+
+  return {
+    reply: `Dạ SmartZone xin gợi ý đến Quý khách các mẫu điện thoại chính hãng nổi bật đang kinh doanh tại cửa hàng:\n\n${productSummary}${voucherAdvice}`,
+    type: 'PRODUCT_LIST',
+    data: productList,
+    isFallback: Boolean(searchRes.isFallback)
+  };
+};
+
+/**
  * Controller: POST /api/v1/chatbot/message
  * Xử lý tin nhắn trò chuyện với Gemini AI kết hợp Function Calling
  */
 const sendMessage = async (req, res, next) => {
+  let activeProductsCache = [];
+
   try {
     const { message, conversationHistory = [], user: bodyUser } = req.body;
 
@@ -283,6 +579,19 @@ const sendMessage = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Nội dung tin nhắn (message) không được để trống.'
+      });
+    }
+
+    // Kiểm tra biến môi trường GEMINI_API_KEY
+    const apiKey = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim() : '';
+    if (!apiKey) {
+      console.error('[chatbotController.sendMessage] Lỗi: Biến môi trường GEMINI_API_KEY chưa được cấu hình.');
+      return res.status(503).json({
+        success: false,
+        reply: 'Hệ thống AI đang bảo trì, vui lòng quay lại sau!',
+        type: 'TEXT',
+        data: null,
+        error: process.env.NODE_ENV === 'development' ? 'Missing GEMINI_API_KEY' : undefined
       });
     }
 
@@ -303,7 +612,7 @@ const sendMessage = async (req, res, next) => {
           }
         }
       } catch (tokenErr) {
-        console.warn('[chatbotController] Xác thực token thất bại hoặc token hết hạn:', tokenErr.message);
+        console.error('[chatbotController.sendMessage] Xác thực token thất bại hoặc token hết hạn:', tokenErr.message);
       }
     }
 
@@ -312,11 +621,24 @@ const sendMessage = async (req, res, next) => {
       currentUser = bodyUser;
     }
 
-    // 2. Tạo System Instruction động kèm ngữ cảnh voucher đang hoạt động & khách hàng đăng nhập
+    // 2. Tạo System Instruction động kèm ngữ cảnh sản phẩm biến thể, voucher đang hoạt động & khách hàng đăng nhập
     let dynamicSystemInstruction = SYSTEM_INSTRUCTION;
-    const activeVouchersContext = await buildActiveVouchersContext();
-    if (activeVouchersContext) {
-      dynamicSystemInstruction += activeVouchersContext;
+
+    // 2.1 Nạp ngữ cảnh sản phẩm & biến thể (sanpham, sanpham_bienthe) - đã bọc try/catch riêng
+    const { products: activeProducts, contextText: activeProductsContext } = await buildActiveProductsContext();
+    activeProductsCache = activeProducts;
+    if (activeProductsContext) {
+      dynamicSystemInstruction += activeProductsContext;
+    }
+
+    // 2.2 Nạp ngữ cảnh voucher đang hoạt động (voucher) - bọc try/catch riêng để không làm gián đoạn luồng chat
+    try {
+      const activeVouchersContext = await buildActiveVouchersContext();
+      if (activeVouchersContext) {
+        dynamicSystemInstruction += activeVouchersContext;
+      }
+    } catch (voucherContextErr) {
+      console.error('[chatbotController.sendMessage] Lỗi ngoại lệ khi nạp ngữ cảnh voucher:', voucherContextErr);
     }
 
     if (currentUser) {
@@ -345,7 +667,6 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
     let toolType = 'TEXT';
     let toolData = null;
     let finalReply = '';
-    let executedCall = null;
     let isSearchFallback = false;
 
     // Vòng lặp Function Calling tối đa 3 lượt (tránh lặp vô hạn)
@@ -359,74 +680,85 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
 
       // Kiểm tra nếu Gemini yêu cầu gọi Function (Tool Call)
       if (response.functionCalls && response.functionCalls.length > 0) {
-        const call = response.functionCalls[0];
-        const functionName = call.name;
-        const functionArgs = call.args || {};
-        executedCall = call;
+        const functionResponseParts = [];
 
-        // 1. Thực thi hàm tương ứng trong registry chatbotTools.js
-        const rawToolResult = await executeChatbotTool(functionName, functionArgs);
+        // Thực thi tất cả các functionCalls được Gemini yêu cầu trong cùng một lượt
+        for (const call of response.functionCalls) {
+          const functionName = call.name;
+          const functionArgs = call.args || {};
 
-        // 2. Map tên tool sang phân loại Frontend (type) và dữ liệu đính kèm (data)
-        switch (functionName) {
-          case 'searchProducts':
-            toolType = 'PRODUCT_LIST';
-            toolData = rawToolResult.products || [];
-            if (rawToolResult && rawToolResult.isFallback) {
-              isSearchFallback = true;
-              rawToolResult.data = [];
-            } else {
-              rawToolResult.data = rawToolResult.products || [];
+          const rawToolResult = await executeChatbotTool(functionName, functionArgs);
+
+          // Map tên tool sang phân loại Frontend (type) và dữ liệu đính kèm (data)
+          // Ưu tiên giữ thẻ PRODUCT_LIST / COMPARE / ORDER_STATUS nếu Gemini gọi kèm getVouchers trong cùng 1 lượt
+          switch (functionName) {
+            case 'searchProducts':
+              toolType = 'PRODUCT_LIST';
+              toolData = rawToolResult.products || [];
+              if (rawToolResult && rawToolResult.isFallback) {
+                isSearchFallback = true;
+                rawToolResult.data = [];
+              } else {
+                isSearchFallback = false;
+                rawToolResult.data = rawToolResult.products || [];
+              }
+              break;
+            case 'compareProducts':
+              toolType = 'COMPARE';
+              toolData = rawToolResult.products || [];
+              break;
+            case 'getOrderStatus':
+              toolType = 'ORDER_STATUS';
+              toolData = rawToolResult.orders || [];
+              break;
+            case 'getVouchers':
+              if (toolType === 'TEXT') {
+                toolType = 'VOUCHER_LIST';
+                toolData = rawToolResult.vouchers || [];
+              }
+              break;
+            case 'getPaymentGuide':
+              if (toolType === 'TEXT') {
+                toolType = 'PAYMENT_GUIDE';
+                toolData = rawToolResult.supportedMethods || [];
+              }
+              break;
+            default:
+              if (toolType === 'TEXT') {
+                toolData = rawToolResult;
+              }
+          }
+
+          const responsePart = {
+            functionResponse: {
+              name: functionName,
+              response: {
+                result: rawToolResult
+              }
             }
-            break;
-          case 'compareProducts':
-            toolType = 'COMPARE';
-            toolData = rawToolResult.products || [];
-            break;
-          case 'getOrderStatus':
-            toolType = 'ORDER_STATUS';
-            toolData = rawToolResult.orders || [];
-            break;
-          case 'getVouchers':
-            toolType = 'VOUCHER_LIST';
-            toolData = rawToolResult.vouchers || [];
-            break;
-          case 'getPaymentGuide':
-            toolType = 'PAYMENT_GUIDE';
-            toolData = rawToolResult.supportedMethods || [];
-            break;
-          default:
-            toolType = 'TEXT';
-            toolData = rawToolResult;
+          };
+          if (call.id) {
+            responsePart.functionResponse.id = call.id;
+          }
+          functionResponseParts.push(responsePart);
         }
 
-        // 3. Đưa lượt gọi hàm của model vào contents
+        // Đưa lượt gọi hàm của model vào contents
         if (response.candidates && response.candidates[0]?.content) {
           contents.push(response.candidates[0].content);
         } else {
           contents.push({
             role: 'model',
-            parts: [{ functionCall: call }]
+            parts: response.functionCalls.map((call) => ({ functionCall: call }))
           });
         }
 
-        // 4. Gửi kết quả DB quay lại cho Gemini để nó tổng hợp câu trả lời tự nhiên
+        // Gửi đầy đủ tất cả functionResponse quay lại cho Gemini
         contents.push({
           role: 'user',
-          parts: [
-            {
-              functionResponse: {
-                name: functionName,
-                response: {
-                  result: rawToolResult
-                },
-                id: call.id
-              }
-            }
-          ]
+          parts: functionResponseParts
         });
 
-        // Tiếp tục vòng lặp để nhận lời giải thích/tổng hợp từ Gemini
         continue;
       }
 
@@ -478,15 +810,32 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
       isFallback: isSearchFallback || undefined
     });
   } catch (error) {
-    console.error('[chatbotController.sendMessage] Lỗi xử lý:', error);
+    // Log lỗi chi tiết ra console.error khi có ngoại lệ
+    console.error('[chatbotController.sendMessage] Lỗi chi tiết khi xử lý tin nhắn Chatbot:', {
+      message: error?.message,
+      status: error?.status || error?.statusCode || error?.response?.status,
+      code: error?.code,
+      stack: error?.stack
+    });
 
-    // Xử lý các mã lỗi phổ biến từ Gemini API / Kết nối mạng
+    // Thử cứu luồng chat bằng dữ liệu thực từ DB nếu Gemini API tạm thời hết quota / quá tải
+    try {
+      const dbFallback = await buildDatabaseFallbackResponse(req.body?.message, activeProductsCache);
+      if (dbFallback && dbFallback.reply) {
+        return res.status(200).json({
+          success: true,
+          reply: dbFallback.reply,
+          type: dbFallback.type || 'TEXT',
+          data: dbFallback.data || null,
+          isFallback: dbFallback.isFallback || undefined
+        });
+      }
+    } catch (fallbackErr) {
+      console.error('[chatbotController.sendMessage] Lỗi khi tạo phản hồi dự phòng từ DB:', fallbackErr);
+    }
+
     const errorMsg = error?.message || '';
     const errorStatus = error?.status || error?.statusCode || error?.response?.status;
-    const errorCode = error?.code || '';
-
-    // Khi hết quota, rate limit, mất mạng, timeout hoặc lỗi từ Gemini API:
-    // Fallback chuẩn: "Hệ thống AI đang bảo trì, vui lòng quay lại sau!"
     const isQuotaOrLimit =
       errorMsg.includes('RESOURCE_EXHAUSTED') ||
       errorMsg.includes('429') ||
@@ -494,30 +843,7 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
       errorMsg.includes('quota') ||
       errorMsg.includes('Quota exceeded');
 
-    const isNetworkOrTimeout =
-      errorCode === 'ENOTFOUND' ||
-      errorCode === 'ECONNREFUSED' ||
-      errorCode === 'ECONNABORTED' ||
-      errorCode === 'ETIMEDOUT' ||
-      errorMsg.includes('fetch failed') ||
-      errorMsg.includes('network') ||
-      errorMsg.includes('timeout') ||
-      errorMsg.includes('getaddrinfo');
-
-    const isApiKeyIssue =
-      errorMsg.includes('API_KEY_INVALID') ||
-      errorMsg.includes('API key not valid') ||
-      errorMsg.includes('API_KEY');
-
-    let httpStatus = 503; // Service Unavailable (Gemini API không khả dụng)
-
-    if (isQuotaOrLimit) {
-      httpStatus = 429; // Too Many Requests
-    } else if (isApiKeyIssue) {
-      httpStatus = 503; // Service Unavailable
-    } else if (isNetworkOrTimeout) {
-      httpStatus = 503; // Service Unavailable
-    }
+    const httpStatus = isQuotaOrLimit ? 429 : 503;
 
     return res.status(httpStatus).json({
       success: false,
@@ -530,5 +856,7 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
 };
 
 module.exports = {
-  sendMessage
+  sendMessage,
+  buildActiveProductsContext,
+  buildActiveVouchersContext
 };

@@ -498,16 +498,16 @@ const approveInventoryAdjustment = async (req, res, next) => {
     if (hanhDong === 'Approve') {
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: `Phiếu điều chỉnh lệch kho #${adjustmentId} đã được phê duyệt`,
-        noiDung: `Admin đã phê duyệt phiếu báo lệch kho #${adjustmentId} cho biến thể ${notifyLabel}. Tồn kho mới: ${tonKhoMoi}.`,
+        tieuDe: 'Phiếu điều chỉnh lệch kho đã được phê duyệt',
+        noiDung: `Admin đã phê duyệt phiếu báo lệch kho cho biến thể ${notifyLabel}. Tồn kho mới: ${tonKhoMoi}.`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
     } else {
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: `Phiếu điều chỉnh lệch kho #${adjustmentId} bị từ chối`,
-        noiDung: `Admin đã từ chối phiếu báo lệch kho #${adjustmentId} cho biến thể ${notifyLabel}.${lyDoTuChoi ? ` Lý do: ${lyDoTuChoi}` : ''}`,
+        tieuDe: 'Phiếu điều chỉnh lệch kho bị từ chối',
+        noiDung: `Admin đã từ chối phiếu báo lệch kho cho biến thể ${notifyLabel}.${lyDoTuChoi ? ` Lý do: ${lyDoTuChoi}` : ''}`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
@@ -1222,16 +1222,16 @@ const approveInventoryImport = async (req, res, next) => {
 
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: `Phiếu nhập kho #${importId} đã được phê duyệt`,
-        noiDung: `Admin đã phê duyệt phiếu nhập kho #${importId} (${summaryText}). Tồn kho và giá nhập gần nhất của biến thể đã được cập nhật.`,
+        tieuDe: 'Phiếu nhập kho đã được phê duyệt',
+        noiDung: `Admin đã phê duyệt phiếu nhập kho (${summaryText}). Tồn kho và giá nhập gần nhất của biến thể đã được cập nhật.`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
     } else {
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: `Phiếu nhập kho #${importId} bị từ chối`,
-        noiDung: `Admin đã từ chối phiếu nhập kho #${importId}. Vui lòng kiểm tra lại thông tin phiếu nhập.`,
+        tieuDe: 'Phiếu nhập kho bị từ chối',
+        noiDung: 'Admin đã từ chối phiếu nhập kho. Vui lòng kiểm tra lại thông tin phiếu nhập.',
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });

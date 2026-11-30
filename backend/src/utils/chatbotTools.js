@@ -72,6 +72,75 @@ const parseOrderId = (orderCode) => {
  * Tìm kiếm danh sách sản phẩm trực tiếp từ bảng `sanpham`, kết hợp `loaisanpham` và `nhasanxuat`.
  *
  * @param {Object} params
+/**
+ * Helper lấy danh sách biến thể từ bảng `sanpham_bienthe` theo mảng MaSanPham
+ * @param {number[]} productIds
+ * @returns {Promise<Map<number, Array>>}
+ */
+const fetchVariantsByProductIds = async (productIds = []) => {
+  const variantsMap = new Map();
+  if (!Array.isArray(productIds) || productIds.length === 0) {
+    return variantsMap;
+  }
+
+  try {
+    const [variantRows] = await pool.query(
+      `SELECT
+         MaBienThe,
+         MaSanPham,
+         MaSKU,
+         MauSac,
+         DungLuong,
+         AnhBienThe,
+         GiaBan,
+         GiaNhapGanNhat,
+         TonKho,
+         TrangThai
+       FROM sanpham_bienthe
+       WHERE MaSanPham IN (?)
+         AND TrangThai != 'NgungBan'
+       ORDER BY MaSanPham ASC, GiaBan ASC, MaBienThe ASC`,
+      [productIds]
+    );
+
+    for (const v of variantRows) {
+      const pid = Number(v.MaSanPham);
+      if (!variantsMap.has(pid)) {
+        variantsMap.set(pid, []);
+      }
+      variantsMap.get(pid).push({
+        variantId: Number(v.MaBienThe),
+        MaBienThe: Number(v.MaBienThe),
+        MaSanPham: pid,
+        sku: v.MaSKU || null,
+        MaSKU: v.MaSKU || null,
+        color: v.MauSac || 'Tiêu chuẩn',
+        MauSac: v.MauSac || 'Tiêu chuẩn',
+        storage: v.DungLuong || 'Tiêu chuẩn',
+        DungLuong: v.DungLuong || 'Tiêu chuẩn',
+        imageUrl: v.AnhBienThe || null,
+        AnhBienThe: v.AnhBienThe || null,
+        price: Number(v.GiaBan) || 0,
+        GiaBan: Number(v.GiaBan) || 0,
+        priceFormatted: formatVND(v.GiaBan),
+        stock: Number(v.TonKho) || 0,
+        TonKho: Number(v.TonKho) || 0,
+        status: v.TrangThai || 'DangBan',
+        TrangThai: v.TrangThai || 'DangBan'
+      });
+    }
+  } catch (err) {
+    console.error('[chatbotTools.fetchVariantsByProductIds] Lỗi truy vấn sanpham_bienthe:', err.message);
+  }
+
+  return variantsMap;
+};
+
+/**
+ * 1. searchProducts({ keyword, minPrice, maxPrice, category })
+ * Tìm kiếm danh sách sản phẩm trực tiếp từ bảng `sanpham`, kết hợp `sanpham_bienthe`, `loaisanpham` và `nhasanxuat`.
+ *
+ * @param {Object} params
  * @param {string} [params.keyword] - Từ khóa tìm kiếm (tên điện thoại, mô tả, hãng...)
  * @param {number} [params.minPrice] - Mức giá thấp nhất (VNĐ)
  * @param {number} [params.maxPrice] - Mức giá cao nhất (VNĐ)
@@ -83,13 +152,21 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
     const whereClauses = ["sp.TrangThai = 'DangBan'"];
     const queryParams = [];
 
-    // Lọc theo từ khóa (tên sản phẩm, mô tả, danh mục, hãng sản xuất)
+    // Lọc theo từ khóa (tên sản phẩm, mô tả, danh mục, hãng sản xuất, hoặc màu sắc/dung lượng/SKU biến thể)
     const cleanKeyword = typeof keyword === 'string' ? keyword.trim() : '';
     if (cleanKeyword) {
       whereClauses.push(
-        '(sp.TenSanPham LIKE ? OR sp.MoTa LIKE ? OR l.TenLoaiSanPham LIKE ? OR nsx.TenNhaSanXuat LIKE ?)'
+        `(sp.TenSanPham LIKE ? OR sp.MoTa LIKE ? OR l.TenLoaiSanPham LIKE ? OR nsx.TenNhaSanXuat LIKE ? OR EXISTS (
+          SELECT 1 FROM sanpham_bienthe bt
+          WHERE bt.MaSanPham = sp.MaSanPham
+            AND bt.TrangThai != 'NgungBan'
+            AND (bt.MaSKU LIKE ? OR bt.MauSac LIKE ? OR bt.DungLuong LIKE ?)
+        ))`
       );
       queryParams.push(
+        `%${cleanKeyword}%`,
+        `%${cleanKeyword}%`,
+        `%${cleanKeyword}%`,
         `%${cleanKeyword}%`,
         `%${cleanKeyword}%`,
         `%${cleanKeyword}%`,
@@ -97,18 +174,32 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
       );
     }
 
-    // Lọc theo giá tối thiểu (minPrice)
+    // Lọc theo giá tối thiểu (minPrice) trên cả sanpham.Gia và sanpham_bienthe.GiaBan
     const parsedMinPrice = Number(minPrice);
     if (!isNaN(parsedMinPrice) && parsedMinPrice >= 0 && minPrice !== '' && minPrice !== null && minPrice !== undefined) {
-      whereClauses.push('sp.Gia >= ?');
-      queryParams.push(parsedMinPrice);
+      whereClauses.push(
+        `(sp.Gia >= ? OR EXISTS (
+          SELECT 1 FROM sanpham_bienthe bt
+          WHERE bt.MaSanPham = sp.MaSanPham
+            AND bt.TrangThai != 'NgungBan'
+            AND bt.GiaBan >= ?
+        ))`
+      );
+      queryParams.push(parsedMinPrice, parsedMinPrice);
     }
 
-    // Lọc theo giá tối đa (maxPrice)
+    // Lọc theo giá tối đa (maxPrice) trên cả sanpham.Gia và sanpham_bienthe.GiaBan
     const parsedMaxPrice = Number(maxPrice);
     if (!isNaN(parsedMaxPrice) && parsedMaxPrice > 0 && maxPrice !== '' && maxPrice !== null && maxPrice !== undefined) {
-      whereClauses.push('sp.Gia <= ?');
-      queryParams.push(parsedMaxPrice);
+      whereClauses.push(
+        `(sp.Gia <= ? OR EXISTS (
+          SELECT 1 FROM sanpham_bienthe bt
+          WHERE bt.MaSanPham = sp.MaSanPham
+            AND bt.TrangThai != 'NgungBan'
+            AND bt.GiaBan <= ?
+        ))`
+      );
+      queryParams.push(parsedMaxPrice, parsedMaxPrice);
     }
 
     // Lọc theo danh mục hoặc thương hiệu
@@ -129,6 +220,7 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
       SELECT 
         sp.MaSanPham,
         sp.TenSanPham,
+        sp.NhomSanPham,
         sp.Anh,
         sp.Gia,
         sp.TonKho,
@@ -147,6 +239,27 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
 
     const [rows] = await pool.query(sql, queryParams);
 
+    const mapProductWithVariants = (item, variantsMap) => {
+      const pid = Number(item.MaSanPham);
+      const variants = variantsMap.get(pid) || [];
+      return {
+        productId: item.MaSanPham,
+        name: item.TenSanPham,
+        productGroup: item.NhomSanPham || null,
+        price: Number(item.Gia),
+        priceFormatted: formatVND(item.Gia),
+        stock: Number(item.TonKho),
+        storage: item.DungLuong || 'Tiêu chuẩn',
+        color: item.MauSac || 'Tiêu chuẩn',
+        category: item.DanhMuc || 'Điện thoại',
+        brand: item.ThuongHieu || 'Chưa cập nhật',
+        status: item.TrangThai,
+        description: item.MoTa ? item.MoTa.slice(0, 150) + (item.MoTa.length > 150 ? '...' : '') : '',
+        imageUrl: item.Anh || null,
+        variants
+      };
+    };
+
     // Nếu không tìm thấy sản phẩm nào khớp với điều kiện tìm kiếm, thực hiện fallback nhẹ:
     // Lấy Top 3 sản phẩm nổi bật/bán chạy nhất cửa hàng kèm cờ isFallback: true
     if (rows.length === 0) {
@@ -154,6 +267,7 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
         SELECT 
           sp.MaSanPham,
           sp.TenSanPham,
+          sp.NhomSanPham,
           sp.Anh,
           sp.Gia,
           sp.TonKho,
@@ -172,6 +286,7 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
         GROUP BY 
           sp.MaSanPham,
           sp.TenSanPham,
+          sp.NhomSanPham,
           sp.Anh,
           sp.Gia,
           sp.TonKho,
@@ -186,21 +301,12 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
       `;
 
       const [fallbackRows] = await pool.query(fallbackSql);
+      const fallbackIds = fallbackRows.map((r) => Number(r.MaSanPham));
+      const fallbackVariantsMap = await fetchVariantsByProductIds(fallbackIds);
 
-      const fallbackProducts = fallbackRows.map((item) => ({
-        productId: item.MaSanPham,
-        name: item.TenSanPham,
-        price: Number(item.Gia),
-        priceFormatted: formatVND(item.Gia),
-        stock: Number(item.TonKho),
-        storage: item.DungLuong || 'Tiêu chuẩn',
-        color: item.MauSac || 'Tiêu chuẩn',
-        category: item.DanhMuc || 'Điện thoại',
-        brand: item.ThuongHieu || 'Chưa cập nhật',
-        status: item.TrangThai,
-        description: item.MoTa ? item.MoTa.slice(0, 150) + (item.MoTa.length > 150 ? '...' : '') : '',
-        imageUrl: item.Anh || null
-      }));
+      const fallbackProducts = fallbackRows.map((item) =>
+        mapProductWithVariants(item, fallbackVariantsMap)
+      );
 
       return {
         success: true,
@@ -212,20 +318,9 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
       };
     }
 
-    const formattedProducts = rows.map((item) => ({
-      productId: item.MaSanPham,
-      name: item.TenSanPham,
-      price: Number(item.Gia),
-      priceFormatted: formatVND(item.Gia),
-      stock: Number(item.TonKho),
-      storage: item.DungLuong || 'Tiêu chuẩn',
-      color: item.MauSac || 'Tiêu chuẩn',
-      category: item.DanhMuc || 'Điện thoại',
-      brand: item.ThuongHieu || 'Chưa cập nhật',
-      status: item.TrangThai,
-      description: item.MoTa ? item.MoTa.slice(0, 150) + (item.MoTa.length > 150 ? '...' : '') : '',
-      imageUrl: item.Anh || null
-    }));
+    const foundProductIds = rows.map((r) => Number(r.MaSanPham));
+    const variantsMap = await fetchVariantsByProductIds(foundProductIds);
+    const formattedProducts = rows.map((item) => mapProductWithVariants(item, variantsMap));
 
     return {
       success: true,
@@ -248,7 +343,7 @@ const searchProducts = async ({ keyword, minPrice, maxPrice, category } = {}) =>
 
 /**
  * 2. compareProducts({ productIds })
- * So sánh cấu hình, thông số kỹ thuật của 2-3 sản phẩm bằng cách JOIN bảng `sanpham` và `thongsokythuat`.
+ * So sánh cấu hình, thông số kỹ thuật của 2-3 sản phẩm bằng cách JOIN bảng `sanpham`, `sanpham_bienthe` và `thongsokythuat`.
  *
  * @param {Object} params
  * @param {number[]|string} params.productIds - Mảng hoặc chuỗi các ID sản phẩm (ví dụ: [3, 5] hoặc "3,5")
@@ -283,6 +378,7 @@ const compareProducts = async ({ productIds } = {}) => {
       `SELECT 
          sp.MaSanPham,
          sp.TenSanPham,
+         sp.NhomSanPham,
          sp.Anh,
          sp.Gia,
          sp.TonKho,
@@ -307,6 +403,7 @@ const compareProducts = async ({ productIds } = {}) => {
     }
 
     const foundIds = productRows.map((p) => p.MaSanPham);
+    const variantsMap = await fetchVariantsByProductIds(foundIds);
 
     // 2. Lấy toàn bộ thông số kỹ thuật từ bảng `thongsokythuat`
     const [specRows] = await pool.query(
@@ -353,10 +450,11 @@ const compareProducts = async ({ productIds } = {}) => {
       }
     }
 
-    // Định dạng danh sách sản phẩm kèm cấu hình chi tiết
+    // Định dạng danh sách sản phẩm kèm cấu hình chi tiết & danh sách biến thể
     const comparisonList = productRows.map((prod) => ({
       productId: prod.MaSanPham,
       name: prod.TenSanPham,
+      productGroup: prod.NhomSanPham || null,
       price: Number(prod.Gia),
       priceFormatted: formatVND(prod.Gia),
       brand: prod.ThuongHieu || 'Chưa cập nhật',
@@ -366,6 +464,7 @@ const compareProducts = async ({ productIds } = {}) => {
       stock: Number(prod.TonKho),
       status: prod.TrangThai,
       imageUrl: prod.Anh,
+      variants: variantsMap.get(Number(prod.MaSanPham)) || [],
       specifications: specsMap.get(prod.MaSanPham) || [],
       specificationsByGroup: specsByGroupMap.get(prod.MaSanPham) || {}
     }));

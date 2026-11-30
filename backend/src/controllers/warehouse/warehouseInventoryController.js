@@ -479,8 +479,8 @@ const importInventory = async (req, res, next) => {
 
     await pushNotification({
       vaiTroNhan: 1,
-      tieuDe: `Phiếu nhập kho #${maPhieuNhap} chờ phê duyệt`,
-      noiDung: `Kho vừa tạo phiếu nhập #${maPhieuNhap} (${itemSummary}) tổng trị giá ${tongTienNhap.toLocaleString('vi-VN')}đ. Vui lòng kiểm tra và phê duyệt.`,
+      tieuDe: 'Phiếu nhập kho mới chờ phê duyệt',
+      noiDung: `Kho vừa tạo phiếu nhập kho mới (${itemSummary}) tổng trị giá ${tongTienNhap.toLocaleString('vi-VN')}đ. Vui lòng kiểm tra và phê duyệt.`,
       loaiThongBao: 'KhoVan',
       lienKet: '/admin/inventory/adjustments'
     });
@@ -664,7 +664,7 @@ const createAdjustRequest = async (req, res, next) => {
 
     await pushNotification({
       vaiTroNhan: 1,
-      tieuDe: `Phiếu báo lệch kho #${maPhieuAdjust} chờ phê duyệt`,
+      tieuDe: 'Phiếu báo lệch kho mới chờ phê duyệt',
       noiDung: `Kho báo lệch tồn biến thể ${variantLabel} (Tồn hệ thống: ${tonKhoHeThong}, Thực tế: ${soLuongThucTe}, Lệch: ${diffStr}). Lý do: ${lyDoGiaiTrinh}`,
       loaiThongBao: 'KhoVan',
       lienKet: '/admin/inventory/adjustments?tab=adjustments'
