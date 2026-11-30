@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart } from 'lucide-react';
+import { Heart, Star } from 'lucide-react';
 import { useWishlist } from '../../context/WishlistContext';
 
 /**
@@ -9,7 +9,7 @@ import { useWishlist } from '../../context/WishlistContext';
  *   1. Hình ảnh sản phẩm (Anh)
  *   2. Tên sản phẩm (TenSanPham)
  *   3. Mức giá bán (Gia) ở hàng trên
- *   4. Icon Trái tim thả tim ở hàng dưới căn phải (flex justify-end mt-2)
+ *   4. Hàng dưới: Điểm đánh giá sao trung bình bên trái + Icon Trái tim bên phải
  */
 const ProductCard = ({ product, item, onAddToCart, onBuyNow }) => {
   const navigate = useNavigate();
@@ -21,6 +21,7 @@ const ProductCard = ({ product, item, onAddToCart, onBuyNow }) => {
   const productId = data.MaSanPham ?? data.id;
   const isOutOfStock = data.TonKho !== undefined && data.TonKho <= 0;
   const isLiked = isWished(productId) === true;
+  const avgRating = Number(data.diemTrungBinh ?? data.avgRating ?? 0);
 
   const formatVND = (price) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
@@ -37,7 +38,7 @@ const ProductCard = ({ product, item, onAddToCart, onBuyNow }) => {
     >
       <div className="flex flex-col">
         {/* 1. Hình ảnh sản phẩm */}
-        <div className="w-full aspect-square flex items-center justify-center p-unit-xs relative overflow-hidden bg-surface-container-low rounded-lg mb-unit-xs group/image">
+        <div className="w-full aspect-square flex items-center justify-center p-unit-xs relative overflow-hidden bg-white rounded-lg mb-unit-xs group/image">
           {data.Anh ? (
             <img
               src={data.Anh}
@@ -79,8 +80,20 @@ const ProductCard = ({ product, item, onAddToCart, onBuyNow }) => {
           </span>
         </div>
 
-        {/* Phía DƯỚI mức giá: Icon Trái tim căn lề phải */}
-        <div className="flex justify-end mt-2">
+        {/* Phía DƯỚI mức giá: Điểm sao trung bình (trái) & Icon Trái tim (phải) */}
+        <div className="flex items-center justify-between mt-2">
+          {avgRating > 0 ? (
+            <div
+              className="flex items-center gap-1 text-xs font-bold text-slate-700"
+              title={`Đánh giá trung bình ${avgRating.toFixed(1)}/5`}
+            >
+              <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
+              <span className="tabular-nums">{avgRating.toFixed(1)}</span>
+            </div>
+          ) : (
+            <div />
+          )}
+
           <button
             type="button"
             id={`btn-wishlist-${productId}`}

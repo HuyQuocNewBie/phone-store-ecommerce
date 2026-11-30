@@ -33,6 +33,7 @@ import {
   Tag,
   Copy,
   Clock,
+  Star,
 } from "lucide-react";
 import Navbar from "../../components/user/Navbar";
 import Footer from "../../components/user/Footer";
@@ -214,7 +215,12 @@ const ProductDetailPage = () => {
   const [error, setError] = useState(null);
   const [zoomActive, setZoomActive] = useState(false);
   const [activeImage, setActiveImage] = useState("");
+  // Trạng thái trượt ảnh có hướng: 'idle' | 'exit-left' | 'enter-from-right' | 'exit-right' | 'enter-from-left'
+  const [imageSlidePhase, setImageSlidePhase] = useState("idle");
   const [mainImageError, setMainImageError] = useState(false);
+  const imageTransitionTimerRef = useRef(null);
+  const imageRafRef = useRef(null);
+  const [reviewSummary, setReviewSummary] = useState({ avgRating: 0, total: 0 });
   const [selectedStorage, setSelectedStorage] = useState("");
   const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -238,6 +244,9 @@ const ProductDetailPage = () => {
         setProduct(data);
         setZoomActive(false);
         setMainImageError(false);
+        if (imageTransitionTimerRef.current) clearTimeout(imageTransitionTimerRef.current);
+        if (imageRafRef.current) cancelAnimationFrame(imageRafRef.current);
+        setImageSlidePhase("idle");
 
         const variantList = Array.isArray(data?.variants)
           ? data.variants
@@ -281,6 +290,37 @@ const ProductDetailPage = () => {
   }, [id]);
 
   useEffect(() => { fetchProduct(); window.scrollTo({ top: 0, behavior: "smooth" }); }, [fetchProduct]);
+
+  // Dọn dẹp timer / rAF animation chuyển ảnh khi unmount
+  useEffect(() => {
+    return () => {
+      if (imageTransitionTimerRef.current) clearTimeout(imageTransitionTimerRef.current);
+      if (imageRafRef.current) cancelAnimationFrame(imageRafRef.current);
+    };
+  }, []);
+
+  // Lấy điểm đánh giá trung bình & tổng lượt đánh giá từ /api/v1/reviews/summary/:id
+  useEffect(() => {
+    if (!id) return;
+    let mounted = true;
+    const fetchReviewSummary = async () => {
+      try {
+        const res = await api.get(`/reviews/summary/${id}`);
+        if (mounted && res.data?.success && res.data?.data) {
+          setReviewSummary({
+            avgRating: Number(res.data.data.avgRating || 0),
+            total: Number(res.data.data.total || 0),
+          });
+        } else if (mounted) {
+          setReviewSummary({ avgRating: 0, total: 0 });
+        }
+      } catch {
+        if (mounted) setReviewSummary({ avgRating: 0, total: 0 });
+      }
+    };
+    fetchReviewSummary();
+    return () => { mounted = false; };
+  }, [id]);
 
   // Lấy danh sách voucher công khai khả dụng cho khối "Ưu đãi & Mã giảm giá khả dụng"
   useEffect(() => {
@@ -523,9 +563,53 @@ const ProductDetailPage = () => {
     [navigate, product]
   );
 
+  // Hiệu ứng trượt ảnh có hướng:
+  // - direction === 'next' (chọn màu từ trái → phải): ảnh cũ trượt sang trái, ảnh mới trượt từ phải sang trái
+  // - direction === 'prev' (chọn màu từ phải → trái): ảnh cũ trượt sang phải, ảnh mới trượt từ trái sang phải
+  const transitionToImage = useCallback(
+    (nextImageUrl, direction = "next") => {
+      const targetUrl = nextImageUrl || "";
+      const currentUrl = activeImage || product?.Anh || "";
+      if (targetUrl === currentUrl) {
+        setMainImageError(false);
+        return;
+      }
+
+      if (imageTransitionTimerRef.current) clearTimeout(imageTransitionTimerRef.current);
+      if (imageRafRef.current) cancelAnimationFrame(imageRafRef.current);
+
+      const exitPhase = direction === "prev" ? "exit-right" : "exit-left";
+      const enterPhase = direction === "prev" ? "enter-from-left" : "enter-from-right";
+
+      setImageSlidePhase(exitPhase);
+      imageTransitionTimerRef.current = setTimeout(() => {
+        setActiveImage(targetUrl);
+        setMainImageError(false);
+        setImageSlidePhase(enterPhase);
+        imageRafRef.current = requestAnimationFrame(() => {
+          imageRafRef.current = requestAnimationFrame(() => {
+            setImageSlidePhase("idle");
+          });
+        });
+      }, 150);
+    },
+    [activeImage, product?.Anh]
+  );
+
   // Chọn dung lượng (fallback cho sản phẩm chưa tách NhomSanPham)
   const handleSelectStorage = useCallback(
     (rom) => {
+      const currentStorageIdx = storageList.findIndex(
+        (s) => normalizeAttr(s) === normalizeAttr(activeStorage)
+      );
+      const nextStorageIdx = storageList.findIndex(
+        (s) => normalizeAttr(s) === normalizeAttr(rom)
+      );
+      const direction =
+        currentStorageIdx !== -1 && nextStorageIdx !== -1 && nextStorageIdx < currentStorageIdx
+          ? "prev"
+          : "next";
+
       setSelectedStorage(rom);
       if (variants.length > 0) {
         const matchedWithColor = variants.find(
@@ -539,20 +623,27 @@ const ProductDetailPage = () => {
           variants.find((v) => normalizeAttr(v.DungLuong) === normalizeAttr(rom));
         if (fallback) {
           if (fallback.MauSac) setSelectedColor(fallback.MauSac);
-          setActiveImage(fallback.AnhBienThe || product?.Anh || "");
-          setMainImageError(false);
+          transitionToImage(fallback.AnhBienThe || product?.Anh || "", direction);
         }
       }
     },
-    [variants, activeColor, product]
+    [variants, activeColor, activeStorage, storageList, product, transitionToImage]
   );
 
-  // Chọn màu sắc (CellphoneS style: đổi viền nổi bật + đổi ngay ảnh chính sang ảnh màu vừa chọn)
+  // Chọn màu sắc (CellphoneS style: đổi viền nổi bật + trượt ảnh chính theo đúng chiều chọn màu)
   const handleSelectColor = useCallback(
     (option) => {
+      const currentIdx = colorOptions.findIndex(
+        (c) => normalizeAttr(c.name) === normalizeAttr(activeColor)
+      );
+      const nextIdx = colorOptions.findIndex(
+        (c) => normalizeAttr(c.name) === normalizeAttr(option.name)
+      );
+      const direction =
+        currentIdx !== -1 && nextIdx !== -1 && nextIdx < currentIdx ? "prev" : "next";
+
       setSelectedColor(option.name);
-      setActiveImage(option.image || product?.Anh || "");
-      setMainImageError(false);
+      transitionToImage(option.image || product?.Anh || "", direction);
       setZoomActive(false);
 
       // Fallback cho sản phẩm chưa dùng NhomSanPham: đồng bộ dung lượng nếu màu hiện tại chỉ có ở dung lượng khác
@@ -572,7 +663,7 @@ const ProductDetailPage = () => {
         }
       }
     },
-    [product, siblingVersions, variants, activeStorage]
+    [colorOptions, activeColor, product, siblingVersions, variants, activeStorage, transitionToImage]
   );
 
   // Helper kiểm tra tồn kho / giá theo từng lựa chọn Dung lượng (fallback)
@@ -817,13 +908,25 @@ const ProductDetailPage = () => {
 
               {mainDisplayImage && !mainImageError ? (
                 <img
-                  key={mainDisplayImage}
                   src={mainDisplayImage}
                   alt={activeColor ? `${product.TenSanPham} - ${activeColor}` : product.TenSanPham}
-                  className={`w-full h-full object-contain p-10 transition-all duration-500 ${
-                    zoomActive ? "scale-125" : "scale-100 group-hover:scale-105"
+                  className={`w-full h-full object-contain p-10 ${
+                    imageSlidePhase === "enter-from-right"
+                      ? "transition-none opacity-0 translate-x-10"
+                      : imageSlidePhase === "enter-from-left"
+                        ? "transition-none opacity-0 -translate-x-10"
+                        : imageSlidePhase === "exit-left"
+                          ? "transition-all duration-150 ease-in opacity-0 -translate-x-10"
+                          : imageSlidePhase === "exit-right"
+                            ? "transition-all duration-150 ease-in opacity-0 translate-x-10"
+                            : `transition-all duration-300 ease-in-out opacity-100 translate-x-0 ${
+                                zoomActive ? "scale-125" : "scale-100 group-hover:scale-105"
+                              }`
                   }`}
-                  onError={() => setMainImageError(true)}
+                  onError={() => {
+                    setMainImageError(true);
+                    setImageSlidePhase("idle");
+                  }}
                 />
               ) : (
                 <PackageCheck className="w-24 h-24 text-slate-200" />
@@ -918,6 +1021,28 @@ const ProductDetailPage = () => {
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight tracking-tight">
                 {product.TenSanPham}
               </h1>
+
+              {/* Điểm đánh giá sao trung bình & lượt đánh giá (ẩn nếu chưa có đánh giá) */}
+              {reviewSummary.total > 0 && reviewSummary.avgRating > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const reviewEl = document.getElementById("product-reviews-section");
+                    if (reviewEl) {
+                      reviewEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-sm text-slate-700 hover:text-blue-600 transition-colors group/rating"
+                >
+                  <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
+                  <span className="font-bold text-slate-900 tabular-nums">
+                    {reviewSummary.avgRating.toFixed(1)}
+                  </span>
+                  <span className="text-slate-500 group-hover/rating:text-blue-600 transition-colors">
+                    ({reviewSummary.total} đánh giá)
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Giá bán */}
@@ -946,7 +1071,7 @@ const ProductDetailPage = () => {
                         className={`relative flex flex-col items-center justify-center px-3 py-2.5 rounded-xl border-2 text-center transition-all duration-200 overflow-hidden ${
                           isSelected
                             ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
-                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                            : "border-slate-200 bg-white hover:bg-slate-50/60"
                         }`}
                       >
                         {isSelected && (
@@ -991,7 +1116,7 @@ const ProductDetailPage = () => {
                         className={`relative flex flex-col items-center justify-center px-3 py-2.5 rounded-xl border-2 text-center transition-all duration-200 overflow-hidden ${
                           isSelected
                             ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
-                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                            : "border-slate-200 bg-white hover:bg-slate-50/60"
                         }`}
                       >
                         {isSelected && (
@@ -1040,7 +1165,7 @@ const ProductDetailPage = () => {
                         className={`relative flex items-center gap-2.5 p-2 rounded-xl border-2 text-left transition-all duration-200 overflow-hidden ${
                           isSelected
                             ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
-                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                            : "border-slate-200 bg-white hover:bg-slate-50/60"
                         }`}
                       >
                         {isSelected && (
@@ -1416,7 +1541,9 @@ const ProductDetailPage = () => {
         {/* ═══════════════════════════════════════
             DIV 2.5 - HỆ THỐNG ĐÁNH GIÁ
         ═══════════════════════════════════════ */}
-        <ReviewSection productId={id} productName={product?.TenSanPham} />
+        <div id="product-reviews-section" className="scroll-mt-24">
+          <ReviewSection productId={id} productName={product?.TenSanPham} />
+        </div>
 
         {/* ═══════════════════════════════════════
             DIV 3 - SẢN PHẨM TƯƠNG TỰ (Grid 4 cột)

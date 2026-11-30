@@ -22,7 +22,9 @@ const getWishlist = async (req, res, next) => {
         s.DungLuong,
         s.MauSac,
         s.MaLoaiSanPham,
-        s.MaNhaSanXuat
+        s.MaNhaSanXuat,
+        COALESCE((SELECT ROUND(AVG(dg.SoSao), 1) FROM danhgia dg WHERE dg.MaSanPham = s.MaSanPham), 0) AS diemTrungBinh,
+        (SELECT COUNT(*) FROM danhgia dg WHERE dg.MaSanPham = s.MaSanPham) AS soLuotDanhGia
       FROM sanphamyeuthich w
       JOIN sanpham s ON w.MaSanPham = s.MaSanPham
       WHERE w.MaNguoiDung = ?
@@ -42,6 +44,8 @@ const getWishlist = async (req, res, next) => {
       DungLuong: item.DungLuong,
       MauSac: item.MauSac,
       NgayThem: item.NgayThem,
+      diemTrungBinh: Number(item.diemTrungBinh || 0),
+      soLuotDanhGia: Number(item.soLuotDanhGia || 0),
     }));
 
     return res.status(200).json({

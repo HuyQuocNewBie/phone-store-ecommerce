@@ -166,9 +166,22 @@ const getProducts = async (req, res, next) => {
       orderByClause = 'ORDER BY Gia DESC';
     }
 
-    // Query lấy danh sách sản phẩm phân trang
+    // Query lấy danh sách sản phẩm phân trang (kèm điểm đánh giá trung bình từ bảng danhgia)
     const dataSql = `
-      SELECT MaSanPham, TenSanPham, Anh, Gia, TonKho, DungLuong, MauSac, TrangThai, MoTa, MaLoaiSanPham, MaNhaSanXuat
+      SELECT
+        sanpham.MaSanPham,
+        sanpham.TenSanPham,
+        sanpham.Anh,
+        sanpham.Gia,
+        sanpham.TonKho,
+        sanpham.DungLuong,
+        sanpham.MauSac,
+        sanpham.TrangThai,
+        sanpham.MoTa,
+        sanpham.MaLoaiSanPham,
+        sanpham.MaNhaSanXuat,
+        COALESCE((SELECT ROUND(AVG(dg.SoSao), 1) FROM danhgia dg WHERE dg.MaSanPham = sanpham.MaSanPham), 0) AS diemTrungBinh,
+        (SELECT COUNT(*) FROM danhgia dg WHERE dg.MaSanPham = sanpham.MaSanPham) AS soLuotDanhGia
       FROM sanpham
       ${whereString}
       ${orderByClause}
@@ -181,7 +194,9 @@ const getProducts = async (req, res, next) => {
     const formattedData = rows.map((item) => ({
       ...item,
       Gia: Number(item.Gia),
-      TonKho: Number(item.TonKho)
+      TonKho: Number(item.TonKho),
+      diemTrungBinh: Number(item.diemTrungBinh || 0),
+      soLuotDanhGia: Number(item.soLuotDanhGia || 0)
     }));
 
     const totalPages = Math.ceil(total / limit);
