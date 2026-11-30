@@ -201,203 +201,197 @@ const HomePage = () => {
       <main className="w-full bg-surface min-h-screen">
         <div className="flex flex-col w-full">
           <div className="max-w-container-max mx-auto px-gutter-desktop w-full pb-unit-3xl">
-            {/* 1. Hero Showcase Area */}
-            <section className="grid grid-cols-12 gap-unit-md pt-unit-md pb-unit-xl">
-              {/* Dynamic Promotional Banner Slider (16:5) */}
-              <div
-                className="col-span-12 relative rounded-2xl overflow-hidden shadow-md bg-surface-container-lowest group aspect-[16/6] sm:aspect-[16/5]"
-                onMouseEnter={() => setIsBannerPaused(true)}
-                onMouseLeave={() => setIsBannerPaused(false)}
-              >
-                {loadingBanners ? (
-                  <div className="w-full h-full bg-surface-container animate-pulse flex items-center justify-center">
-                    <span className="text-sm font-medium text-on-surface-variant">
-                      Đang tải banner...
-                    </span>
-                  </div>
-                ) : banners.length === 0 ? (
+            {/* 1. Hero Showcase Area — Ẩn hoàn toàn khi không có banner kích hoạt */}
+            {(() => {
+              if (!loadingBanners && banners.length === 0) return null;
+              return (
+                <section className="grid grid-cols-12 gap-unit-md pt-unit-md pb-unit-xl">
+                  {/* Dynamic Promotional Banner Slider (16:5) */}
                   <div
-                    onClick={() => navigate('/products')}
-                    className="w-full h-full bg-gradient-to-r from-primary/95 via-primary-container to-secondary flex items-center justify-between px-unit-lg sm:px-unit-2xl text-on-primary cursor-pointer"
+                    className="col-span-12 relative rounded-2xl overflow-hidden shadow-md bg-surface-container-lowest group aspect-[16/6] sm:aspect-[16/5]"
+                    onMouseEnter={() => setIsBannerPaused(true)}
+                    onMouseLeave={() => setIsBannerPaused(false)}
                   >
-                    <div className="max-w-xl space-y-2">
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-white/15 text-xs font-bold uppercase tracking-wider">
-                        SmartZone Official
-                      </span>
-                      <h1 className="font-headline-md sm:font-headline-lg text-headline-md sm:text-headline-lg leading-tight">
-                        Khám phá Siêu phẩm Công nghệ Chính hãng
-                      </h1>
-                      <p className="text-xs sm:text-sm text-white/85">
-                        Ưu đãi độc quyền, trả góp 0% lãi suất và giao hàng siêu tốc toàn quốc.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* Sliding Track */}
-                    <div
-                      className="flex w-full h-full transition-transform duration-500 ease-out"
-                      style={{ transform: `translateX(-${currentSlide * 100}%)` }}
-                    >
-                      {banners.map((banner) => {
-                        const hasLink = Boolean(
-                          banner.LienKetDich && String(banner.LienKetDich).trim()
-                        );
-                        return (
-                          <div
-                            key={banner.MaBanner}
-                            onClick={() => handleBannerClick(banner)}
-                            role={hasLink ? 'button' : undefined}
-                            tabIndex={hasLink ? 0 : undefined}
-                            onKeyDown={(e) => {
-                              if (hasLink && (e.key === 'Enter' || e.key === ' ')) {
-                                e.preventDefault();
-                                handleBannerClick(banner);
-                              }
-                            }}
-                            className={`w-full h-full shrink-0 relative select-none ${
-                              hasLink ? 'cursor-pointer' : 'cursor-default'
-                            }`}
-                          >
-                            <img
-                              src={banner.HinhAnh}
-                              alt={banner.TieuDe || 'Banner quảng cáo'}
-                              className="w-full h-full object-cover"
-                            />
-                            {(banner.TieuDe || banner.MoTaNgan) && (
-                              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent px-4 sm:px-8 pt-10 pb-8 sm:pb-9 pointer-events-none">
-                                {banner.TieuDe && (
-                                  <h2 className="text-white font-bold text-base sm:text-2xl leading-snug drop-shadow-sm line-clamp-1">
-                                    {banner.TieuDe}
-                                  </h2>
-                                )}
-                                {banner.MoTaNgan && (
-                                  <p className="text-white/90 text-xs sm:text-sm mt-1 max-w-2xl line-clamp-1 sm:line-clamp-2 drop-shadow-sm">
-                                    {banner.MoTaNgan}
-                                  </p>
+                    {loadingBanners ? (
+                      <div className="w-full h-full bg-surface-container animate-pulse flex items-center justify-center">
+                        <span className="text-sm font-medium text-on-surface-variant">
+                          Đang tải banner...
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Sliding Track */}
+                        <div
+                          className="flex w-full h-full transition-transform duration-500 ease-out"
+                          style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+                        >
+                          {banners.map((banner) => {
+                            const hasLink = Boolean(
+                              banner.LienKetDich && String(banner.LienKetDich).trim()
+                            );
+                            return (
+                              <div
+                                key={banner.MaBanner}
+                                onClick={() => handleBannerClick(banner)}
+                                role={hasLink ? 'button' : undefined}
+                                tabIndex={hasLink ? 0 : undefined}
+                                onKeyDown={(e) => {
+                                  if (hasLink && (e.key === 'Enter' || e.key === ' ')) {
+                                    e.preventDefault();
+                                    handleBannerClick(banner);
+                                  }
+                                }}
+                                className={`w-full h-full shrink-0 relative select-none ${
+                                  hasLink ? 'cursor-pointer' : 'cursor-default'
+                                }`}
+                              >
+                                <img
+                                  src={banner.HinhAnh}
+                                  alt={banner.TieuDe || 'Banner quảng cáo'}
+                                  className="w-full h-full object-cover"
+                                />
+                                {(banner.TieuDe || banner.MoTaNgan) && (
+                                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent px-4 sm:px-8 pt-10 pb-8 sm:pb-9 pointer-events-none">
+                                    {banner.TieuDe && (
+                                      <h2 className="text-white font-bold text-base sm:text-2xl leading-snug drop-shadow-sm line-clamp-1">
+                                        {banner.TieuDe}
+                                      </h2>
+                                    )}
+                                    {banner.MoTaNgan && (
+                                      <p className="text-white/90 text-xs sm:text-sm mt-1 max-w-2xl line-clamp-1 sm:line-clamp-2 drop-shadow-sm">
+                                        {banner.MoTaNgan}
+                                      </p>
+                                    )}
+                                  </div>
                                 )}
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                            );
+                          })}
+                        </div>
 
-                    {/* Nút mũi tên Trái / Phải */}
-                    {banners.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          aria-label="Banner trước"
-                          onClick={handlePrevSlide}
-                          className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
-                        >
-                          <ChevronLeft className="w-5 h-5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Banner tiếp theo"
-                          onClick={handleNextSlide}
-                          className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
-                        >
-                          <ChevronRight className="w-5 h-5" />
-                        </button>
+                        {/* Nút mũi tên Trái / Phải */}
+                        {banners.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              aria-label="Banner trước"
+                              onClick={handlePrevSlide}
+                              className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
+                            >
+                              <ChevronLeft className="w-5 h-5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Banner tiếp theo"
+                              onClick={handleNextSlide}
+                              className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/45 hover:bg-slate-900/75 text-white backdrop-blur-xs flex items-center justify-center transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer shadow-md"
+                            >
+                              <ChevronRight className="w-5 h-5" />
+                            </button>
+                          </>
+                        )}
+
+                        {/* Chấm chỉ mục bên dưới */}
+                        {banners.length > 1 && (
+                          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/35 backdrop-blur-xs">
+                            {banners.map((banner, idx) => (
+                              <button
+                                key={banner.MaBanner}
+                                type="button"
+                                aria-label={`Chuyển đến banner ${idx + 1}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCurrentSlide(idx);
+                                }}
+                                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                                  currentSlide === idx
+                                    ? 'w-6 bg-white'
+                                    : 'w-2 bg-white/55 hover:bg-white/80'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </>
                     )}
+                  </div>
 
-                    {/* Chấm chỉ mục bên dưới */}
-                    {banners.length > 1 && (
-                      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/35 backdrop-blur-xs">
-                        {banners.map((banner, idx) => (
-                          <button
-                            key={banner.MaBanner}
-                            type="button"
-                            aria-label={`Chuyển đến banner ${idx + 1}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setCurrentSlide(idx);
-                            }}
-                            className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                              currentSlide === idx
-                                ? 'w-6 bg-white'
-                                : 'w-2 bg-white/55 hover:bg-white/80'
-                            }`}
-                          />
-                        ))}
+                  {/* 2 Side Sub-Banners */}
+                  {!loadingBanners && (
+                    <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-unit-md">
+                      {/* Sub Banner 1 */}
+                      <div
+                        onClick={() => navigate('/products?search=Galaxy%20S24')}
+                        className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-unit-2xs">
+                            <span className="px-unit-xs py-unit-2xs bg-primary-fixed text-primary rounded font-label-spec text-label-spec uppercase">
+                              Galaxy AI
+                            </span>
+                            <span className="font-body-sm text-body-sm text-tertiary font-bold">
+                              Giảm 5.000.000đ
+                            </span>
+                          </div>
+                          <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
+                            Galaxy S24 Ultra
+                          </h2>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant">
+                            Quyền năng trí tuệ nhân tạo thế hệ mới, khung viền Titanium chống trầy.
+                          </p>
+                        </div>
+                        <div className="pt-unit-sm flex items-center justify-between">
+                          <span className="font-price-regular text-price-regular text-primary font-bold">
+                            25.990.000đ
+                          </span>
+                          <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
+                            Chi tiết
+                          </span>
+                        </div>
                       </div>
-                    )}
-                  </>
-                )}
-              </div>
 
-              {/* 2 Side Sub-Banners */}
-              <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 gap-unit-md">
-                {/* Sub Banner 1 */}
-                <div
-                  onClick={() => navigate('/products?search=Galaxy%20S24')}
-                  className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-unit-2xs">
-                      <span className="px-unit-xs py-unit-2xs bg-primary-fixed text-primary rounded font-label-spec text-label-spec uppercase">
-                        Galaxy AI
-                      </span>
-                      <span className="font-body-sm text-body-sm text-tertiary font-bold">
-                        Giảm 5.000.000đ
-                      </span>
+                      {/* Sub Banner 2 */}
+                      <div
+                        onClick={() => navigate('/products?search=Xiaomi')}
+                        className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-unit-2xs">
+                            <span className="px-unit-xs py-unit-2xs bg-secondary-fixed text-secondary rounded font-label-spec text-label-spec uppercase">
+                              Leica Optics
+                            </span>
+                            <span className="font-body-sm text-body-sm text-tertiary font-bold">
+                              Sạc 120W Tặng Kèm
+                            </span>
+                          </div>
+                          <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
+                            Xiaomi 14T Series
+                          </h2>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant">
+                            Nhiếp ảnh bậc thầy ống kính Summilux Leica, màn hình 144Hz AI chân thực.
+                          </p>
+                        </div>
+                        <div className="pt-unit-sm flex items-center justify-between">
+                          <span className="font-price-regular text-price-regular text-primary font-bold">
+                            12.490.000đ
+                          </span>
+                          <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
+                            Chi tiết
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
-                      Galaxy S24 Ultra
-                    </h2>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      Quyền năng trí tuệ nhân tạo thế hệ mới, khung viền Titanium chống trầy.
-                    </p>
-                  </div>
-                  <div className="pt-unit-sm flex items-center justify-between">
-                    <span className="font-price-regular text-price-regular text-primary font-bold">
-                      25.990.000đ
-                    </span>
-                    <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
-                      Chi tiết
-                    </span>
-                  </div>
-                </div>
-
-                {/* Sub Banner 2 */}
-                <div
-                  onClick={() => navigate('/products?search=Xiaomi')}
-                  className="bg-surface-container-lowest rounded-xl p-unit-md shadow-md flex flex-col justify-between hover:-translate-y-1 transition-transform cursor-pointer"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-unit-2xs">
-                      <span className="px-unit-xs py-unit-2xs bg-secondary-fixed text-secondary rounded font-label-spec text-label-spec uppercase">
-                        Leica Optics
-                      </span>
-                      <span className="font-body-sm text-body-sm text-tertiary font-bold">
-                        Sạc 120W Tặng Kèm
-                      </span>
-                    </div>
-                    <h2 className="font-headline-sm text-headline-sm text-on-surface mb-unit-2xs">
-                      Xiaomi 14T Series
-                    </h2>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      Nhiếp ảnh bậc thầy ống kính Summilux Leica, màn hình 144Hz AI chân thực.
-                    </p>
-                  </div>
-                  <div className="pt-unit-sm flex items-center justify-between">
-                    <span className="font-price-regular text-price-regular text-primary font-bold">
-                      12.490.000đ
-                    </span>
-                    <span className="px-unit-sm py-unit-2xs bg-surface-container-low text-primary rounded-lg font-body-md text-body-md hover:bg-primary hover:text-on-primary transition-colors font-medium">
-                      Chi tiết
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </section>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* 2. Khối cam kết dịch vụ / Ưu đãi độc quyền */}
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-unit-md pb-unit-2xl">
+            <section
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-unit-md pb-unit-2xl ${
+                !loadingBanners && banners.length === 0 ? 'pt-unit-md' : ''
+              }`}
+            >
               <div className="p-unit-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center gap-unit-sm">
                 <div className="w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center text-primary shrink-0">
                   <span className="material-symbols-outlined text-2xl">verified_user</span>

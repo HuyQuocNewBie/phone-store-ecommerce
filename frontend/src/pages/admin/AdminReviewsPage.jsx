@@ -265,7 +265,7 @@ const AdminReviewsPage = () => {
 
       setReplyDrafts((prev) => ({ ...prev, [reviewId]: '' }));
       setActiveReplyId(null);
-      toast.success('Đã gửi phản hồi dưới danh nghĩa SmartZone Official');
+      toast.success('Đã gửi phản hồi đánh giá');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể gửi phản hồi');
     } finally {
@@ -347,7 +347,7 @@ const AdminReviewsPage = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Điểm đánh giá trung bình
+              Điểm đánh giá trung bình (Toàn hệ thống)
             </p>
             <div className="flex items-baseline gap-1.5 mt-1.5">
               <p className="text-2xl font-bold text-slate-900">{stats.avgRating}</p>
@@ -510,7 +510,6 @@ const AdminReviewsPage = () => {
                         <span className="font-semibold text-slate-900 text-sm">
                           {review.TenNguoiDung || 'Khách hàng'}
                         </span>
-                        <span className="text-xs text-slate-400">#{review.MaDanhGia}</span>
                         {review.isReplied ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3" />
@@ -547,18 +546,20 @@ const AdminReviewsPage = () => {
 
                   {/* Action Buttons */}
                   <div className="flex items-center gap-2 self-start shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReplyBox(review.MaDanhGia)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                        isReplyBoxOpen
-                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                          : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'
-                      }`}
-                    >
-                      <Reply className="w-3.5 h-3.5" />
-                      {isReplyBoxOpen ? 'Đóng khung' : 'Phản hồi'}
-                    </button>
+                    {!(Array.isArray(review.replies) && review.replies.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReplyBox(review.MaDanhGia)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          isReplyBoxOpen
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'
+                        }`}
+                      >
+                        <Reply className="w-3.5 h-3.5" />
+                        {isReplyBoxOpen ? 'Đóng khung' : 'Phản hồi'}
+                      </button>
+                    )}
 
                     <button
                       type="button"

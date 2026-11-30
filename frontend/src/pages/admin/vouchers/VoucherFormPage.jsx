@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   X,
   Layers,
-  Sparkles,
   Clock,
   Hash,
   Truck,
@@ -169,10 +168,17 @@ const VoucherFormPage = () => {
     setNhomVoucher(newGroup);
     if (newGroup === 'GiamGiaDon' && loaiGiam === 'freeship') {
       setLoaiGiam('tien');
+      setGiamToiDa('');
     } else if (newGroup === 'FreeShip' && loaiGiam === 'tien' && !giaTriGiam) {
       setLoaiGiam('freeship');
     }
-    setErrors((prev) => ({ ...prev, loaiGiam: null, giaTriGiam: null, giaTriToiThieu: null }));
+    setErrors((prev) => ({
+      ...prev,
+      loaiGiam: null,
+      giaTriGiam: null,
+      giamToiDa: null,
+      giaTriToiThieu: null,
+    }));
     markDirty();
   };
 
@@ -182,7 +188,16 @@ const VoucherFormPage = () => {
     if (newType === 'freeship' && nhomVoucher !== 'FreeShip') {
       setNhomVoucher('FreeShip');
     }
-    setErrors((prev) => ({ ...prev, loaiGiam: null, giaTriGiam: null, giaTriToiThieu: null }));
+    if (newType === 'tien') {
+      setGiamToiDa('');
+    }
+    setErrors((prev) => ({
+      ...prev,
+      loaiGiam: null,
+      giaTriGiam: null,
+      giamToiDa: null,
+      giaTriToiThieu: null,
+    }));
     markDirty();
   };
 
@@ -226,12 +241,14 @@ const VoucherFormPage = () => {
       }
     }
 
-    // 4. Validate GiamToiDa (optional, if provided must be > 0)
-    const hasGiamToiDa = String(giamToiDa).trim() !== '';
-    if (hasGiamToiDa) {
-      const numGiamToiDa = Number(giamToiDa);
-      if (isNaN(numGiamToiDa) || numGiamToiDa <= 0) {
-        newErrors.giamToiDa = 'Mức giảm tối đa phải lớn hơn 0 ₫ hoặc để trống';
+    // 4. Validate GiamToiDa (optional, only applies when loaiGiam !== 'tien')
+    if (loaiGiam !== 'tien') {
+      const hasGiamToiDa = String(giamToiDa).trim() !== '';
+      if (hasGiamToiDa) {
+        const numGiamToiDa = Number(giamToiDa);
+        if (isNaN(numGiamToiDa) || numGiamToiDa <= 0) {
+          newErrors.giamToiDa = 'Mức giảm tối đa phải lớn hơn 0 ₫ hoặc để trống';
+        }
       }
     }
 
@@ -285,7 +302,7 @@ const VoucherFormPage = () => {
     }
 
     const parsedGiamToiDa =
-      String(giamToiDa).trim() === '' ? null : Number(giamToiDa);
+      loaiGiam === 'tien' || String(giamToiDa).trim() === '' ? null : Number(giamToiDa);
     const parsedGiaTriGiam =
       loaiGiam === 'freeship' && String(giaTriGiam).trim() === ''
         ? (parsedGiamToiDa !== null ? parsedGiamToiDa : 0)
@@ -341,32 +358,6 @@ const VoucherFormPage = () => {
       navigate('/admin/vouchers');
     }
   };
-
-  // Tóm tắt trực quan quy tắc giảm giá đang cấu hình
-  const rulePreviewText = (() => {
-    const val = Number(giaTriGiam) || 0;
-    const maxCap = Number(giamToiDa) || 0;
-    const minOrder = Number(giaTriToiThieu) || 0;
-    const minText = minOrder > 0 ? ` cho đơn từ ${formatVND(minOrder)}` : ' cho mọi đơn hàng';
-
-    if (nhomVoucher === 'FreeShip') {
-      if (loaiGiam === 'phantram') {
-        return `Giảm ${val}% phí vận chuyển${maxCap > 0 ? ` (tối đa ${formatVND(maxCap)})` : ''}${minText}.`;
-      }
-      if (loaiGiam === 'tien') {
-        return `Giảm ${formatVND(val)} phí vận chuyển${maxCap > 0 ? ` (trần ${formatVND(maxCap)})` : ''}${minText}.`;
-      }
-      if (val > 0) {
-        return `Freeship giảm ${formatVND(val)}${maxCap > 0 ? ` (tối đa ${formatVND(maxCap)})` : ''}${minText}.`;
-      }
-      return `Miễn phí 100% phí vận chuyển${maxCap > 0 ? ` (tối đa ${formatVND(maxCap)})` : ''}${minText}.`;
-    }
-
-    if (loaiGiam === 'phantram') {
-      return `Giảm ${val}% tổng tiền hàng${maxCap > 0 ? ` (tối đa ${formatVND(maxCap)})` : ''}${minText}.`;
-    }
-    return `Giảm trực tiếp ${formatVND(val)}${maxCap > 0 ? ` (tối đa ${formatVND(maxCap)})` : ''}${minText}.`;
-  })();
 
   if (loading) {
     return (
@@ -782,7 +773,11 @@ const VoucherFormPage = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div
+            className={`grid grid-cols-1 ${
+              loaiGiam === 'tien' ? 'md:grid-cols-2' : 'md:grid-cols-3'
+            } gap-5`}
+          >
             {/* Giá trị giảm */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -851,49 +846,51 @@ const VoucherFormPage = () => {
               )}
             </div>
 
-            {/* Mức giảm tối đa (GiamToiDa) */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Mức giảm tối đa (GiamToiDa)
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <ShieldCheck className="w-4 h-4 text-amber-500" />
+            {/* Mức giảm tối đa (GiamToiDa) — Ẩn khi chọn loại giảm Tiền mặt */}
+            {loaiGiam !== 'tien' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Mức giảm tối đa (GiamToiDa)
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <ShieldCheck className="w-4 h-4 text-amber-500" />
+                  </div>
+                  <input
+                    id="giam-toi-da-input"
+                    type="number"
+                    min="1"
+                    step="1000"
+                    placeholder={nhomVoucher === 'FreeShip' ? '30000' : '500000'}
+                    value={giamToiDa}
+                    onChange={(e) => {
+                      setGiamToiDa(e.target.value);
+                      if (errors.giamToiDa) setErrors((prev) => ({ ...prev, giamToiDa: null }));
+                      markDirty();
+                    }}
+                    className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                      errors.giamToiDa
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
+                    } rounded-xl text-amber-700 text-sm font-bold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                  />
                 </div>
-                <input
-                  id="giam-toi-da-input"
-                  type="number"
-                  min="1"
-                  step="1000"
-                  placeholder={nhomVoucher === 'FreeShip' ? '30000' : '500000'}
-                  value={giamToiDa}
-                  onChange={(e) => {
-                    setGiamToiDa(e.target.value);
-                    if (errors.giamToiDa) setErrors((prev) => ({ ...prev, giamToiDa: null }));
-                    markDirty();
-                  }}
-                  className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
-                    errors.giamToiDa
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                  } rounded-xl text-amber-700 text-sm font-bold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
-                />
+                {errors.giamToiDa ? (
+                  <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {errors.giamToiDa}
+                  </p>
+                ) : giamToiDa && !isNaN(Number(giamToiDa)) && Number(giamToiDa) > 0 ? (
+                  <p className="text-[11px] text-amber-600 font-medium mt-1">
+                    Trần giảm: <span className="font-bold">{formatVND(Number(giamToiDa))}</span>
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Để trống nếu không giới hạn mức giảm tối đa
+                  </p>
+                )}
               </div>
-              {errors.giamToiDa ? (
-                <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  {errors.giamToiDa}
-                </p>
-              ) : giamToiDa && !isNaN(Number(giamToiDa)) && Number(giamToiDa) > 0 ? (
-                <p className="text-[11px] text-amber-600 font-medium mt-1">
-                  Trần giảm: <span className="font-bold">{formatVND(Number(giamToiDa))}</span>
-                </p>
-              ) : (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Để trống nếu không giới hạn mức giảm tối đa
-                </p>
-              )}
-            </div>
+            )}
 
             {/* Đơn tối thiểu VND */}
             <div>
@@ -936,15 +933,6 @@ const VoucherFormPage = () => {
               ) : (
                 <p className="text-[11px] text-slate-400 mt-1">Nhập 0 hoặc để trống cho mọi đơn hàng</p>
               )}
-            </div>
-          </div>
-
-          {/* Preview quy tắc */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-600 leading-relaxed">
-              <span className="font-bold text-slate-800">Tóm tắt quy tắc: </span>
-              {rulePreviewText}
             </div>
           </div>
         </div>
