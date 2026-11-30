@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS `sanpham_bienthe` (
   `MaSKU` varchar(100) NOT NULL,
   `MauSac` varchar(50) DEFAULT NULL,
   `DungLuong` varchar(50) DEFAULT NULL,
+  `AnhBienThe` varchar(255) DEFAULT NULL COMMENT 'Ảnh riêng theo màu sắc biến thể (dùng sanpham.Anh nếu NULL)',
   `GiaBan` decimal(18,2) NOT NULL,
   `GiaNhapGanNhat` decimal(18,2) NOT NULL DEFAULT 0.00,
   `TonKho` int(11) NOT NULL DEFAULT 0,
@@ -363,5 +364,33 @@ LEFT JOIN (
 ) bt ON p.`MaSanPham` = bt.`MaSanPham`
 SET p.`MaBienThe` = COALESCE(ct.`MaBienThe`, bt.`MaBienThe`)
 WHERE p.`MaBienThe` IS NULL;
+
+-- ============================================================================
+-- 8. BỔ SUNG `NhomSanPham` (BẢNG `sanpham`) & `AnhBienThe` (BẢNG `sanpham_bienthe`)
+-- ============================================================================
+
+-- 8.1 Thêm cột `NhomSanPham` vào bảng `sanpham`
+SET @sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sanpham' AND COLUMN_NAME = 'NhomSanPham') = 0,
+  "ALTER TABLE `sanpham` ADD COLUMN `NhomSanPham` VARCHAR(100) NULL COMMENT 'Mã nhóm sản phẩm gom các phiên bản cùng dòng máy khác dung lượng (VD: IPHONE-18-PRO-MAX)' AFTER `TenSanPham`",
+  'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 8.2 Đánh index cho cột `NhomSanPham` trên bảng `sanpham`
+SET @sql = IF(
+  (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sanpham' AND INDEX_NAME = 'idx_sanpham_nhomsanpham') = 0,
+  'ALTER TABLE `sanpham` ADD KEY `idx_sanpham_nhomsanpham` (`NhomSanPham`)',
+  'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 8.3 Thêm cột `AnhBienThe` vào bảng `sanpham_bienthe`
+SET @sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sanpham_bienthe' AND COLUMN_NAME = 'AnhBienThe') = 0,
+  "ALTER TABLE `sanpham_bienthe` ADD COLUMN `AnhBienThe` VARCHAR(255) NULL COMMENT 'Ảnh riêng theo màu sắc biến thể (dùng sanpham.Anh nếu NULL)' AFTER `DungLuong`",
+  'SELECT 1'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET FOREIGN_KEY_CHECKS = 1;

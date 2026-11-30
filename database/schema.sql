@@ -107,10 +107,11 @@ CREATE TABLE `sodiachi` (
 -- 3. BẢNG SẢN PHẨM & THÔNG SỐ
 -- ============================================================================
 
--- 3.1 Bảng Sản Phẩm (Bổ sung DungLuong, MauSac, TrangThai)
+-- 3.1 Bảng Sản Phẩm (Bổ sung NhomSanPham, DungLuong, MauSac, TrangThai)
 CREATE TABLE `sanpham` (
   `MaSanPham` int(11) NOT NULL AUTO_INCREMENT,
   `TenSanPham` varchar(255) NOT NULL,
+  `NhomSanPham` varchar(100) DEFAULT NULL COMMENT 'Mã nhóm sản phẩm gom các phiên bản cùng dòng máy khác dung lượng (VD: IPHONE-18-PRO-MAX)',
   `Anh` varchar(255) DEFAULT NULL,
   `Gia` decimal(18,2) NOT NULL,
   `TonKho` int(11) DEFAULT 0,
@@ -121,6 +122,7 @@ CREATE TABLE `sanpham` (
   `MaLoaiSanPham` int(11) DEFAULT NULL,
   `MaNhaSanXuat` int(11) DEFAULT NULL,
   PRIMARY KEY (`MaSanPham`),
+  KEY `idx_sanpham_nhomsanpham` (`NhomSanPham`),
   KEY `MaLoaiSanPham` (`MaLoaiSanPham`),
   KEY `MaNhaSanXuat` (`MaNhaSanXuat`),
   CONSTRAINT `SanPham_ibfk_1` FOREIGN KEY (`MaLoaiSanPham`) REFERENCES `loaisanpham` (`MaLoaiSanPham`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -134,6 +136,7 @@ CREATE TABLE `sanpham_bienthe` (
   `MaSKU` varchar(100) NOT NULL,
   `MauSac` varchar(50) DEFAULT NULL,
   `DungLuong` varchar(50) DEFAULT NULL,
+  `AnhBienThe` varchar(255) DEFAULT NULL COMMENT 'Ảnh riêng theo màu sắc biến thể (dùng sanpham.Anh nếu NULL)',
   `GiaBan` decimal(18,2) NOT NULL,
   `GiaNhapGanNhat` decimal(18,2) NOT NULL DEFAULT 0.00,
   `TonKho` int(11) NOT NULL DEFAULT 0,
