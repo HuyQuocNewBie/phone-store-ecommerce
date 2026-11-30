@@ -26,6 +26,8 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
@@ -191,14 +193,19 @@ const WarehouseInventoryPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 5;
 
-  // Modal 1: Nhập kho hàng mới (theo MaBienThe)
+  // Modal 1: Nhập kho hàng mới (hỗ trợ nhiều biến thể SKU trong cùng 1 phiếu)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importForm, setImportForm] = useState({
     MaNhaSanXuat: '',
-    MaBienThe: '',
-    SoLuongNhap: '1',
-    DonGiaNhap: '',
     GhiChu: '',
+    items: [
+      {
+        id: 'row-0',
+        MaBienThe: '',
+        SoLuongNhap: '1',
+        DonGiaNhap: '',
+      },
+    ],
   });
   const [importError, setImportError] = useState(null);
   const [isSubmittingImport, setIsSubmittingImport] = useState(false);
@@ -500,7 +507,7 @@ const WarehouseInventoryPage = () => {
     return filteredAdjustRequests.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filteredAdjustRequests, currentPage]);
 
-  // ── Open Modal 1: Nhập kho hàng mới (theo Biến thể SKU - MaBienThe) ──
+  // ── Open Modal 1: Nhập kho hàng mới (hỗ trợ nhiều Biến thể SKU trong 1 phiếu) ──
   const openImportModal = (preselectedVariant = null) => {
     const targetVariant = preselectedVariant || products[0] || null;
     const defaultVariantId = targetVariant ? String(targetVariant.MaBienThe) : '';
@@ -512,37 +519,136 @@ const WarehouseInventoryPage = () => {
 
     setImportForm({
       MaNhaSanXuat: defaultManuId,
-      MaBienThe: defaultVariantId,
-      SoLuongNhap: '1',
-      DonGiaNhap: '',
       GhiChu: '',
+      items: [
+        {
+          id: `row-${Date.now()}-0`,
+          MaBienThe: defaultVariantId,
+          SoLuongNhap: '1',
+          DonGiaNhap: '',
+        },
+      ],
     });
     setImportError(null);
     setIsImportModalOpen(true);
   };
 
-  const handleImportVariantChange = (newVariantId) => {
-    const selected = variantMap.get(String(newVariantId));
-    setImportForm((prev) => ({
-      ...prev,
-      MaBienThe: newVariantId,
-      MaNhaSanXuat: selected?.MaNhaSanXuat
-        ? String(selected.MaNhaSanXuat)
-        : prev.MaNhaSanXuat,
-    }));
+  const handleImportRowChange = (rowIndex, field, value) => {
+    setImportForm((prev) => {
+      const nextItems = prev.items.map((item, idx) =>
+        idx === rowIndex ? { ...item, [field]: value } : item
+      );
+      let nextManuId = prev.MaNhaSanXuat;
+      if (field === 'MaBienThe') {
+        const selected = variantMap.get(String(value));
+        if (selected?.MaNhaSanXuat && (rowIndex === 0 || !prev.MaNhaSanXuat)) {
+          nextManuId = String(selected.MaNhaSanXuat);
+        }
+      }
+      return {
+        ...prev,
+        MaNhaSanXuat: nextManuId,
+        items: nextItems,
+      };
+    });
     if (importError) setImportError(null);
   };
 
-  const selectedImportVariant = variantMap.get(String(importForm.MaBienThe)) || null;
-  const parsedImportQty = Number(importForm.SoLuongNhap);
-  const parsedImportPrice = Number(importForm.DonGiaNhap);
-  const importTotalAmount =
-    Number.isFinite(parsedImportQty) &&
-    parsedImportQty > 0 &&
-    Number.isFinite(parsedImportPrice) &&
-    parsedImportPrice > 0
-      ? parsedImportQty * parsedImportPrice
-      : 0;
+  const handleAddImportRow = () => {
+    setImportForm((prev) => {
+      const usedIds = new Set(
+        prev.items.map((r) => String(r.MaBienThe)).filter(Boolean)
+      );
+      const lastSelectedId = [...prev.items]
+        .reverse()
+        .find((r) => r.MaBienThe)?.MaBienThe;
+      const refVariant = lastSelectedId
+        ? variantMap.get(String(lastSelectedId))
+        : null;
+
+      // Ưu tiên gợi ý biến thể tiếp theo cùng dòng máy (MaSanPham) chưa có trong phiếu
+      let nextVariant = null;
+      if (refVariant) {
+        nextVariant = products.find(
+          (v) =>
+            Number(v.MaSanPham) === Number(refVariant.MaSanPham) &&
+            !usedIds.has(String(v.MaBienThe))
+        );
+      }
+      if (!nextVariant && prev.MaNhaSanXuat) {
+        nextVariant = products.find(
+          (v) =>
+            Number(v.MaNhaSanXuat) === Number(prev.MaNhaSanXuat) &&
+            !usedIds.has(String(v.MaBienThe))
+        );
+      }
+      if (!nextVariant) {
+        nextVariant = products.find((v) => !usedIds.has(String(v.MaBienThe))) || null;
+      }
+
+      return {
+        ...prev,
+        items: [
+          ...prev.items,
+          {
+            id: `row-${Date.now()}-${prev.items.length}`,
+            MaBienThe: nextVariant ? String(nextVariant.MaBienThe) : '',
+            SoLuongNhap: '1',
+            DonGiaNhap: '',
+          },
+        ],
+      };
+    });
+    if (importError) setImportError(null);
+  };
+
+  const handleRemoveImportRow = (rowIndex) => {
+    setImportForm((prev) => {
+      if (prev.items.length <= 1) return prev;
+      return {
+        ...prev,
+        items: prev.items.filter((_, idx) => idx !== rowIndex),
+      };
+    });
+    if (importError) setImportError(null);
+  };
+
+  const importRowsDetailed = useMemo(() => {
+    return (importForm.items || []).map((row) => {
+      const variant = variantMap.get(String(row.MaBienThe)) || null;
+      const parsedQty = Number(row.SoLuongNhap);
+      const parsedPrice = Number(row.DonGiaNhap);
+      const rowSubtotal =
+        Number.isFinite(parsedQty) &&
+        parsedQty > 0 &&
+        Number.isFinite(parsedPrice) &&
+        parsedPrice > 0
+          ? parsedQty * parsedPrice
+          : 0;
+      return {
+        ...row,
+        variant,
+        parsedQty,
+        parsedPrice,
+        rowSubtotal,
+      };
+    });
+  }, [importForm.items, variantMap]);
+
+  const importTotalAmount = useMemo(
+    () => importRowsDetailed.reduce((sum, r) => sum + r.rowSubtotal, 0),
+    [importRowsDetailed]
+  );
+
+  const importTotalQty = useMemo(
+    () =>
+      importRowsDetailed.reduce(
+        (sum, r) =>
+          sum + (Number.isInteger(r.parsedQty) && r.parsedQty > 0 ? r.parsedQty : 0),
+        0
+      ),
+    [importRowsDetailed]
+  );
 
   // Submit Nhập kho hàng mới -> POST /api/v1/warehouse/inventory/import
   const handleSubmitImport = async (e) => {
@@ -555,57 +661,88 @@ const WarehouseInventoryPage = () => {
       return;
     }
 
-    if (!importForm.MaBienThe) {
-      setImportError('Vui lòng chọn Biến thể SKU cần nhập kho');
+    const rows = importForm.items || [];
+    if (rows.length === 0) {
+      setImportError('Vui lòng thêm ít nhất 1 biến thể SKU vào phiếu nhập');
       return;
     }
 
-    const qty = Number(importForm.SoLuongNhap);
-    if (!Number.isInteger(qty) || qty <= 0) {
-      setImportError('Số lượng nhập phải là số nguyên dương lớn hơn 0');
-      return;
-    }
+    const seenVariantIds = new Set();
+    const chiTietPayload = [];
 
-    const price = Number(importForm.DonGiaNhap);
-    if (!Number.isFinite(price) || price < 1000000) {
-      setImportError('Đơn giá nhập tối thiểu là 1.000.000đ');
-      return;
-    }
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const prefix = rows.length > 1 ? `Dòng biến thể #${i + 1}: ` : '';
 
-    const currentSellPrice = Number(selectedImportVariant?.GiaBan ?? selectedImportVariant?.Gia) || 0;
-    if (selectedImportVariant && currentSellPrice > 0 && price >= currentSellPrice) {
-      setImportError(
-        `Đơn giá nhập (${formatVND(price)}) phải thấp hơn giá bán hiện tại (${formatVND(
-          currentSellPrice
-        )}) của biến thể "${formatVariantDropdownLabel(selectedImportVariant)}"`
-      );
-      return;
+      if (!row.MaBienThe) {
+        setImportError(`${prefix}Vui lòng chọn Biến thể SKU cần nhập kho`);
+        return;
+      }
+
+      const variantIdStr = String(row.MaBienThe);
+      const selectedVariant = variantMap.get(variantIdStr) || null;
+
+      if (seenVariantIds.has(variantIdStr)) {
+        setImportError(
+          `${prefix}Biến thể "${formatVariantDropdownLabel(
+            selectedVariant
+          )}" đã được chọn ở dòng khác trong cùng phiếu nhập`
+        );
+        return;
+      }
+      seenVariantIds.add(variantIdStr);
+
+      const qty = Number(row.SoLuongNhap);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        setImportError(`${prefix}Số lượng nhập phải là số nguyên dương lớn hơn 0`);
+        return;
+      }
+
+      const price = Number(row.DonGiaNhap);
+      if (!Number.isFinite(price) || price < 1000000) {
+        setImportError(`${prefix}Đơn giá nhập tối thiểu là 1.000.000đ`);
+        return;
+      }
+
+      const currentSellPrice =
+        Number(selectedVariant?.GiaBan ?? selectedVariant?.Gia) || 0;
+      if (selectedVariant && currentSellPrice > 0 && price >= currentSellPrice) {
+        setImportError(
+          `${prefix}Đơn giá nhập (${formatVND(price)}) phải thấp hơn giá bán hiện tại (${formatVND(
+            currentSellPrice
+          )}) của biến thể "${formatVariantDropdownLabel(selectedVariant)}"`
+        );
+        return;
+      }
+
+      chiTietPayload.push({
+        MaBienThe: Number(row.MaBienThe),
+        MaSanPham: Number(selectedVariant?.MaSanPham || 0),
+        SoLuongNhap: qty,
+        DonGiaNhap: price,
+      });
     }
 
     const payload = {
       MaNhaSanXuat: importForm.MaNhaSanXuat ? Number(importForm.MaNhaSanXuat) : null,
       GhiChu: importForm.GhiChu.trim() || null,
-      ChiTietPhieuNhap: [
-        {
-          MaBienThe: Number(importForm.MaBienThe),
-          MaSanPham: Number(selectedImportVariant?.MaSanPham || 0),
-          SoLuongNhap: qty,
-          DonGiaNhap: price,
-        },
-      ],
+      ChiTietPhieuNhap: chiTietPayload,
     };
 
     setIsSubmittingImport(true);
     try {
       await api.post('/warehouse/inventory/import', payload);
 
+      const firstVariant = variantMap.get(String(chiTietPayload[0].MaBienThe));
       toast.success(
-        `Đã gửi phiếu nhập kho biến thể "${formatVariantDropdownLabel(
-          selectedImportVariant
-        )}" chờ Admin duyệt`
+        chiTietPayload.length === 1
+          ? `Đã gửi phiếu nhập kho biến thể "${formatVariantDropdownLabel(
+              firstVariant
+            )}" chờ Admin duyệt`
+          : `Đã gửi phiếu nhập kho gồm ${chiTietPayload.length} biến thể SKU chờ Admin duyệt`
       );
 
-      setHighlightedVariantId(Number(importForm.MaBienThe));
+      setHighlightedVariantId(Number(chiTietPayload[0].MaBienThe));
       setIsImportModalOpen(false);
       setActiveTab('import_receipts');
       fetchInventoryData({ silent: true });
@@ -734,10 +871,6 @@ const WarehouseInventoryPage = () => {
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
             Quản lý Tồn kho theo Biến thể SKU &amp; Đề nghị Điều chỉnh Lệch kho
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Mỗi dòng tương ứng với một biến thể SKU độc lập (<strong>Dung lượng</strong> &amp;{' '}
-            <strong>Màu sắc</strong>) có số lượng tồn kho riêng biệt.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1631,7 +1764,7 @@ const WarehouseInventoryPage = () => {
               aria-modal="true"
               aria-labelledby="import-modal-title"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto"
+              className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto"
             >
               {/* Modal Header */}
               <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
@@ -1644,7 +1777,7 @@ const WarehouseInventoryPage = () => {
                       Nhập kho hàng mới (Theo Biến thể SKU)
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Chọn chính xác biến thể <strong>Dung lượng - Màu sắc</strong> cần nhập lô mới
+                      Hỗ trợ nhập cùng lúc nhiều biến thể <strong>Dung lượng - Màu sắc</strong> trong 1 phiếu nhập
                     </p>
                   </div>
                 </div>
@@ -1699,187 +1832,265 @@ const WarehouseInventoryPage = () => {
                   </div>
                 </div>
 
-                {/* 2. Biến thể SKU: TenSanPham (DungLuong - MauSac) */}
-                <div>
-                  <label
-                    htmlFor="import-product"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    Biến thể SKU nhập kho <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    id="import-product"
-                    value={importForm.MaBienThe}
-                    onChange={(e) => handleImportVariantChange(e.target.value)}
-                    disabled={isSubmittingImport}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                  >
-                    <option value="">-- Chọn Biến thể: Tên sản phẩm (Dung lượng - Màu sắc) --</option>
-                    {products.map((v) => (
-                      <option key={v.MaBienThe} value={v.MaBienThe}>
-                        {formatVariantDropdownLabel(v)}
-                      </option>
-                    ))}
-                  </select>
+                {/* 2. Danh sách các dòng Biến thể SKU trong phiếu nhập */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700">
+                      Danh sách Biến thể SKU nhập kho ({importRowsDetailed.length} dòng){' '}
+                      <span className="text-rose-500">*</span>
+                    </span>
+                  </div>
 
-                  {selectedImportVariant && (
-                    <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs text-slate-600">
-                      <div className="flex items-center gap-3">
-                        {/* Bên trái: Ảnh biến thể (AnhBienThe) */}
-                        <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1 shadow-2xs">
-                          {selectedImportVariant.AnhBienThe || selectedImportVariant.Anh ? (
-                            <img
-                              src={formatImageUrl(
-                                selectedImportVariant.AnhBienThe || selectedImportVariant.Anh
-                              )}
-                              alt={selectedImportVariant.TenSanPham}
-                              className="w-full h-full object-contain"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.style.display = 'none';
-                                if (e.currentTarget.nextSibling) {
-                                  e.currentTarget.nextSibling.style.display = 'flex';
-                                }
-                              }}
-                            />
-                          ) : null}
-                          <div
-                            className={`w-full h-full items-center justify-center text-slate-300 ${
-                              selectedImportVariant.AnhBienThe || selectedImportVariant.Anh
-                                ? 'hidden'
-                                : 'flex'
-                            }`}
+                  {importRowsDetailed.map((row, index) => {
+                    const selectedVariant = row.variant;
+                    const parsedRowPrice = row.parsedPrice;
+                    const otherSelectedIds = new Set(
+                      importRowsDetailed
+                        .filter((_, idx) => idx !== index)
+                        .map((r) => String(r.MaBienThe))
+                        .filter(Boolean)
+                    );
+
+                    return (
+                      <div
+                        key={row.id || index}
+                        className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold">
+                            <Smartphone className="w-3.5 h-3.5" />
+                            Biến thể #{index + 1}
+                          </span>
+
+                          {importRowsDetailed.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveImportRow(index)}
+                              disabled={isSubmittingImport}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Xóa biến thể này khỏi phiếu nhập"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Xóa dòng</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Chọn Biến thể SKU */}
+                        <div>
+                          <label
+                            htmlFor={index === 0 ? 'import-product' : `import-product-${index}`}
+                            className="block text-xs font-bold text-slate-700 mb-1.5"
                           >
-                            <Smartphone className="w-6 h-6" />
-                          </div>
+                            Chọn Biến thể SKU <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            id={index === 0 ? 'import-product' : `import-product-${index}`}
+                            value={row.MaBienThe}
+                            onChange={(e) =>
+                              handleImportRowChange(index, 'MaBienThe', e.target.value)
+                            }
+                            disabled={isSubmittingImport}
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                          >
+                            <option value="">
+                              -- Chọn Biến thể: Tên sản phẩm (Dung lượng - Màu sắc) --
+                            </option>
+                            {products.map((v) => {
+                              const isTaken = otherSelectedIds.has(String(v.MaBienThe));
+                              return (
+                                <option
+                                  key={v.MaBienThe}
+                                  value={v.MaBienThe}
+                                  disabled={isTaken}
+                                >
+                                  {formatVariantDropdownLabel(v)}
+                                  {isTaken ? ' (Đã có trong phiếu)' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+
+                          {selectedVariant && (
+                            <div className="mt-2.5 p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5 text-xs text-slate-600 shadow-2xs">
+                              <div className="flex items-center gap-3">
+                                {/* Bên trái: Ảnh biến thể (AnhBienThe) */}
+                                <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
+                                  {selectedVariant.AnhBienThe || selectedVariant.Anh ? (
+                                    <img
+                                      src={formatImageUrl(
+                                        selectedVariant.AnhBienThe || selectedVariant.Anh
+                                      )}
+                                      alt={selectedVariant.TenSanPham}
+                                      className="w-full h-full object-contain"
+                                      onError={(e) => {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.style.display = 'none';
+                                        if (e.currentTarget.nextSibling) {
+                                          e.currentTarget.nextSibling.style.display = 'flex';
+                                        }
+                                      }}
+                                    />
+                                  ) : null}
+                                  <div
+                                    className={`w-full h-full items-center justify-center text-slate-300 ${
+                                      selectedVariant.AnhBienThe || selectedVariant.Anh
+                                        ? 'hidden'
+                                        : 'flex'
+                                    }`}
+                                  >
+                                    <Smartphone className="w-6 h-6" />
+                                  </div>
+                                </div>
+
+                                {/* Bên phải: Tên sản phẩm ở trên, Dung lượng & Màu sắc ở dưới */}
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="text-sm font-bold text-slate-900 leading-snug truncate">
+                                      {selectedVariant.TenSanPham}
+                                    </p>
+                                    {selectedVariant.MaSKU && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
+                                        <Barcode className="w-3 h-3 text-slate-500" />
+                                        {selectedVariant.MaSKU}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                      <HardDrive className="w-3 h-3" />
+                                      {selectedVariant.DungLuong}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                                      <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                          selectedVariant.MauSac
+                                        )}`}
+                                      />
+                                      <Palette className="w-3 h-3" />
+                                      {selectedVariant.MauSac}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                                <span>
+                                  Tồn kho biến thể:{' '}
+                                  <strong className="text-slate-900">
+                                    {selectedVariant.TonKho} máy
+                                  </strong>
+                                </span>
+                                <span>
+                                  Giá bán hiện tại:{' '}
+                                  <strong className="text-blue-600">
+                                    {formatVND(selectedVariant.GiaBan)}
+                                  </strong>
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
-                        {/* Bên phải: Tên sản phẩm ở trên, Dung lượng & Màu sắc ở dưới */}
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <p className="text-sm font-bold text-slate-900 leading-snug truncate">
-                            {selectedImportVariant.TenSanPham}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                              <HardDrive className="w-3 h-3" />
-                              {selectedImportVariant.DungLuong}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                              <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                  selectedImportVariant.MauSac
-                                )}`}
-                              />
-                              <Palette className="w-3 h-3" />
-                              {selectedImportVariant.MauSac}
-                            </span>
+                        {/* Số lượng nhập + Giá nhập/máy */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label
+                              htmlFor={index === 0 ? 'import-qty' : `import-qty-${index}`}
+                              className="block text-xs font-bold text-slate-700 mb-1.5"
+                            >
+                              Số lượng nhập <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              id={index === 0 ? 'import-qty' : `import-qty-${index}`}
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={row.SoLuongNhap}
+                              onChange={(e) =>
+                                handleImportRowChange(index, 'SoLuongNhap', e.target.value)
+                              }
+                              disabled={isSubmittingImport}
+                              placeholder="Ví dụ: 10"
+                              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={index === 0 ? 'import-price' : `import-price-${index}`}
+                              className="block text-xs font-bold text-slate-700 mb-1.5"
+                            >
+                              Giá nhập lô mới / máy (VNĐ) <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              id={index === 0 ? 'import-price' : `import-price-${index}`}
+                              type="number"
+                              min="1000000"
+                              step="1"
+                              value={row.DonGiaNhap}
+                              onChange={(e) =>
+                                handleImportRowChange(index, 'DonGiaNhap', e.target.value)
+                              }
+                              disabled={isSubmittingImport}
+                              placeholder="Tối thiểu 1.000.000"
+                              className={`w-full px-3.5 py-2.5 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:outline-none transition-all ${
+                                parsedRowPrice > 0 &&
+                                (parsedRowPrice < 1000000 ||
+                                  (selectedVariant &&
+                                    parsedRowPrice >= Number(selectedVariant.GiaBan)))
+                                  ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
+                                  : 'border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                              }`}
+                            />
+                            {parsedRowPrice > 0 && (
+                              <p className="mt-1.5 text-xs font-bold text-blue-600">
+                                {parsedRowPrice.toLocaleString('vi-VN')} VNĐ
+                              </p>
+                            )}
+                            {parsedRowPrice > 0 && parsedRowPrice < 1000000 && (
+                              <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                Đơn giá nhập tối thiểu là 1.000.000đ
+                              </p>
+                            )}
+                            {selectedVariant &&
+                              parsedRowPrice >= Number(selectedVariant.GiaBan) && (
+                                <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
+                                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                  Giá nhập phải nhỏ hơn giá bán hiện tại (
+                                  {formatVND(selectedVariant.GiaBan)})
+                                </p>
+                              )}
+                            {selectedVariant &&
+                              parsedRowPrice >= 1000000 &&
+                              parsedRowPrice < Number(selectedVariant.GiaBan) && (
+                                <p className="mt-1.5 text-xs text-emerald-600 font-medium flex items-center gap-1">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  Hợp lệ (
+                                  {Math.round(
+                                    (parsedRowPrice / Number(selectedVariant.GiaBan)) * 100
+                                  )}
+                                  % giá bán hiện tại)
+                                </p>
+                              )}
                           </div>
                         </div>
                       </div>
+                    );
+                  })}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-                        <span>
-                          Tồn kho biến thể:{' '}
-                          <strong className="text-slate-900">
-                            {selectedImportVariant.TonKho} máy
-                          </strong>
-                        </span>
-                        <span>
-                          Giá bán hiện tại:{' '}
-                          <strong className="text-blue-600">
-                            {formatVND(selectedImportVariant.GiaBan)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. Số lượng + 4. Giá nhập */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="import-qty"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
-                    >
-                      Số lượng nhập <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id="import-qty"
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={importForm.SoLuongNhap}
-                      onChange={(e) => {
-                        setImportForm((prev) => ({ ...prev, SoLuongNhap: e.target.value }));
-                        if (importError) setImportError(null);
-                      }}
-                      disabled={isSubmittingImport}
-                      placeholder="Ví dụ: 10"
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="import-price"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
-                    >
-                      Giá nhập lô mới / máy (VNĐ) <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id="import-price"
-                      type="number"
-                      min="1000000"
-                      step="1"
-                      value={importForm.DonGiaNhap}
-                      onChange={(e) => {
-                        setImportForm((prev) => ({ ...prev, DonGiaNhap: e.target.value }));
-                        if (importError) setImportError(null);
-                      }}
-                      disabled={isSubmittingImport}
-                      className={`w-full px-3.5 py-2.5 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:outline-none transition-all ${
-                        parsedImportPrice > 0 &&
-                        (parsedImportPrice < 1000000 ||
-                          (selectedImportVariant &&
-                            parsedImportPrice >= Number(selectedImportVariant.GiaBan)))
-                          ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-                          : 'border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
-                      }`}
-                    />
-                    {parsedImportPrice > 0 && (
-                      <p className="mt-1.5 text-xs font-bold text-blue-600">
-                        {parsedImportPrice.toLocaleString('vi-VN')} VNĐ
-                      </p>
-                    )}
-                    {parsedImportPrice > 0 && parsedImportPrice < 1000000 && (
-                      <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        Đơn giá nhập tối thiểu là 1.000.000đ
-                      </p>
-                    )}
-                    {selectedImportVariant &&
-                      parsedImportPrice >= Number(selectedImportVariant.GiaBan) && (
-                        <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          Giá nhập phải nhỏ hơn giá bán hiện tại ({formatVND(selectedImportVariant.GiaBan)})
-                        </p>
-                      )}
-                    {selectedImportVariant &&
-                      parsedImportPrice >= 1000000 &&
-                      parsedImportPrice < Number(selectedImportVariant.GiaBan) && (
-                        <p className="mt-1.5 text-xs text-emerald-600 font-medium flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          Hợp lệ ({Math.round((parsedImportPrice / Number(selectedImportVariant.GiaBan)) * 100)}% giá bán hiện tại)
-                        </p>
-                      )}
-                    {importTotalAmount > 0 && (
-                      <div className="mt-1 text-xs text-emerald-600 font-semibold flex items-center justify-between">
-                        <span className="text-slate-500 text-[11px]">Tổng tiền:</span>
-                        <span>{formatVND(importTotalAmount)}</span>
-                      </div>
-                    )}
-                  </div>
+                  {/* Nút Thêm biến thể khác vào phiếu */}
+                  <button
+                    type="button"
+                    onClick={handleAddImportRow}
+                    disabled={
+                      isSubmittingImport || importRowsDetailed.length >= products.length
+                    }
+                    className="w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-400 text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <span>+ Thêm biến thể khác vào phiếu</span>
+                  </button>
                 </div>
 
                 {/* 5. Ghi chú */}
@@ -1900,36 +2111,73 @@ const WarehouseInventoryPage = () => {
                         setImportForm((prev) => ({ ...prev, GhiChu: e.target.value }))
                       }
                       disabled={isSubmittingImport}
-                      placeholder="Ví dụ: Nhập bổ sung lô hàng chính hãng..."
+                      placeholder="Ví dụ: Nhập bổ sung lô hàng chính hãng đủ 4 màu..."
                       className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
                     />
                   </div>
                 </div>
 
-                {/* Live Preview Box */}
+                {/* Khung tóm tắt dưới cùng */}
                 <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 flex items-center gap-1.5 font-medium">
-                      <Boxes className="w-3.5 h-3.5 text-blue-600" />
-                      Dự kiến tồn biến thể sau khi Admin duyệt:
-                    </span>
-                    <span className="font-bold text-blue-700 flex items-center gap-1.5">
-                      <span>{selectedImportVariant?.TonKho ?? 0}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                      <span>
-                        {(selectedImportVariant?.TonKho ?? 0) +
-                          (Number.isInteger(parsedImportQty) && parsedImportQty > 0
-                            ? parsedImportQty
-                            : 0)}{' '}
-                        máy
+                  {importRowsDetailed.length === 1 ? (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-600 flex items-center gap-1.5 font-medium">
+                        <Boxes className="w-3.5 h-3.5 text-blue-600" />
+                        Dự kiến tồn biến thể sau khi Admin duyệt:
                       </span>
-                    </span>
-                  </div>
+                      <span className="font-bold text-blue-700 flex items-center gap-1.5">
+                        <span>{importRowsDetailed[0]?.variant?.TonKho ?? 0}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>
+                          {(importRowsDetailed[0]?.variant?.TonKho ?? 0) +
+                            (Number.isInteger(importRowsDetailed[0]?.parsedQty) &&
+                            importRowsDetailed[0]?.parsedQty > 0
+                              ? importRowsDetailed[0].parsedQty
+                              : 0)}{' '}
+                          máy
+                        </span>
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-600 flex items-center gap-1.5 font-medium">
+                          <Boxes className="w-3.5 h-3.5 text-blue-600" />
+                          Tổng số biến thể &amp; số lượng máy nhập:
+                        </span>
+                        <span className="font-bold text-blue-700">
+                          {importRowsDetailed.length} biến thể SKU · {importTotalQty} máy
+                        </span>
+                      </div>
+                      <div className="space-y-1 pt-1 border-t border-blue-200/50">
+                        {importRowsDetailed.map((r, idx) => {
+                          if (!r.variant) return null;
+                          const addQty =
+                            Number.isInteger(r.parsedQty) && r.parsedQty > 0 ? r.parsedQty : 0;
+                          return (
+                            <div
+                              key={r.id || idx}
+                              className="flex items-center justify-between text-[11px] text-slate-600"
+                            >
+                              <span className="truncate pr-2">
+                                • {formatVariantDropdownLabel(r.variant)}
+                              </span>
+                              <span className="font-semibold text-blue-700 shrink-0 flex items-center gap-1">
+                                <span>{r.variant.TonKho ?? 0}</span>
+                                <ArrowRight className="w-3 h-3" />
+                                <span>{(r.variant.TonKho ?? 0) + addQty} máy</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between text-xs pt-1.5 border-t border-blue-200/60">
                     <span className="text-slate-600 flex items-center gap-1.5 font-medium">
                       <Calculator className="w-3.5 h-3.5 text-emerald-600" />
-                      Tổng tiền (Đơn giá × Số lượng):
+                      Tổng tiền phiếu nhập:
                     </span>
                     <span className="text-sm font-extrabold text-emerald-600">
                       {formatVND(importTotalAmount)}

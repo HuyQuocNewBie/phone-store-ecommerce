@@ -479,10 +479,6 @@ const WarehouseFulfillmentPage = () => {
             <Truck className="w-6 h-6 text-blue-600 shrink-0" />
             <span>Điều phối Soạn hàng &amp; Đóng gói theo Biến thể SKU</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Kiểm đúng biến thể <strong>Màu sắc</strong>, <strong>Dung lượng</strong> và{' '}
-            <strong>Mã SKU</strong> trên kệ trước khi xác nhận đóng gói.
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">

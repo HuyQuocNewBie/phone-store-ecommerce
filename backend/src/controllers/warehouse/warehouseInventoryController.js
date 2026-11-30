@@ -328,6 +328,7 @@ const importInventory = async (req, res, next) => {
     }
 
     const normalizedItems = [];
+    const seenVariantIds = new Set();
     for (let i = 0; i < rawDetails.length; i++) {
       const item = rawDetails[i] || {};
       const maBienThe = Number(item.MaBienThe ?? item.maBienThe);
@@ -344,6 +345,14 @@ const importInventory = async (req, res, next) => {
           message: `Dòng ${i + 1}: Mã biến thể (MaBienThe) không hợp lệ`
         });
       }
+
+      if (seenVariantIds.has(maBienThe)) {
+        return res.status(400).json({
+          success: false,
+          message: `Dòng ${i + 1}: Biến thể SKU (#${maBienThe}) bị trùng lặp trong cùng một phiếu nhập`
+        });
+      }
+      seenVariantIds.add(maBienThe);
 
       if (!Number.isInteger(soLuongNhap) || soLuongNhap <= 0) {
         return res.status(400).json({
@@ -397,8 +406,10 @@ const importInventory = async (req, res, next) => {
            bt.GiaBan,
            bt.GiaNhapGanNhat,
            bt.TonKho,
+           bt.AnhBienThe,
            bt.TrangThai AS TrangThaiBienThe,
            sp.TenSanPham,
+           sp.Anh,
            sp.MaNhaSanXuat
          FROM sanpham_bienthe bt
          INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
@@ -455,6 +466,10 @@ const importInventory = async (req, res, next) => {
     // 2. Chèn chi tiết phiếu nhập gắn với MaBienThe và MaSanPham
     for (const item of normalizedItems) {
       const variant = validatedVariants.get(item.maBienThe);
+      const anhBienThe =
+        variant.AnhBienThe && String(variant.AnhBienThe).trim() !== ''
+          ? String(variant.AnhBienThe).trim()
+          : variant.Anh || null;
 
       const [detailResult] = await connection.query(
         `INSERT INTO chitietphieunhap (MaPhieuNhap, MaSanPham, MaBienThe, SoLuongNhap, DonGiaNhap)
@@ -468,6 +483,8 @@ const importInventory = async (req, res, next) => {
         MaSKU: variant.MaSKU,
         MaSanPham: variant.MaSanPham,
         TenSanPham: variant.TenSanPham,
+        Anh: anhBienThe,
+        AnhBienThe: anhBienThe,
         MauSac: variant.MauSac || null,
         DungLuong: variant.DungLuong || null,
         SoLuongNhap: item.soLuongNhap,
@@ -735,7 +752,8 @@ const getImportReceipts = async (req, res, next) => {
          ct.MaBienThe,
          bt.MaSKU,
          sp.TenSanPham,
-         sp.Anh,
+         sp.Anh AS AnhSanPham,
+         bt.AnhBienThe,
          COALESCE(bt.DungLuong, sp.DungLuong) AS DungLuong,
          COALESCE(bt.MauSac, sp.MauSac) AS MauSac,
          COALESCE(bt.GiaBan, sp.Gia, 0) AS GiaBan,
@@ -758,13 +776,18 @@ const getImportReceipts = async (req, res, next) => {
         detailsByImportId.set(d.MaPhieuNhap, []);
       }
       const giaBan = Number(d.GiaBan) || 0;
+      const anhBienThe =
+        d.AnhBienThe && String(d.AnhBienThe).trim() !== ''
+          ? String(d.AnhBienThe).trim()
+          : d.AnhSanPham || null;
       detailsByImportId.get(d.MaPhieuNhap).push({
         MaChiTietNhap: d.MaChiTietNhap,
         MaSanPham: d.MaSanPham,
         MaBienThe: d.MaBienThe || null,
         MaSKU: d.MaSKU || null,
         TenSanPham: d.TenSanPham || `Sản phẩm #${d.MaSanPham}`,
-        Anh: d.Anh || null,
+        Anh: anhBienThe,
+        AnhBienThe: anhBienThe,
         DungLuong: d.DungLuong || null,
         MauSac: d.MauSac || null,
         GiaBan: giaBan,
