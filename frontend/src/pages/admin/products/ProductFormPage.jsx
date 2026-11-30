@@ -18,7 +18,8 @@ import {
   AlertCircle,
   Palette,
   HardDrive,
-  FolderGit2
+  FolderGit2,
+  Copy
 } from 'lucide-react';
 import api from '../../../services/api';
 
@@ -76,8 +77,9 @@ const ProductFormPage = () => {
   const [initialImage, setInitialImage] = useState('');
   const [imageLoadError, setImageLoadError] = useState(false);
 
-  // ─── Existing Product Group Suggestions ─────────────────────────────────────
+  // ─── Existing Product Group Suggestions & All Products ──────────────────────
   const [existingGroups, setExistingGroups] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
   const [showGroupDropdown, setShowGroupDropdown] = useState(false);
   const groupBoxRef = useRef(null);
 
@@ -122,6 +124,104 @@ const ProductFormPage = () => {
     return existingGroups.filter((g) => g.toLowerCase().includes(q));
   }, [existingGroups, nhomSanPham]);
 
+  // ─── Tìm phiên bản cùng nhóm (NhomSanPham) để sao chép MauSac & AnhBienThe ──
+  const siblingGroupData = useMemo(() => {
+    const normalizedGroup = nhomSanPham.trim().toLowerCase();
+    if (!normalizedGroup) return null;
+
+    const sameGroupProducts = allProducts.filter(
+      (p) => String(p.NhomSanPham || '').trim().toLowerCase() === normalizedGroup
+    );
+    if (sameGroupProducts.length === 0) return null;
+
+    // Ưu tiên lấy sản phẩm anh em khác với sản phẩm đang sửa (nếu ở Edit Mode)
+    const otherSiblings = isEditMode
+      ? sameGroupProducts.filter((p) => Number(p.MaSanPham) !== Number(id))
+      : sameGroupProducts;
+
+    const candidateProducts = otherSiblings.length > 0 ? otherSiblings : sameGroupProducts;
+
+    const scoreProduct = (p) => {
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      const activeVars = vars.filter((v) => (v.TrangThai || v.trangThai) !== 'NgungBan');
+      const list = activeVars.length > 0 ? activeVars : vars;
+      const withImgCount = list.filter((v) => Boolean(v.AnhBienThe || v.anhBienThe)).length;
+      return list.length * 10 + withImgCount;
+    };
+
+    const sortedCandidates = [...candidateProducts].sort(
+      (a, b) => scoreProduct(b) - scoreProduct(a)
+    );
+
+    const colorMap = new Map();
+    const sourceProduct = sortedCandidates[0] || null;
+
+    for (const prod of sortedCandidates) {
+      const rawVars = Array.isArray(prod.variants) ? prod.variants : [];
+      const activeVars = rawVars.filter((v) => (v.TrangThai || v.trangThai) !== 'NgungBan');
+      const list = activeVars.length > 0 ? activeVars : rawVars;
+
+      for (const v of list) {
+        const mauSac = String(v.MauSac ?? v.mauSac ?? '').trim();
+        if (!mauSac) continue;
+        const anhBienThe = String(v.AnhBienThe ?? v.anhBienThe ?? '').trim();
+        const key = mauSac.toLowerCase();
+
+        if (!colorMap.has(key)) {
+          colorMap.set(key, {
+            mauSac,
+            anhBienThe
+          });
+        } else if (!colorMap.get(key).anhBienThe && anhBienThe) {
+          colorMap.set(key, {
+            ...colorMap.get(key),
+            anhBienThe
+          });
+        }
+      }
+    }
+
+    const copiedColors = Array.from(colorMap.values());
+    if (copiedColors.length === 0) return null;
+
+    return {
+      groupName: sourceProduct?.NhomSanPham || nhomSanPham.trim(),
+      sourceProduct,
+      colors: copiedColors
+    };
+  }, [allProducts, nhomSanPham, isEditMode, id]);
+
+  const handleCopyFromSiblingGroup = () => {
+    if (!siblingGroupData || siblingGroupData.colors.length === 0) return;
+
+    const clonedVariants = siblingGroupData.colors.map((item, idx) => ({
+      localId: `var_copy_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 7)}`,
+      maBienThe: null,
+      maSKU: '',
+      mauSac: item.mauSac,
+      anhBienThe: item.anhBienThe || '',
+      imageFile: null,
+      imagePreview: item.anhBienThe || '',
+      showUrlInput: false,
+      giaNhapGanNhat: 0,
+      tonKho: 0,
+      trangThai: 'DangBan'
+    }));
+
+    setVariants(clonedVariants);
+    setVariantErrors({});
+    setErrors((prev) => ({ ...prev, variants: null }));
+    markDirty();
+
+    const sourceLabel = siblingGroupData.sourceProduct?.TenSanPham
+      ? `"${siblingGroupData.sourceProduct.TenSanPham}"`
+      : `nhóm "${siblingGroupData.groupName}"`;
+    toast.success(
+      `Đã sao chép ${clonedVariants.length} màu sắc & ảnh từ ${sourceLabel} (Tồn kho = 0)!`,
+      { id: 'copy-sibling-variants-toast' }
+    );
+  };
+
   // ─── Tổng hợp chỉ số tồn kho & cảnh báo giá nhập ────────────────────────────
   const variantSummary = useMemo(() => {
     const totalStock = variants.reduce((sum, v) => sum + (Number(v.tonKho) || 0), 0);
@@ -140,14 +240,23 @@ const ProductFormPage = () => {
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
-        const [catRes, mfRes, groupRes] = await Promise.all([
+        const [catRes, mfRes, groupRes, prodRes] = await Promise.all([
           api.get('/admin/categories'),
           api.get('/admin/manufacturers'),
-          api.get('/admin/products/groups').catch(() => ({ data: { success: false, data: [] } }))
+          api.get('/admin/products/groups').catch(() => ({ data: { success: false, data: [] } })),
+          api.get('/admin/products').catch(() => ({ data: { success: false, data: [] } }))
         ]);
         if (catRes.data?.success) setCategories(catRes.data.data || []);
         if (mfRes.data?.success) setManufacturers(mfRes.data.data || []);
-        if (groupRes.data?.success) setExistingGroups(groupRes.data.data || []);
+
+        const productList = prodRes.data?.success ? prodRes.data.data || [] : [];
+        setAllProducts(productList);
+
+        const groupsFromApi = groupRes.data?.success ? groupRes.data.data || [] : [];
+        const groupsFromProducts = productList
+          .map((p) => (p.NhomSanPham ? String(p.NhomSanPham).trim() : ''))
+          .filter(Boolean);
+        setExistingGroups([...new Set([...groupsFromApi, ...groupsFromProducts])]);
       } catch (err) {
         console.error('Lỗi khi tải danh sách loại SP / nhà sản xuất / nhóm SP:', err);
       }
@@ -799,7 +908,7 @@ const ProductFormPage = () => {
               {isEditMode ? (
                 <>
                   <FileText className="w-7 h-7 text-sky-600" />
-                  Chỉnh sửa sản phẩm #{id}
+                  Chỉnh sửa sản phẩm
                 </>
               ) : (
                 <>
@@ -964,6 +1073,22 @@ const ProductFormPage = () => {
                 <p className="mt-1 text-[11px] text-slate-400">
                   Dùng chung mã nhóm để liên kết các bản 256GB, 512GB, 1TB cùng dòng máy
                 </p>
+
+                {siblingGroupData && (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyFromSiblingGroup}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                      title={`Kế thừa ${siblingGroupData.colors.length} màu sắc & ảnh từ ${
+                        siblingGroupData.sourceProduct?.TenSanPham || siblingGroupData.groupName
+                      }`}
+                    >
+                      <Copy className="w-3.5 h-3.5 shrink-0 text-violet-600" />
+                      <span>Sao chép màu sắc &amp; ảnh từ phiên bản cùng nhóm</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1284,14 +1409,30 @@ const ProductFormPage = () => {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleAddVariant}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-xs font-semibold text-sky-700 transition-all shadow-sm shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Thêm màu sắc</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {siblingGroupData && (
+                <button
+                  type="button"
+                  onClick={handleCopyFromSiblingGroup}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl text-xs font-semibold text-violet-700 transition-all shadow-sm cursor-pointer"
+                  title={`Kế thừa ${siblingGroupData.colors.length} màu sắc & ảnh từ ${
+                    siblingGroupData.sourceProduct?.TenSanPham || siblingGroupData.groupName
+                  }`}
+                >
+                  <Copy className="w-3.5 h-3.5 text-violet-600" />
+                  <span>Sao chép màu sắc &amp; ảnh từ phiên bản cùng nhóm</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleAddVariant}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-xs font-semibold text-sky-700 transition-all shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm màu sắc</span>
+              </button>
+            </div>
           </div>
 
           {errors.variants && (

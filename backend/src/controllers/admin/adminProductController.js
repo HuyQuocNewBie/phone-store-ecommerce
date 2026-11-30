@@ -841,30 +841,48 @@ const updateProduct = async (req, res, next) => {
     if (parsedVariantsResult.provided) {
       const incomingVariants = parsedVariantsResult.variants;
       const submittedIds = new Set();
+      const explicitlyClaimedIds = new Set(
+        incomingVariants.map((item) => item.maBienThe).filter((idVal) => idVal !== null)
+      );
 
       for (const v of incomingVariants) {
         const variantGiaBan = hasExplicitGia ? rawExplicitGia : v.giaBan;
         const variantDungLuong =
           effectiveVersionDungLuong !== null ? effectiveVersionDungLuong : v.dungLuong;
 
-        if (v.maBienThe !== null) {
-          if (!existingVariantMap.has(v.maBienThe)) {
-            await connection.rollback();
-            return res.status(400).json({
-              success: false,
-              message: `Biến thể có mã #${v.maBienThe} không tồn tại hoặc không thuộc sản phẩm này`
-            });
+        let targetMaBienThe = v.maBienThe;
+        if (targetMaBienThe === null && v.mauSac) {
+          const matchedExisting = existingVariants.find((ev) => {
+            const evId = Number(ev.MaBienThe);
+            if (explicitlyClaimedIds.has(evId) || submittedIds.has(evId)) return false;
+            return (
+              String(ev.MauSac || '').trim().toLowerCase() ===
+              String(v.mauSac || '').trim().toLowerCase()
+            );
+          });
+          if (matchedExisting) {
+            targetMaBienThe = Number(matchedExisting.MaBienThe);
           }
-          if (submittedIds.has(v.maBienThe)) {
-            await connection.rollback();
-            return res.status(400).json({
-              success: false,
-              message: `Mã biến thể #${v.maBienThe} bị lặp lại trong danh sách cập nhật`
-            });
-          }
-          submittedIds.add(v.maBienThe);
+        }
 
-          const prevVar = existingVariantMap.get(v.maBienThe);
+        if (targetMaBienThe !== null) {
+          if (!existingVariantMap.has(targetMaBienThe)) {
+            await connection.rollback();
+            return res.status(400).json({
+              success: false,
+              message: `Biến thể có mã #${targetMaBienThe} không tồn tại hoặc không thuộc sản phẩm này`
+            });
+          }
+          if (submittedIds.has(targetMaBienThe)) {
+            await connection.rollback();
+            return res.status(400).json({
+              success: false,
+              message: `Mã biến thể #${targetMaBienThe} bị lặp lại trong danh sách cập nhật`
+            });
+          }
+          submittedIds.add(targetMaBienThe);
+
+          const prevVar = existingVariantMap.get(targetMaBienThe);
           const nextVarStatus =
             v.trangThai ||
             (prevVar.TrangThai === 'NgungBan'
@@ -888,7 +906,7 @@ const updateProduct = async (req, res, next) => {
               v.anhBienThe || null,
               variantGiaBan,
               nextVarStatus,
-              v.maBienThe,
+              targetMaBienThe,
               productId
             ]
           );

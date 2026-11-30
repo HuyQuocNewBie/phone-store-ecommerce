@@ -321,23 +321,13 @@ const ProductListPage = () => {
                         <div className="font-semibold text-slate-800 group-hover:text-sky-600 transition-colors">
                           {item.TenSanPham}
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span>#{item.MaSanPham}</span>
-                          {item.DungLuong && (
-                            <>
-                              <span>•</span>
-                              <span className="font-medium text-slate-500">{item.DungLuong}</span>
-                            </>
-                          )}
-                          {item.NhomSanPham && (
-                            <>
-                              <span>•</span>
-                              <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-600 font-medium border border-sky-100">
-                                {item.NhomSanPham}
-                              </span>
-                            </>
-                          )}
-                        </div>
+                        {item.NhomSanPham && (
+                          <div className="text-[11px] mt-1 flex flex-wrap items-center">
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 font-medium border border-sky-100">
+                              {item.NhomSanPham}
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Danh sách Màu sắc kèm tồn kho riêng */}
@@ -482,7 +472,7 @@ const ProductListPage = () => {
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm text-slate-700">
-              Bạn có chắc chắn muốn xóa sản phẩm <strong className="text-rose-500">"{deleteTarget.TenSanPham}"</strong> (Mã SP: #{deleteTarget.MaSanPham}) không?
+              Bạn có chắc chắn muốn xóa sản phẩm <strong className="text-rose-500">"{deleteTarget.TenSanPham}"</strong> không?
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
