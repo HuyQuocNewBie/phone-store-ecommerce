@@ -288,6 +288,8 @@ const WarehouseInventoryPage = () => {
             item.MaSKU ||
             `SP${String(maSanPham).padStart(4, '0')}-${String(maBienThe).padStart(2, '0')}`,
           TenSanPham: item.TenSanPham || `Sản phẩm #${maSanPham}`,
+          AnhBienThe: item.AnhBienThe || item.Anh || null,
+          Anh: item.AnhBienThe || item.Anh || null,
           MauSac: mauSac,
           DungLuong: dungLuong,
           GiaBan: giaBan,
@@ -1721,21 +1723,61 @@ const WarehouseInventoryPage = () => {
                   </select>
 
                   {selectedImportVariant && (
-                    <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs text-slate-600">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                          <HardDrive className="w-3 h-3" />
-                          {selectedImportVariant.DungLuong}
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                          <Palette className="w-3 h-3" />
-                          {selectedImportVariant.MauSac}
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
-                          SKU: {selectedImportVariant.MaSKU}
-                        </span>
+                    <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs text-slate-600">
+                      <div className="flex items-center gap-3">
+                        {/* Bên trái: Ảnh biến thể (AnhBienThe) */}
+                        <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1 shadow-2xs">
+                          {selectedImportVariant.AnhBienThe || selectedImportVariant.Anh ? (
+                            <img
+                              src={formatImageUrl(
+                                selectedImportVariant.AnhBienThe || selectedImportVariant.Anh
+                              )}
+                              alt={selectedImportVariant.TenSanPham}
+                              className="w-full h-full object-contain"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.style.display = 'none';
+                                if (e.currentTarget.nextSibling) {
+                                  e.currentTarget.nextSibling.style.display = 'flex';
+                                }
+                              }}
+                            />
+                          ) : null}
+                          <div
+                            className={`w-full h-full items-center justify-center text-slate-300 ${
+                              selectedImportVariant.AnhBienThe || selectedImportVariant.Anh
+                                ? 'hidden'
+                                : 'flex'
+                            }`}
+                          >
+                            <Smartphone className="w-6 h-6" />
+                          </div>
+                        </div>
+
+                        {/* Bên phải: Tên sản phẩm ở trên, Dung lượng & Màu sắc ở dưới */}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <p className="text-sm font-bold text-slate-900 leading-snug truncate">
+                            {selectedImportVariant.TenSanPham}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                              <HardDrive className="w-3 h-3" />
+                              {selectedImportVariant.DungLuong}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                  selectedImportVariant.MauSac
+                                )}`}
+                              />
+                              <Palette className="w-3 h-3" />
+                              {selectedImportVariant.MauSac}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70">
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
                         <span>
                           Tồn kho biến thể:{' '}
                           <strong className="text-slate-900">
@@ -1789,7 +1831,7 @@ const WarehouseInventoryPage = () => {
                       id="import-price"
                       type="number"
                       min="1000000"
-                      step="10000"
+                      step="1"
                       value={importForm.DonGiaNhap}
                       onChange={(e) => {
                         setImportForm((prev) => ({ ...prev, DonGiaNhap: e.target.value }));
@@ -1805,6 +1847,11 @@ const WarehouseInventoryPage = () => {
                           : 'border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
                       }`}
                     />
+                    {parsedImportPrice > 0 && (
+                      <p className="mt-1.5 text-xs font-bold text-blue-600">
+                        {parsedImportPrice.toLocaleString('vi-VN')} VNĐ
+                      </p>
+                    )}
                     {parsedImportPrice > 0 && parsedImportPrice < 1000000 && (
                       <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1886,15 +1933,6 @@ const WarehouseInventoryPage = () => {
                     </span>
                     <span className="text-sm font-extrabold text-emerald-600">
                       {formatVND(importTotalAmount)}
-                    </span>
-                  </div>
-
-                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Quy trình phê duyệt:</strong> Phiếu nhập sẽ lưu ở trạng thái{' '}
-                      <strong>Chờ duyệt</strong>. Tồn kho thực tế của biến thể chỉ tăng sau khi
-                      Admin đối chiếu giá nhập với giá bán hiện tại và phê duyệt.
                     </span>
                   </div>
                 </div>

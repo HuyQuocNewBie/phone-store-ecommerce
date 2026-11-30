@@ -32,6 +32,12 @@ const mapWarehouseVariantRow = (item) => {
   const giaNhapGanNhat = Number(item.GiaNhapGanNhat) || 0;
   const mauSac = item.MauSac || null;
   const dungLuong = item.DungLuong || null;
+  const anhBienThe =
+    item.AnhBienThe !== undefined &&
+    item.AnhBienThe !== null &&
+    String(item.AnhBienThe).trim() !== ''
+      ? String(item.AnhBienThe).trim()
+      : item.Anh || null;
 
   return {
     MaBienThe: Number(item.MaBienThe),
@@ -39,7 +45,8 @@ const mapWarehouseVariantRow = (item) => {
     MaSanPham: Number(item.MaSanPham),
     TenSanPham: item.TenSanPham,
     TenHienThi: formatVariantDisplayName(item.TenSanPham, mauSac, dungLuong, item.MaSKU),
-    Anh: item.Anh || null,
+    Anh: anhBienThe,
+    AnhBienThe: anhBienThe,
     MauSac: mauSac,
     DungLuong: dungLuong,
     TonKho: tonKho,
@@ -101,6 +108,7 @@ const getWarehouseVariants = async (req, res, next) => {
          bt.MaSanPham,
          sp.TenSanPham,
          sp.Anh,
+         bt.AnhBienThe,
          bt.MauSac,
          bt.DungLuong,
          COALESCE(bt.TonKho, 0) AS TonKho,
@@ -147,6 +155,7 @@ const getWarehouseStockList = async (req, res, next) => {
          bt.MaSanPham,
          sp.TenSanPham,
          sp.Anh,
+         bt.AnhBienThe,
          bt.MauSac,
          bt.DungLuong,
          COALESCE(bt.TonKho, 0) AS TonKho,

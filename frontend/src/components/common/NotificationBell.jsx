@@ -299,17 +299,17 @@ const NotificationBell = () => {
         >
           {/* Header Popover */}
           <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+              <div className="flex items-center gap-2 shrink-0">
                 <h3 className="text-sm font-bold text-slate-900">Thông báo</h3>
                 {unreadCount > 0 && (
                   <span className="px-2 py-0.5 text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200/80 rounded-full">
-                    {unreadCount} chưa đọc
+                    {unreadCount} tin chưa đọc
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleMarkAllAsRead}
@@ -324,7 +324,7 @@ const NotificationBell = () => {
                   "
                 >
                   <CheckCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Đánh dấu đã đọc tất cả</span>
+                  <span>Đọc tất cả</span>
                 </button>
 
                 <span className="text-slate-200 select-none">|</span>
