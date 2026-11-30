@@ -213,6 +213,8 @@ const ProductDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [zoomActive, setZoomActive] = useState(false);
+  const [activeImage, setActiveImage] = useState("");
+  const [mainImageError, setMainImageError] = useState(false);
   const [selectedStorage, setSelectedStorage] = useState("");
   const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -234,22 +236,35 @@ const ProductDetailPage = () => {
       if (res.data?.success) {
         const data = res.data.data;
         setProduct(data);
+        setZoomActive(false);
+        setMainImageError(false);
+
         const variantList = Array.isArray(data?.variants)
           ? data.variants
           : Array.isArray(data?.bienThe)
             ? data.bienThe
             : [];
+
         if (variantList.length > 0) {
           // Ưu tiên chọn sẵn biến thể đầu tiên đang còn hàng để hiển thị đúng GiaBan & TonKho
           const defaultVariant =
             variantList.find((v) => Number(v.TonKho) > 0 && v.TrangThai !== "HetHang" && v.TrangThai !== "NgungBan") ||
             variantList[0];
-          setSelectedStorage(defaultVariant?.DungLuong || "");
+          setSelectedStorage(defaultVariant?.DungLuong || data?.DungLuong || "");
           setSelectedColor(defaultVariant?.MauSac || "");
+          // Mặc định hiển thị Ảnh gốc của sản phẩm khi tải trang hoặc chuyển dung lượng
+          setActiveImage(data?.Anh || defaultVariant?.AnhBienThe || "");
         } else {
           // Fallback dữ liệu cũ chưa có biến thể
-          setSelectedStorage("");
-          setSelectedColor("");
+          const fallbackStorages = data?.DungLuong
+            ? data.DungLuong.split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
+          const fallbackColors = data?.MauSac
+            ? data.MauSac.split(",").map((c) => c.trim()).filter(Boolean)
+            : [];
+          setSelectedStorage(fallbackStorages[0] || "");
+          setSelectedColor(fallbackColors[0] || "");
+          setActiveImage(data?.Anh || "");
         }
         setQuantity(1);
       } else {
@@ -329,11 +344,28 @@ const ProductDetailPage = () => {
 
   const isFavorite = product && isWished(product.MaSanPham) === true;
 
-  /* ── Danh sách biến thể SKU (MaBienThe, MauSac, DungLuong, GiaBan, TonKho) ── */
+  /* ── Danh sách biến thể SKU (MaBienThe, MauSac, DungLuong, AnhBienThe, GiaBan, TonKho) ── */
   const variants = React.useMemo(() => {
     if (Array.isArray(product?.variants)) return product.variants;
     if (Array.isArray(product?.bienThe)) return product.bienThe;
     return [];
+  }, [product]);
+
+  /* ── Danh sách các phiên bản dung lượng cùng NhomSanPham (CellphoneS style) ── */
+  const siblingVersions = React.useMemo(() => {
+    const raw = Array.isArray(product?.siblingVersions) ? product.siblingVersions : [];
+    if (raw.length === 0) return [];
+    const hasCurrent = raw.some((item) => Number(item.MaSanPham) === Number(product?.MaSanPham));
+    if (hasCurrent || !product) return raw;
+    return [
+      ...raw,
+      {
+        MaSanPham: Number(product.MaSanPham),
+        TenSanPham: product.TenSanPham,
+        DungLuong: product.DungLuong || null,
+        Gia: Number(product.Gia) || 0,
+      },
+    ];
   }, [product]);
 
   const storageList = React.useMemo(() => {
@@ -357,9 +389,72 @@ const ProductDetailPage = () => {
   const activeStorage = selectedStorage;
   const activeColor   = selectedColor;
 
+  /* ── Danh sách thẻ màu sắc kèm ảnh thumbnail (AnhBienThe || sanpham.Anh) ── */
+  const colorOptions = React.useMemo(() => {
+    const fallbackImage = product?.Anh || "";
+    if (variants.length > 0) {
+      const map = new Map();
+      variants.forEach((v) => {
+        const colorName = v.MauSac !== null && v.MauSac !== undefined ? String(v.MauSac).trim() : "";
+        if (!colorName) return;
+        const key = normalizeAttr(colorName);
+        const variantImg =
+          v.AnhBienThe !== null && v.AnhBienThe !== undefined && String(v.AnhBienThe).trim() !== ""
+            ? String(v.AnhBienThe).trim()
+            : null;
+        const stock = Number(v.TonKho) || 0;
+        const available = stock > 0 && v.TrangThai !== "HetHang" && v.TrangThai !== "NgungBan";
+
+        if (!map.has(key)) {
+          map.set(key, {
+            name: colorName,
+            image: variantImg || fallbackImage,
+            hasStock: available,
+          });
+        } else {
+          const existing = map.get(key);
+          if (
+            variantImg &&
+            (!existing.image ||
+              existing.image === fallbackImage ||
+              (activeStorage && normalizeAttr(v.DungLuong) === normalizeAttr(activeStorage)))
+          ) {
+            existing.image = variantImg;
+          }
+          if (available) existing.hasStock = true;
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    if (product?.MauSac) {
+      return product.MauSac
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map((colorName) => ({
+          name: colorName,
+          image: fallbackImage,
+          hasStock: (Number(product?.TonKho) || 0) > 0,
+        }));
+    }
+
+    return [];
+  }, [variants, product, activeStorage]);
+
   // Tìm chính xác MaBienThe khớp Dung lượng + Màu sắc đang chọn
   const selectedVariant = React.useMemo(() => {
     if (variants.length === 0) return null;
+
+    // Khi sản phẩm thuộc NhomSanPham (mỗi MaSanPham là 1 dung lượng riêng), ưu tiên khớp theo MauSac
+    if (siblingVersions.length > 0) {
+      if (activeColor) {
+        const byColor = variants.find((v) => normalizeAttr(v.MauSac) === normalizeAttr(activeColor));
+        if (byColor) return byColor;
+      }
+      return variants[0] || null;
+    }
+
     const hasStorageOptions = storageList.length > 0;
     const hasColorOptions = colorList.length > 0;
 
@@ -376,11 +471,11 @@ const ProductDetailPage = () => {
         (!hasColorOptions || normalizeAttr(v.MauSac) === wantColor)
     );
     return exact || null;
-  }, [variants, storageList, colorList, activeStorage, activeColor]);
+  }, [variants, siblingVersions, storageList, colorList, activeStorage, activeColor]);
 
   const hasVariantMatrix = variants.length > 0;
   const allOptionsSelected =
-    (storageList.length === 0 || Boolean(activeStorage)) &&
+    (siblingVersions.length > 0 || storageList.length === 0 || Boolean(activeStorage)) &&
     (colorList.length === 0 || Boolean(activeColor));
 
   // Giá bán & Tồn kho thực tế của biến thể đang chọn (fallback về sản phẩm cha nếu không có biến thể)
@@ -406,6 +501,9 @@ const ProductDetailPage = () => {
         : (product?.TonKho ?? 0) <= 0
     : (product?.TonKho ?? 0) <= 0;
 
+  // Ảnh chính hiển thị (đổi ngay lập tức khi chọn màu sắc; mặc định là ảnh gốc sản phẩm)
+  const mainDisplayImage = activeImage || product?.Anh || "";
+
   // Tự động điều chỉnh số lượng khi đổi sang biến thể có tồn kho thấp hơn
   useEffect(() => {
     if (displayStock <= 0) {
@@ -415,35 +513,82 @@ const ProductDetailPage = () => {
     }
   }, [displayStock, selectedVariant?.MaBienThe]);
 
-  // Helper kiểm tra tồn kho / giá theo từng lựa chọn Dung lượng & Màu sắc
+  // Chuyển toàn bộ trang sang phiên bản dung lượng khác cùng NhomSanPham
+  const handleSelectSiblingVersion = useCallback(
+    (version) => {
+      if (!version?.MaSanPham) return;
+      if (Number(version.MaSanPham) === Number(product?.MaSanPham)) return;
+      navigate(`/products/${version.MaSanPham}`);
+    },
+    [navigate, product]
+  );
+
+  // Chọn dung lượng (fallback cho sản phẩm chưa tách NhomSanPham)
+  const handleSelectStorage = useCallback(
+    (rom) => {
+      setSelectedStorage(rom);
+      if (variants.length > 0) {
+        const matchedWithColor = variants.find(
+          (v) =>
+            normalizeAttr(v.DungLuong) === normalizeAttr(rom) &&
+            activeColor &&
+            normalizeAttr(v.MauSac) === normalizeAttr(activeColor)
+        );
+        const fallback =
+          matchedWithColor ||
+          variants.find((v) => normalizeAttr(v.DungLuong) === normalizeAttr(rom));
+        if (fallback) {
+          if (fallback.MauSac) setSelectedColor(fallback.MauSac);
+          setActiveImage(fallback.AnhBienThe || product?.Anh || "");
+          setMainImageError(false);
+        }
+      }
+    },
+    [variants, activeColor, product]
+  );
+
+  // Chọn màu sắc (CellphoneS style: đổi viền nổi bật + đổi ngay ảnh chính sang ảnh màu vừa chọn)
+  const handleSelectColor = useCallback(
+    (option) => {
+      setSelectedColor(option.name);
+      setActiveImage(option.image || product?.Anh || "");
+      setMainImageError(false);
+      setZoomActive(false);
+
+      // Fallback cho sản phẩm chưa dùng NhomSanPham: đồng bộ dung lượng nếu màu hiện tại chỉ có ở dung lượng khác
+      if (siblingVersions.length === 0 && variants.length > 0 && activeStorage) {
+        const existsInStorage = variants.some(
+          (v) =>
+            normalizeAttr(v.MauSac) === normalizeAttr(option.name) &&
+            normalizeAttr(v.DungLuong) === normalizeAttr(activeStorage)
+        );
+        if (!existsInStorage) {
+          const fallbackVariant = variants.find(
+            (v) => normalizeAttr(v.MauSac) === normalizeAttr(option.name)
+          );
+          if (fallbackVariant?.DungLuong) {
+            setSelectedStorage(fallbackVariant.DungLuong);
+          }
+        }
+      }
+    },
+    [product, siblingVersions, variants, activeStorage]
+  );
+
+  // Helper kiểm tra tồn kho / giá theo từng lựa chọn Dung lượng (fallback)
   const getStorageMeta = useCallback(
     (rom) => {
-      if (!hasVariantMatrix) return { minPrice: null, totalStock: product?.TonKho ?? 0 };
+      if (!hasVariantMatrix) return { minPrice: Number(product?.Gia) || null, totalStock: product?.TonKho ?? 0 };
       const matched = variants.filter((v) => normalizeAttr(v.DungLuong) === normalizeAttr(rom));
       if (matched.length === 0) return { minPrice: null, totalStock: 0 };
       const prices = matched.map((v) => Number(v.GiaBan) || 0).filter((p) => p > 0);
       const totalStock = matched.reduce((sum, v) => sum + (Number(v.TonKho) || 0), 0);
       return {
-        minPrice: prices.length > 0 ? Math.min(...prices) : null,
+        minPrice: prices.length > 0 ? Math.min(...prices) : (Number(product?.Gia) || null),
         totalStock,
       };
     },
     [hasVariantMatrix, variants, product]
-  );
-
-  const getColorMeta = useCallback(
-    (color) => {
-      if (!hasVariantMatrix) return { stock: product?.TonKho ?? 0, exists: true };
-      const matched = variants.filter(
-        (v) =>
-          normalizeAttr(v.MauSac) === normalizeAttr(color) &&
-          (!activeStorage || normalizeAttr(v.DungLuong) === normalizeAttr(activeStorage))
-      );
-      if (matched.length === 0) return { stock: 0, exists: false };
-      const totalStock = matched.reduce((sum, v) => sum + (Number(v.TonKho) || 0), 0);
-      return { stock: totalStock, exists: true };
-    },
-    [hasVariantMatrix, variants, activeStorage, product]
   );
 
   // Lọc các mã voucher đang áp dụng được cho sản phẩm theo mức giá hiện tại
@@ -503,8 +648,8 @@ const ProductDetailPage = () => {
       return;
     }
 
-    const hasStorage = storageList.length > 0;
-    const hasColor = colorList.length > 0;
+    const hasStorage = siblingVersions.length === 0 && storageList.length > 0;
+    const hasColor = colorOptions.length > 0;
     if ((hasStorage && !selectedStorage) || (hasColor && !selectedColor)) {
       toast.error("Vui lòng chọn Dung lượng và Màu sắc sản phẩm", { id: "variant-required" });
       return;
@@ -517,8 +662,8 @@ const ProductDetailPage = () => {
         MaSanPham: product.MaSanPham,
         MaBienThe: selectedVariant?.MaBienThe || null,
         SoLuong: quantity,
-        DungLuong: selectedStorage,
-        MauSac: selectedColor,
+        DungLuong: selectedStorage || product?.DungLuong || "",
+        MauSac: selectedColor || product?.MauSac || "",
       };
       const result = await addToCart(payload);
       if (result.success) {
@@ -540,8 +685,8 @@ const ProductDetailPage = () => {
       return;
     }
 
-    const hasStorage = storageList.length > 0;
-    const hasColor = colorList.length > 0;
+    const hasStorage = siblingVersions.length === 0 && storageList.length > 0;
+    const hasColor = colorOptions.length > 0;
     if ((hasStorage && !selectedStorage) || (hasColor && !selectedColor)) {
       toast.error("Vui lòng chọn Dung lượng và Màu sắc sản phẩm", { id: "variant-required" });
       return;
@@ -554,8 +699,8 @@ const ProductDetailPage = () => {
         MaSanPham: product.MaSanPham,
         MaBienThe: selectedVariant?.MaBienThe || null,
         SoLuong: quantity,
-        DungLuong: selectedStorage,
-        MauSac: selectedColor,
+        DungLuong: selectedStorage || product?.DungLuong || "",
+        MauSac: selectedColor || product?.MauSac || "",
       };
       const result = await addToCart(payload);
       if (result.success) {
@@ -580,7 +725,7 @@ const ProductDetailPage = () => {
     });
   };
 
-  if (loading) return <SkeletonLoader />;
+  if (loading && !product) return <SkeletonLoader />;
 
   if (error) {
     return (
@@ -631,10 +776,14 @@ const ProductDetailPage = () => {
         onClose={() => setShowSpecDrawer(false)}
         specGroups={specGroups}
         productName={product.TenSanPham}
-        productImage={product.Anh}
+        productImage={mainDisplayImage || product.Anh}
       />
 
-      <main className="flex-1 w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+      <main
+        className={`flex-1 w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-12 transition-opacity duration-200 ${
+          loading ? "opacity-60 pointer-events-none" : "opacity-100"
+        }`}
+      >
 
         {/* ── Breadcrumb: Trang chủ > Sản phẩm > Tên SP ── */}
         <div className="max-w-container-max mx-auto w-full pb-unit-sm">
@@ -666,14 +815,15 @@ const ProductDetailPage = () => {
               {/* Subtle gradient overlay */}
               <div className="absolute inset-0 bg-gradient-to-br from-blue-50/30 via-transparent to-indigo-50/20 pointer-events-none" />
 
-              {product.Anh ? (
+              {mainDisplayImage && !mainImageError ? (
                 <img
-                  src={product.Anh}
-                  alt={product.TenSanPham}
+                  key={mainDisplayImage}
+                  src={mainDisplayImage}
+                  alt={activeColor ? `${product.TenSanPham} - ${activeColor}` : product.TenSanPham}
                   className={`w-full h-full object-contain p-10 transition-all duration-500 ${
                     zoomActive ? "scale-125" : "scale-100 group-hover:scale-105"
                   }`}
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                  onError={() => setMainImageError(true)}
                 />
               ) : (
                 <PackageCheck className="w-24 h-24 text-slate-200" />
@@ -755,49 +905,342 @@ const ProductDetailPage = () => {
           {/* Cột Phải: Chi tiết + CTA */}
           <div className="space-y-6">
 
-            {/* Tên + Trạng thái tồn kho theo biến thể */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                {isOutOfStock ? (
+            {/* Tên sản phẩm */}
+            <div className="space-y-2.5">
+              {isOutOfStock && (
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-600 border border-red-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />
                     Tạm hết hàng phiên bản này
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                    Còn hàng ({displayStock} sản phẩm)
-                  </span>
-                )}
-                {selectedVariant?.MaSKU && (
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                    SKU: {selectedVariant.MaSKU}
-                  </span>
-                )}
-              </div>
+                </div>
+              )}
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight tracking-tight">
                 {product.TenSanPham}
               </h1>
             </div>
 
-            {/* Giá bán theo biến thể */}
-            <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50/50 border border-blue-100 space-y-1.5">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap">
-                <p className="text-3xl sm:text-4xl font-black text-blue-600 leading-tight tabular-nums">
-                  {formatVND(displayPrice)}
-                </p>
-                {selectedVariant && (activeStorage || activeColor) && (
-                  <span className="text-xs font-medium text-slate-500">
-                    Phiên bản:{" "}
-                    <strong className="text-slate-700">
-                      {[activeStorage, activeColor].filter(Boolean).join(" • ")}
-                    </strong>
-                  </span>
+            {/* Giá bán */}
+            <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50/50 border border-blue-100">
+              <p className="text-3xl sm:text-4xl font-black text-blue-600 leading-tight tabular-nums">
+                {formatVND(displayPrice)}
+              </p>
+            </div>
+
+            {/* Chọn Dung lượng (CellphoneS Style — ưu tiên siblingVersions cùng NhomSanPham) */}
+            {siblingVersions.length > 0 ? (
+              <div className="space-y-3" id="product-storage-selector">
+                <div className="flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-[#d70018] shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-800">Dung lượng</h3>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {siblingVersions.map((version) => {
+                    const isSelected = Number(version.MaSanPham) === Number(product.MaSanPham);
+                    const label = version.DungLuong || version.TenSanPham;
+                    return (
+                      <button
+                        key={version.MaSanPham}
+                        type="button"
+                        onClick={() => handleSelectSiblingVersion(version)}
+                        className={`relative flex flex-col items-center justify-center px-3 py-2.5 rounded-xl border-2 text-center transition-all duration-200 overflow-hidden ${
+                          isSelected
+                            ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
+                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="absolute top-0 right-0 w-5 h-5 bg-[#d70018] text-white rounded-bl-lg flex items-center justify-center">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+                        <span
+                          className={`text-sm font-bold leading-snug ${
+                            isSelected ? "text-[#d70018]" : "text-slate-900"
+                          }`}
+                        >
+                          {label}
+                        </span>
+                        <span
+                          className={`text-xs font-medium mt-0.5 tabular-nums ${
+                            isSelected ? "text-slate-700" : "text-slate-500"
+                          }`}
+                        >
+                          {formatVND(version.Gia)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : storageList.length > 0 ? (
+              <div className="space-y-3" id="product-storage-selector">
+                <div className="flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-[#d70018] shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-800">Dung lượng</h3>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {storageList.map((rom) => {
+                    const isSelected = normalizeAttr(activeStorage) === normalizeAttr(rom);
+                    const { minPrice } = getStorageMeta(rom);
+                    return (
+                      <button
+                        key={rom}
+                        type="button"
+                        onClick={() => handleSelectStorage(rom)}
+                        className={`relative flex flex-col items-center justify-center px-3 py-2.5 rounded-xl border-2 text-center transition-all duration-200 overflow-hidden ${
+                          isSelected
+                            ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
+                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="absolute top-0 right-0 w-5 h-5 bg-[#d70018] text-white rounded-bl-lg flex items-center justify-center">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+                        <span
+                          className={`text-sm font-bold leading-snug ${
+                            isSelected ? "text-[#d70018]" : "text-slate-900"
+                          }`}
+                        >
+                          {rom}
+                        </span>
+                        {minPrice !== null && (
+                          <span
+                            className={`text-xs font-medium mt-0.5 tabular-nums ${
+                              isSelected ? "text-slate-700" : "text-slate-500"
+                            }`}
+                          >
+                            {formatVND(minPrice)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Chọn Màu sắc (Style CellphoneS: thẻ ngang gồm Ảnh thumbnail bên trái + Tên màu in đậm bên phải, KHÔNG giá) */}
+            {colorOptions.length > 0 && (
+              <div className="space-y-3" id="product-color-selector">
+                <div className="flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-[#d70018] shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-800">Màu sắc</h3>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {colorOptions.map((colorOption) => {
+                    const isSelected = normalizeAttr(activeColor) === normalizeAttr(colorOption.name);
+                    return (
+                      <button
+                        key={colorOption.name}
+                        type="button"
+                        onClick={() => handleSelectColor(colorOption)}
+                        className={`relative flex items-center gap-2.5 p-2 rounded-xl border-2 text-left transition-all duration-200 overflow-hidden ${
+                          isSelected
+                            ? "border-[#d70018] bg-red-50/40 ring-1 ring-[#d70018]/15 shadow-sm"
+                            : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/60"
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="absolute top-0 right-0 w-5 h-5 bg-[#d70018] text-white rounded-bl-lg flex items-center justify-center">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+                        {/* Bên trái thẻ: Ảnh thumbnail màu sắc (AnhBienThe || sanpham.Anh) */}
+                        <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden shrink-0">
+                          {colorOption.image ? (
+                            <img
+                              src={colorOption.image}
+                              alt={colorOption.name}
+                              className="w-full h-full object-contain p-0.5"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <PackageCheck className="w-5 h-5 text-slate-300" />
+                          )}
+                        </div>
+                        {/* Bên phải thẻ: Chỉ hiển thị Tên màu sắc in đậm */}
+                        <span
+                          className={`text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 pr-3 ${
+                            isSelected ? "text-[#d70018]" : "text-slate-800"
+                          }`}
+                        >
+                          {colorOption.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Số lượng */}
+            <div className="flex items-center gap-4 flex-wrap">
+              <span className="text-sm font-medium text-slate-600 shrink-0">Số lượng:</span>
+              <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                <button
+                  type="button"
+                  id="btn-qty-decrease"
+                  onClick={() => handleQtyChange(-1)}
+                  disabled={quantity <= 1 || isOutOfStock}
+                  className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-12 text-center text-sm font-bold text-slate-800 select-none tabular-nums">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  id="btn-qty-increase"
+                  onClick={() => handleQtyChange(1)}
+                  disabled={quantity >= displayStock || isOutOfStock}
+                  className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {isOutOfStock && (
+                <span className="text-xs text-rose-600 font-semibold">
+                  Phiên bản này hiện đã hết hàng
+                </span>
+              )}
+            </div>
+
+            {/* CTA Buttons */}
+            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <button
+                id="btn-add-to-cart"
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isOutOfStock || addingToCart || buyingNow}
+                className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl text-sm font-bold transition-all duration-200 border ${
+                  isOutOfStock
+                    ? "bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed"
+                    : "bg-white hover:bg-blue-50 border-blue-200 hover:border-blue-400 text-blue-600 hover:text-blue-700 shadow-sm active:scale-[0.98]"
+                } disabled:opacity-75 disabled:cursor-not-allowed`}
+              >
+                {addingToCart ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : isOutOfStock ? (
+                  <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
+                ) : (
+                  <ShoppingCart className="w-5 h-5" />
                 )}
+                <span>
+                  {isOutOfStock
+                    ? "Tạm hết hàng phiên bản này"
+                    : addingToCart
+                      ? "Đang Thêm..."
+                      : "Thêm Vào Giỏ"}
+                </span>
+              </button>
+
+              <button
+                id="btn-buy-now"
+                type="button"
+                onClick={handleBuyNow}
+                disabled={isOutOfStock || addingToCart || buyingNow}
+                className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl text-sm font-bold transition-all duration-200 ${
+                  isOutOfStock
+                    ? "bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 hover:shadow-blue-500/30 active:scale-[0.98]"
+                } disabled:opacity-60 disabled:cursor-not-allowed`}
+              >
+                {buyingNow ? <Loader2 className="w-5 h-5 animate-spin" /> : <Zap className="w-5 h-5" />}
+                <span>{buyingNow ? "Đang Xử Lý..." : "Mua Ngay"}</span>
+                {!isOutOfStock && !buyingNow && <ArrowRight className="w-4 h-4" />}
+              </button>
+
+              {/* Nhóm Nút Yêu thích & So sánh */}
+              <div className="flex items-center gap-3">
+                {/* Nút Yêu thích */}
+                <button
+                  type="button"
+                  id="btn-wishlist-detail"
+                  onClick={() => product && toggleWishlist(product)}
+                  className={`flex-1 sm:flex-none w-full sm:w-14 h-14 rounded-xl border flex items-center justify-center transition-all duration-200 active:scale-95 ${
+                    isFavorite
+                      ? "bg-rose-50 border-rose-200 text-[#fe2c55] shadow-sm"
+                      : "bg-white border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-[#fe2c55]"
+                  }`}
+                  title={isFavorite ? "Đã yêu thích (Click để bỏ)" : "Thêm vào yêu thích"}
+                  aria-label="Yêu thích"
+                >
+                  <Heart
+                    key={isFavorite ? "liked" : "unliked"}
+                    className={`w-6 h-6 transition-transform duration-200 ${
+                      isFavorite
+                        ? "text-[#fe2c55] fill-[#fe2c55] animate-tiktok-heart"
+                        : "text-slate-500 hover:text-[#fe2c55]"
+                    }`}
+                  />
+                  <span className="sm:hidden ml-2 text-sm font-semibold">
+                    {isFavorite ? "Đã yêu thích" : "Yêu thích"}
+                  </span>
+                </button>
+
+                {/* Nút Thêm vào so sánh */}
+                <button
+                  type="button"
+                  id="btn-compare-detail"
+                  onClick={() => product && toggleCompare(product)}
+                  className={`flex-1 sm:flex-none w-full sm:w-14 h-14 rounded-xl border flex items-center justify-center transition-all shrink-0 active:scale-95 ${
+                    product && isInCompare(product.MaSanPham)
+                      ? "bg-blue-50 border-blue-400 text-blue-600 shadow-sm"
+                      : "bg-white border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-blue-600"
+                  }`}
+                  title={product && isInCompare(product.MaSanPham) ? "Đã thêm vào so sánh (Click để bỏ)" : "Thêm vào so sánh"}
+                  aria-label="So sánh"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                  <span className="sm:hidden ml-2 text-sm font-semibold">So sánh</span>
+                </button>
               </div>
             </div>
 
-            {/* Khối "Ưu đãi & Mã giảm giá khả dụng" ngay dưới giá bán */}
+            {/* Login hint */}
+            {!isAuthenticated && (
+              <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-100 text-xs text-amber-700">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                <span>
+                  Bạn cần{" "}
+                  <Link to="/login" className="font-bold underline hover:text-amber-900 transition-colors">
+                    đăng nhập
+                  </Link>{" "}
+                  để thêm vào giỏ hoặc mua ngay. Thao tác sẽ được ghi nhớ tự động.
+                </span>
+              </div>
+            )}
+
+            {/* Cam kết dịch vụ */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                { icon: Shield, label: "100% Chính hãng", sub: "Bảo hành Apple/NSX", bg: "bg-blue-50", color: "text-blue-600", border: "border-blue-100" },
+                { icon: RotateCcw, label: "30 ngày 1 đổi 1", sub: "Lỗi phần cứng", bg: "bg-violet-50", color: "text-violet-600", border: "border-violet-100" },
+                { icon: Truck, label: "Giao hàng 2 giờ", sub: "Nội thành miễn phí", bg: "bg-indigo-50", color: "text-indigo-600", border: "border-indigo-100" },
+                { icon: CreditCard, label: "Trả góp 0%", sub: "6-24 tháng", bg: "bg-emerald-50", color: "text-emerald-600", border: "border-emerald-100" },
+              ].map(({ icon: Icon, label, sub, bg, color, border }) => (
+                <div
+                  key={label}
+                  className={`flex items-center gap-2.5 p-3 rounded-xl border bg-white ${border} transition-colors`}
+                >
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bg}`}>
+                    <Icon className={`w-4 h-4 ${color}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-800 leading-tight">{label}</p>
+                    <p className="text-[10px] text-slate-400 leading-tight mt-0.5">{sub}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Khối "Ưu đãi & Mã giảm giá khả dụng" nằm ngay bên dưới Cam kết dịch vụ */}
             <div
               id="product-vouchers-box"
               className="rounded-2xl bg-gradient-to-br from-orange-50/80 via-white to-amber-50/50 border border-orange-200/80 shadow-sm overflow-hidden"
@@ -946,286 +1389,6 @@ const ProductDetailPage = () => {
                 )}
               </div>
             </div>
-
-            {/* Chọn Phiên bản (Dung lượng) */}
-            {storageList.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-blue-500 shrink-0" />
-                  <h3 className="text-sm font-semibold text-slate-700">Dung lượng</h3>
-                  {activeStorage && (
-                    <span className="ml-auto px-3 py-0.5 text-xs font-medium bg-blue-50 text-blue-600 rounded-full border border-blue-100">
-                      {activeStorage}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {storageList.map((rom) => {
-                    const isSelected = activeStorage === rom;
-                    const { minPrice, totalStock } = getStorageMeta(rom);
-                    const romSoldOut = hasVariantMatrix && totalStock <= 0;
-                    return (
-                      <button
-                        key={rom}
-                        type="button"
-                        onClick={() => setSelectedStorage(rom)}
-                        className={`flex flex-col items-start px-4 py-2.5 rounded-xl border text-sm font-medium transition-all duration-200 ${
-                          isSelected
-                            ? "bg-blue-600 border-blue-600 text-white shadow-sm shadow-blue-500/20"
-                            : romSoldOut
-                              ? "bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300"
-                              : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-600"
-                        }`}
-                      >
-                        <span className="flex items-center gap-1.5 font-bold">
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                          <span>{rom}</span>
-                          {romSoldOut && (
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                                isSelected ? "bg-white/20 text-white" : "bg-rose-50 text-rose-500"
-                              }`}
-                            >
-                              Hết hàng
-                            </span>
-                          )}
-                        </span>
-                        {minPrice !== null && (
-                          <span
-                            className={`text-[11px] mt-0.5 tabular-nums ${
-                              isSelected ? "text-blue-100" : "text-slate-400"
-                            }`}
-                          >
-                            {formatVND(minPrice)}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Chọn Màu sắc */}
-            {colorList.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-blue-500 shrink-0" />
-                  <h3 className="text-sm font-semibold text-slate-700">Màu sắc</h3>
-                  {activeColor && (
-                    <span className="ml-auto px-3 py-0.5 text-xs font-medium bg-blue-50 text-blue-600 rounded-full border border-blue-100">
-                      {activeColor}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {colorList.map((color) => {
-                    const isSelected = activeColor === color;
-                    const { stock: colorStock, exists: colorExists } = getColorMeta(color);
-                    const colorSoldOut = hasVariantMatrix && (!colorExists || colorStock <= 0);
-                    return (
-                      <button
-                        key={color}
-                        type="button"
-                        onClick={() => setSelectedColor(color)}
-                        className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-all duration-200 ${
-                          isSelected
-                            ? colorSoldOut
-                              ? "bg-slate-800 border-slate-800 text-white shadow-sm"
-                              : "bg-blue-600 border-blue-600 text-white shadow-sm shadow-blue-500/20"
-                            : colorSoldOut
-                              ? "bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300"
-                              : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-600"
-                        }`}
-                      >
-                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        <span className={colorSoldOut && !isSelected ? "line-through decoration-slate-300" : ""}>
-                          {color}
-                        </span>
-                        {colorSoldOut && (
-                          <span
-                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                              isSelected ? "bg-rose-500/90 text-white" : "bg-rose-50 text-rose-500"
-                            }`}
-                          >
-                            Hết
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Số lượng */}
-            <div className="flex items-center gap-4 flex-wrap">
-              <span className="text-sm font-medium text-slate-600 shrink-0">Số lượng:</span>
-              <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                <button
-                  type="button"
-                  id="btn-qty-decrease"
-                  onClick={() => handleQtyChange(-1)}
-                  disabled={quantity <= 1 || isOutOfStock}
-                  className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="w-12 text-center text-sm font-bold text-slate-800 select-none tabular-nums">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  id="btn-qty-increase"
-                  onClick={() => handleQtyChange(1)}
-                  disabled={quantity >= displayStock || isOutOfStock}
-                  className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <span className="text-xs text-slate-500">
-                {isOutOfStock ? (
-                  <span className="text-rose-600 font-semibold">Phiên bản này hiện đã hết hàng</span>
-                ) : (
-                  <>
-                    Còn <strong className="text-slate-700">{displayStock}</strong> sản phẩm có sẵn
-                  </>
-                )}
-              </span>
-            </div>
-
-            {/* CTA Buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
-              <button
-                id="btn-add-to-cart"
-                type="button"
-                onClick={handleAddToCart}
-                disabled={isOutOfStock || addingToCart || buyingNow}
-                className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl text-sm font-bold transition-all duration-200 border ${
-                  isOutOfStock
-                    ? "bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed"
-                    : "bg-white hover:bg-blue-50 border-blue-200 hover:border-blue-400 text-blue-600 hover:text-blue-700 shadow-sm active:scale-[0.98]"
-                } disabled:opacity-75 disabled:cursor-not-allowed`}
-              >
-                {addingToCart ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : isOutOfStock ? (
-                  <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
-                ) : (
-                  <ShoppingCart className="w-5 h-5" />
-                )}
-                <span>
-                  {isOutOfStock
-                    ? "Tạm hết hàng phiên bản này"
-                    : addingToCart
-                      ? "Đang Thêm..."
-                      : "Thêm Vào Giỏ"}
-                </span>
-              </button>
-
-              <button
-                id="btn-buy-now"
-                type="button"
-                onClick={handleBuyNow}
-                disabled={isOutOfStock || addingToCart || buyingNow}
-                className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl text-sm font-bold transition-all duration-200 ${
-                  isOutOfStock
-                    ? "bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed"
-                    : "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20 hover:shadow-blue-500/30 active:scale-[0.98]"
-                } disabled:opacity-60 disabled:cursor-not-allowed`}
-              >
-                {buyingNow ? <Loader2 className="w-5 h-5 animate-spin" /> : <Zap className="w-5 h-5" />}
-                <span>{buyingNow ? "Đang Xử Lý..." : "Mua Ngay"}</span>
-                {!isOutOfStock && !buyingNow && <ArrowRight className="w-4 h-4" />}
-              </button>
-
-              {/* Nhóm Nút Yêu thích & So sánh */}
-              <div className="flex items-center gap-3">
-                {/* Nút Yêu thích */}
-                <button
-                  type="button"
-                  id="btn-wishlist-detail"
-                  onClick={() => product && toggleWishlist(product)}
-                  className={`flex-1 sm:flex-none w-full sm:w-14 h-14 rounded-xl border flex items-center justify-center transition-all duration-200 active:scale-95 ${
-                    isFavorite
-                      ? "bg-rose-50 border-rose-200 text-[#fe2c55] shadow-sm"
-                      : "bg-white border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-[#fe2c55]"
-                  }`}
-                  title={isFavorite ? "Đã yêu thích (Click để bỏ)" : "Thêm vào yêu thích"}
-                  aria-label="Yêu thích"
-                >
-                  <Heart
-                    key={isFavorite ? "liked" : "unliked"}
-                    className={`w-6 h-6 transition-transform duration-200 ${
-                      isFavorite
-                        ? "text-[#fe2c55] fill-[#fe2c55] animate-tiktok-heart"
-                        : "text-slate-500 hover:text-[#fe2c55]"
-                    }`}
-                  />
-                  <span className="sm:hidden ml-2 text-sm font-semibold">
-                    {isFavorite ? "Đã yêu thích" : "Yêu thích"}
-                  </span>
-                </button>
-
-                {/* Nút Thêm vào so sánh */}
-                <button
-                  type="button"
-                  id="btn-compare-detail"
-                  onClick={() => product && toggleCompare(product)}
-                  className={`flex-1 sm:flex-none w-full sm:w-14 h-14 rounded-xl border flex items-center justify-center transition-all shrink-0 active:scale-95 ${
-                    product && isInCompare(product.MaSanPham)
-                      ? "bg-blue-50 border-blue-400 text-blue-600 shadow-sm"
-                      : "bg-white border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-blue-600"
-                  }`}
-                  title={product && isInCompare(product.MaSanPham) ? "Đã thêm vào so sánh (Click để bỏ)" : "Thêm vào so sánh"}
-                  aria-label="So sánh"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                  </svg>
-                  <span className="sm:hidden ml-2 text-sm font-semibold">So sánh</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Login hint */}
-            {!isAuthenticated && (
-              <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-100 text-xs text-amber-700">
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
-                <span>
-                  Bạn cần{" "}
-                  <Link to="/login" className="font-bold underline hover:text-amber-900 transition-colors">
-                    đăng nhập
-                  </Link>{" "}
-                  để thêm vào giỏ hoặc mua ngay. Thao tác sẽ được ghi nhớ tự động.
-                </span>
-              </div>
-            )}
-
-            {/* Cam kết dịch vụ */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { icon: Shield, label: "100% Chính hãng", sub: "Bảo hành Apple/NSX", bg: "bg-blue-50", color: "text-blue-600", border: "border-blue-100" },
-                { icon: RotateCcw, label: "30 ngày 1 đổi 1", sub: "Lỗi phần cứng", bg: "bg-violet-50", color: "text-violet-600", border: "border-violet-100" },
-                { icon: Truck, label: "Giao hàng 2 giờ", sub: "Nội thành miễn phí", bg: "bg-indigo-50", color: "text-indigo-600", border: "border-indigo-100" },
-                { icon: CreditCard, label: "Trả góp 0%", sub: "6-24 tháng", bg: "bg-emerald-50", color: "text-emerald-600", border: "border-emerald-100" },
-              ].map(({ icon: Icon, label, sub, bg, color, border }) => (
-                <div
-                  key={label}
-                  className={`flex items-center gap-2.5 p-3 rounded-xl border bg-white ${border} transition-colors`}
-                >
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bg}`}>
-                    <Icon className={`w-4 h-4 ${color}`} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-800 leading-tight">{label}</p>
-                    <p className="text-[10px] text-slate-400 leading-tight mt-0.5">{sub}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
 
           </div>
         </section>

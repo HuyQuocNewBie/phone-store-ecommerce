@@ -215,9 +215,9 @@ const getProductById = async (req, res, next) => {
     product.Gia = Number(product.Gia);
     product.TonKho = Number(product.TonKho);
 
-    // Lấy danh sách biến thể SKU (MaBienThe, MauSac, DungLuong, GiaBan, TonKho) từ sanpham_bienthe
+    // Lấy danh sách biến thể SKU (MaBienThe, MauSac, DungLuong, AnhBienThe, GiaBan, TonKho) từ sanpham_bienthe
     const [variantRows] = await pool.query(
-      `SELECT MaBienThe, MaSanPham, MaSKU, MauSac, DungLuong, GiaBan, TonKho, TrangThai
+      `SELECT MaBienThe, MaSanPham, MaSKU, MauSac, DungLuong, AnhBienThe, GiaBan, TonKho, TrangThai
        FROM sanpham_bienthe
        WHERE MaSanPham = ? AND TrangThai != 'NgungBan'
        ORDER BY MaBienThe ASC`,
@@ -234,10 +234,57 @@ const getProductById = async (req, res, next) => {
       DungLuong: v.DungLuong !== null && v.DungLuong !== undefined && String(v.DungLuong).trim() !== ''
         ? String(v.DungLuong).trim()
         : null,
+      AnhBienThe: v.AnhBienThe !== null && v.AnhBienThe !== undefined && String(v.AnhBienThe).trim() !== ''
+        ? String(v.AnhBienThe).trim()
+        : null,
       GiaBan: Number(v.GiaBan) || 0,
       TonKho: Number(v.TonKho) || 0,
       TrangThai: v.TrangThai || 'DangBan'
     }));
+
+    // Lấy danh sách các phiên bản dung lượng khác cùng NhomSanPham (CellphoneS style)
+    const parseStorageToGB = (dungLuong) => {
+      if (!dungLuong) return Number.MAX_SAFE_INTEGER;
+      const match = String(dungLuong).match(/(\d+(?:\.\d+)?)\s*(TB|GB|MB)/i);
+      if (!match) return Number.MAX_SAFE_INTEGER;
+      const value = parseFloat(match[1]);
+      const unit = match[2].toUpperCase();
+      if (unit === 'TB') return value * 1024;
+      if (unit === 'GB') return value;
+      if (unit === 'MB') return value / 1024;
+      return Number.MAX_SAFE_INTEGER;
+    };
+
+    let siblingVersions = [];
+    const groupCode = product.NhomSanPham !== null && product.NhomSanPham !== undefined
+      ? String(product.NhomSanPham).trim()
+      : '';
+
+    if (groupCode) {
+      const [siblingRows] = await pool.query(
+        `SELECT MaSanPham, TenSanPham, DungLuong, Gia
+         FROM sanpham
+         WHERE NhomSanPham = ? AND TrangThai != 'NgungBan'
+         ORDER BY Gia ASC, MaSanPham ASC`,
+        [groupCode]
+      );
+
+      siblingVersions = siblingRows
+        .map((s) => ({
+          MaSanPham: Number(s.MaSanPham),
+          TenSanPham: s.TenSanPham,
+          DungLuong: s.DungLuong !== null && s.DungLuong !== undefined && String(s.DungLuong).trim() !== ''
+            ? String(s.DungLuong).trim()
+            : null,
+          Gia: Number(s.Gia) || 0
+        }))
+        .sort((a, b) => {
+          const gbDiff = parseStorageToGB(a.DungLuong) - parseStorageToGB(b.DungLuong);
+          if (gbDiff !== 0) return gbDiff;
+          if (a.Gia !== b.Gia) return a.Gia - b.Gia;
+          return a.MaSanPham - b.MaSanPham;
+        });
+    }
 
     // Lấy danh sách thông số kỹ thuật từ bảng thongsokythuat
     const [specRows] = await pool.query(
@@ -279,6 +326,7 @@ const getProductById = async (req, res, next) => {
       ...product,
       variants,
       bienThe: variants,
+      siblingVersions,
       danhSachDungLuong: listDungLuong,
       danhSachMauSac: listMauSac,
       thongsokythuat: specRows
