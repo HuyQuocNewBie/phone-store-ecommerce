@@ -142,11 +142,13 @@ const CartPage = () => {
     (sum, item) => sum + Number(item.Gia) * Number(item.SoLuong),
     0
   );
-  // Phí vận chuyển tạm tính tiêu chuẩn (phí thực tế theo khu vực & hình thức giao sẽ được tính tại trang Thanh toán)
+  // Ở trang Giỏ hàng chưa biết địa chỉ & hình thức nhận hàng -> phí vận chuyển thực tế sẽ tính ở bước Thanh toán.
+  // Giá trị 35000 chỉ dùng làm trần tham chiếu gửi API apply-multi để xác thực mã Freeship & lấy mức giảm tối đa.
   const estimatedShippingFee = selectedItems.length === 0 ? 0 : 35000;
 
-  const totalDiscount = soTienGiamDon + soTienGiamShip;
-  const total = Math.max(0, subtotal + estimatedShippingFee - totalDiscount);
+  const totalDiscount = soTienGiamDon + (appliedFreeShip ? soTienGiamShip : 0);
+  // Tổng thanh toán tạm tính tại Giỏ hàng chỉ tính trên tiền hàng trừ mã giảm giá sản phẩm (không cộng phí ship giả định 35.000đ)
+  const total = Math.max(0, subtotal - soTienGiamDon);
 
   // Áp dụng kết quả từ POST /api/v1/vouchers/apply-multi
   const handleApplyMultiResult = useCallback((data) => {
@@ -745,7 +747,7 @@ const CartPage = () => {
                               {appliedFreeShip.Code}
                             </span>
                             <span className="block text-[11px] text-slate-600 font-semibold">
-                              Giảm phí ship: -{formatVND(soTienGiamShip)}
+                              Giảm phí ship tối đa: -{formatVND(soTienGiamShip)}
                             </span>
                           </div>
                         </div>
@@ -806,13 +808,9 @@ const CartPage = () => {
 
                   {selectedItems.length > 0 && (
                     <div className="flex items-center justify-between">
-                      <span>Phí vận chuyển (tạm tính):</span>
-                      <span
-                        className={`font-semibold ${
-                          estimatedShippingFee === 0 ? 'text-secondary' : 'text-on-surface'
-                        }`}
-                      >
-                        {estimatedShippingFee === 0 ? 'Miễn phí' : formatVND(estimatedShippingFee)}
+                      <span>Phí vận chuyển:</span>
+                      <span className="font-semibold text-on-surface-variant">
+                        Tính ở bước thanh toán
                       </span>
                     </div>
                   )}
@@ -844,7 +842,7 @@ const CartPage = () => {
                         </span>
                       </span>
                       <span className="font-bold shrink-0 ml-2">
-                        -{formatVND(soTienGiamShip)}
+                        Tối đa -{formatVND(soTienGiamShip)}
                       </span>
                     </div>
                   )}

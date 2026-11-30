@@ -83,17 +83,31 @@ const MultiVoucherDrawer = ({
 }) => {
   const [selectedOrderCode, setSelectedOrderCode] = useState('');
   const [selectedShipCode, setSelectedShipCode] = useState('');
-  const [manualCode, setManualCode] = useState('');
-  const [checkingManual, setCheckingManual] = useState(false);
+  const [voucherSearchTerm, setVoucherSearchTerm] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [customVouchers, setCustomVouchers] = useState([]);
+  const [shouldRender, setShouldRender] = useState(isOpen);
+  const [animating, setAnimating] = useState(false);
+
+  // Điều khiển hiệu ứng trượt mượt khi đóng/mở ngăn kéo voucher
+  useEffect(() => {
+    if (isOpen) {
+      setShouldRender(true);
+      const timer = setTimeout(() => setAnimating(true), 15);
+      return () => clearTimeout(timer);
+    } else {
+      setAnimating(false);
+      const timer = setTimeout(() => setShouldRender(false), 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
 
   // Sync draft selections when drawer opens
   useEffect(() => {
     if (isOpen) {
       setSelectedOrderCode(initialGiamGiaDon?.Code || '');
       setSelectedShipCode(initialFreeShip?.Code || '');
-      setManualCode('');
+      setVoucherSearchTerm('');
       // Keep any currently applied custom vouchers visible if not in public list
       const extras = [initialGiamGiaDon, initialFreeShip].filter(
         (v) => v && v.Code && !availableVouchers.some((av) => av.Code === v.Code)
@@ -125,8 +139,22 @@ const MultiVoucherDrawer = ({
     return Array.from(map.values());
   }, [availableVouchers, customVouchers]);
 
+  const normalizedSearchTerm = voucherSearchTerm.trim().toLowerCase();
+
+  const matchesSearch = (v) => {
+    if (!normalizedSearchTerm) return true;
+    const code = String(v.Code || '').toLowerCase();
+    const headline = String(getVoucherHeadline(v) || '').toLowerCase();
+    const desc = String(v.MoTa || v.TenVoucher || '').toLowerCase();
+    return (
+      code.includes(normalizedSearchTerm) ||
+      headline.includes(normalizedSearchTerm) ||
+      desc.includes(normalizedSearchTerm)
+    );
+  };
+
   const orderVouchers = useMemo(() => {
-    const list = mergedVouchers.filter((v) => !isFreeShipVoucher(v));
+    const list = mergedVouchers.filter((v) => !isFreeShipVoucher(v) && matchesSearch(v));
     // Sort eligible first, then higher value
     return list.sort((a, b) => {
       const aElig = orderSubtotal >= Number(a.GiaTriToiThieu || 0) ? 1 : 0;
@@ -134,79 +162,26 @@ const MultiVoucherDrawer = ({
       if (bElig !== aElig) return bElig - aElig;
       return Number(b.GiaTriGiam || 0) - Number(a.GiaTriGiam || 0);
     });
-  }, [mergedVouchers, orderSubtotal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedVouchers, orderSubtotal, normalizedSearchTerm]);
 
   const freeShipVouchers = useMemo(() => {
-    const list = mergedVouchers.filter((v) => isFreeShipVoucher(v));
+    const list = mergedVouchers.filter((v) => isFreeShipVoucher(v) && matchesSearch(v));
     return list.sort((a, b) => {
       const aElig = orderSubtotal >= Number(a.GiaTriToiThieu || 0) ? 1 : 0;
       const bElig = orderSubtotal >= Number(b.GiaTriToiThieu || 0) ? 1 : 0;
       if (bElig !== aElig) return bElig - aElig;
       return Number(b.GiaTriGiam || 0) - Number(a.GiaTriGiam || 0);
     });
-  }, [mergedVouchers, orderSubtotal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedVouchers, orderSubtotal, normalizedSearchTerm]);
 
   const selectedCount = (selectedOrderCode ? 1 : 0) + (selectedShipCode ? 1 : 0);
 
-  // Nhập mã thủ công trong drawer
-  const handleManualAdd = async () => {
-    const code = manualCode.trim().toUpperCase();
-    if (!code) {
-      toast.error('Vui lòng nhập mã giảm giá');
-      return;
-    }
-
-    // Kiểm tra nhanh trong danh sách có sẵn
-    const localMatch = mergedVouchers.find((v) => String(v.Code).toUpperCase() === code);
-    if (localMatch) {
-      const minReq = Number(localMatch.GiaTriToiThieu || 0);
-      if (orderSubtotal < minReq) {
-        toast.error(
-          `Mua thêm ${formatVND(minReq - orderSubtotal)} để sử dụng mã ${localMatch.Code}`
-        );
-        return;
-      }
-      if (isFreeShipVoucher(localMatch)) {
-        setSelectedShipCode(localMatch.Code);
-      } else {
-        setSelectedOrderCode(localMatch.Code);
-      }
-      setManualCode('');
-      toast.success(`Đã chọn mã ${localMatch.Code}. Bấm "Áp dụng" để xác nhận!`);
-      return;
-    }
-
-    // Nếu mã không có trong danh sách public -> xác thực trực tiếp qua API
-    setCheckingManual(true);
-    try {
-      const res = await api.post('/vouchers/apply-multi', {
-        codes: [code],
-        tongTienHang: orderSubtotal,
-        phiShip: Number(shippingFee) || 0
-      });
-
-      if (res.data?.success && res.data.data) {
-        const applied = res.data.data.appliedVouchers?.[0];
-        if (applied) {
-          setCustomVouchers((prev) =>
-            prev.some((v) => v.Code === applied.Code) ? prev : [applied, ...prev]
-          );
-          if (isFreeShipVoucher(applied)) {
-            setSelectedShipCode(applied.Code);
-          } else {
-            setSelectedOrderCode(applied.Code);
-          }
-          setManualCode('');
-          toast.success(`Đã tìm thấy và chọn mã ${applied.Code}!`);
-        }
-      } else {
-        toast.error(res.data?.message || 'Mã giảm giá không hợp lệ');
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Mã giảm giá không tồn tại hoặc không đủ điều kiện');
-    } finally {
-      setCheckingManual(false);
-    }
+  // Tìm kiếm / lọc danh sách mã trong drawer (tuyệt đối không tự động tick chọn mã)
+  const handleSearchVoucher = () => {
+    const term = voucherSearchTerm.trim();
+    setVoucherSearchTerm(term);
   };
 
   // Xác nhận gọi POST /api/v1/vouchers/apply-multi
@@ -252,7 +227,7 @@ const MultiVoucherDrawer = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen && !shouldRender) return null;
 
   const renderVoucherTicket = (voucher, group) => {
     const isShip = group === 'FreeShip';
@@ -396,7 +371,9 @@ const MultiVoucherDrawer = ({
   return (
     <div
       id="multi-voucher-drawer-overlay"
-      className="fixed inset-0 z-[100] flex justify-end bg-slate-900/60 backdrop-blur-xs transition-opacity"
+      className={`fixed inset-0 z-[100] flex justify-end bg-slate-900/60 backdrop-blur-xs transition-opacity duration-300 ${
+        animating ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+      }`}
       onClick={onClose}
     >
       {/* Full-height Side Drawer (Full-screen on mobile, spacious panel on desktop) */}
@@ -405,7 +382,9 @@ const MultiVoucherDrawer = ({
         aria-modal="true"
         aria-labelledby="multi-voucher-drawer-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl h-full bg-slate-50 shadow-2xl flex flex-col overflow-hidden"
+        className={`w-full sm:max-w-xl h-full bg-slate-50 shadow-2xl flex flex-col overflow-hidden transform transition-transform duration-300 ease-out ${
+          animating ? 'translate-x-0' : 'translate-x-full'
+        }`}
       >
         {/* ── Header ── */}
         <div className="bg-white border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-3 shrink-0">
@@ -436,35 +415,43 @@ const MultiVoucherDrawer = ({
           </button>
         </div>
 
-        {/* ── Manual Voucher Code Bar ── */}
+        {/* ── Search / Filter Voucher Code Bar (Chỉ lọc hiển thị, không tự động tick chọn mã) ── */}
         <div className="bg-white border-b border-slate-200 px-5 py-3.5 shrink-0">
           <div className="flex items-center gap-2">
-            <input
-              id="drawer-voucher-input"
-              type="text"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleManualAdd();
-                }
-              }}
-              placeholder="Nhập mã giảm giá hoặc mã Freeship..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-bold uppercase tracking-wider text-slate-800 placeholder:text-slate-400 placeholder:normal-case placeholder:font-normal focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-            />
+            <div className="relative flex-1">
+              <input
+                id="drawer-voucher-input"
+                type="text"
+                value={voucherSearchTerm}
+                onChange={(e) => setVoucherSearchTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSearchVoucher();
+                  }
+                }}
+                placeholder="Tìm mã giảm giá hoặc mã Freeship..."
+                className="w-full px-3.5 py-2.5 pr-9 rounded-xl bg-slate-100 border border-slate-200 text-sm font-bold uppercase tracking-wider text-slate-800 placeholder:text-slate-400 placeholder:normal-case placeholder:font-normal focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
+              {voucherSearchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setVoucherSearchTerm('')}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
             <button
               id="drawer-apply-manual-btn"
               type="button"
-              onClick={handleManualAdd}
-              disabled={!manualCode.trim() || checkingManual}
+              onClick={handleSearchVoucher}
+              disabled={!voucherSearchTerm.trim()}
               className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0 cursor-pointer flex items-center gap-1.5"
             >
-              {checkingManual ? (
-                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-              ) : (
-                'Tìm mã'
-              )}
+              Tìm mã
             </button>
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
@@ -511,7 +498,9 @@ const MultiVoucherDrawer = ({
               </div>
             ) : (
               <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
-                Hiện chưa có mã giảm giá đơn hàng khả dụng
+                {normalizedSearchTerm
+                  ? 'Không tìm thấy mã giảm giá đơn hàng phù hợp'
+                  : 'Hiện chưa có mã giảm giá đơn hàng khả dụng'}
               </div>
             )}
           </section>
@@ -538,7 +527,9 @@ const MultiVoucherDrawer = ({
               </div>
             ) : (
               <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
-                Hiện chưa có mã miễn phí vận chuyển khả dụng
+                {normalizedSearchTerm
+                  ? 'Không tìm thấy mã miễn phí vận chuyển phù hợp'
+                  : 'Hiện chưa có mã miễn phí vận chuyển khả dụng'}
               </div>
             )}
           </section>
