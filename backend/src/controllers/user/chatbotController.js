@@ -312,6 +312,12 @@ Phong cách & Quy tắc giao tiếp:
 5. QUY TẮC BẮT BUỘC KHI NHẬN KẾT QUẢ TỪ TOOL \`searchProducts\`:
    - NẾU mảng sản phẩm \`data\` CÓ chứa sản phẩm phù hợp: TUYỆT ĐỐI KHÔNG ĐƯỢC NÓI 'Hiện tại SmartZone chưa có mẫu...' hay bất kỳ cụm từ phủ định tương tự.
    - NẾU mảng sản phẩm \`data\` RỖNG: Mới được nói 'Hiện tại SmartZone chưa có mẫu phù hợp...'.
+6. QUY TẮC BẮT BUỘC KHI KHÁCH HÀNG YÊU CẦU SO SÁNH CÁC ĐIỆN THOẠI:
+   - TUYỆT ĐỐI KHÔNG tự tạo bảng bằng ký tự gạch đứng (\`| Tiêu chí | ... |\` hay \`📊 BẢNG SO SÁNH CHI TIẾT\`) trong nội dung văn bản trả lời, vì giao diện đã tự động hiển thị thẻ **Bảng so sánh mini** trực quan ở bên dưới.
+   - Phần văn bản của AI chỉ cần tóm tắt ngắn gọn **2 - 3 điểm khác biệt cốt lõi** (về giá bán, dung lượng, màu sắc đang còn hàng, ưu đãi/voucher) và đưa ra lời khuyên ngắn gọn nên chọn máy nào theo nhu cầu của khách.
+7. QUY TẮC TÁCH BIỆT GỢI Ý ĐÚNG NGÂN SÁCH VÀ GỢI Ý NÂNG CẤP:
+   - Khi khách hỏi tư vấn theo tầm giá (VD: "tầm 40 triệu", "dưới 20 triệu"): Đưa các máy/phiên bản đúng tầm giá vào mục **SẢN PHẨM GỢI Ý**.
+   - Nếu muốn đề xuất phiên bản dung lượng cao hơn vượt ngân sách (VD: bản 512GB giá 47.490.000₫ khi khách hỏi tầm 40 triệu), phải tách riêng xuống dưới thành mục **"Gợi ý nâng cấp thêm (ngoài ngân sách)"**, không trộn chung vào danh sách đúng tầm giá.
 `;
 
 /**

@@ -47,6 +47,216 @@ const QUICK_PROMPTS = [
 const STORAGE_KEY = 'smartzone_chatbot_history';
 
 /**
+ * Kiểm tra xem 1 dòng có phải là dòng phân cách cột của bảng Markdown hay không (VD: | :--- | :---: | --- |)
+ */
+const isMarkdownTableSeparator = (line = '') => {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|') || !trimmed.includes('-')) return false;
+  const cells = trimmed
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((c) => c.trim());
+  return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+};
+
+/**
+ * Tách 1 dòng bảng Markdown thành mảng các ô
+ */
+const parseMarkdownTableRow = (line = '') =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+
+/**
+ * Tiền xử lý & tách nội dung tin nhắn AI thành các block Markdown thường và block Bảng dự phòng
+ * Tự động tách chuỗi bảng bị dính "| |" hoặc "||" thành dòng mới "|\n|" trước khi parse
+ */
+const parseMessageBlocks = (rawContent = '') => {
+  if (!rawContent || typeof rawContent !== 'string') return [];
+
+  // Bước 1: Tách các dòng bảng bị dính "| |" hoặc "||" thành "|\n|"
+  const normalized = rawContent
+    .replace(/\|\s+\|/g, '|\n|')
+    .replace(/\|\|/g, '|\n|');
+
+  const lines = normalized.split('\n');
+  const blocks = [];
+  let mdBuffer = [];
+
+  const flushMarkdown = () => {
+    const text = mdBuffer.join('\n').trim();
+    if (text) {
+      blocks.push({ type: 'markdown', content: text });
+    }
+    mdBuffer = [];
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    const currentLine = lines[i];
+    const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+
+    // Bỏ qua dòng phân cách bảng mồ côi nếu lọt ra ngoài để không bao giờ hiển thị "| :--- |" thô
+    if (isMarkdownTableSeparator(currentLine)) {
+      i += 1;
+      continue;
+    }
+
+    // Nhận diện đầu bảng: dòng hiện tại có ký tự '|' và dòng kế tiếp là dòng phân cách '| :--- |'
+    if (currentLine.includes('|') && isMarkdownTableSeparator(nextLine)) {
+      let headerLine = currentLine;
+      const trimmedHeader = currentLine.trim();
+
+      // Nếu trước bảng có chữ dính cùng dòng (VD: "📊 BẢNG SO SÁNH | Tiêu chí | ..."), tách phần chữ ra trước
+      if (!trimmedHeader.startsWith('|')) {
+        const firstPipeIdx = currentLine.indexOf('|');
+        const prefixText = currentLine.slice(0, firstPipeIdx).trim();
+        if (prefixText) {
+          mdBuffer.push(prefixText);
+        }
+        headerLine = currentLine.slice(firstPipeIdx);
+      }
+
+      flushMarkdown();
+
+      const headers = parseMarkdownTableRow(headerLine);
+      const rows = [];
+      i += 2; // Bỏ qua dòng header và dòng separator
+
+      while (i < lines.length) {
+        const rowLine = lines[i].trim();
+        if (!rowLine || !rowLine.includes('|')) break;
+        if (isMarkdownTableSeparator(rowLine)) {
+          i += 1;
+          continue;
+        }
+        rows.push(parseMarkdownTableRow(rowLine));
+        i += 1;
+      }
+
+      if (headers.length >= 2) {
+        blocks.push({ type: 'table', headers, rows });
+      }
+      continue;
+    }
+
+    mdBuffer.push(currentLine);
+    i += 1;
+  }
+
+  flushMarkdown();
+  return blocks;
+};
+
+/**
+ * Cấu hình render Markdown chung cho tin nhắn AI
+ */
+const MARKDOWN_COMPONENTS = {
+  p: ({ node, ...props }) => (
+    <p className="mb-2 last:mb-0 leading-relaxed text-slate-800" {...props} />
+  ),
+  ul: ({ node, ...props }) => (
+    <ul className="list-disc pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
+  ),
+  ol: ({ node, ...props }) => (
+    <ol className="list-decimal pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
+  ),
+  li: ({ node, ...props }) => <li className="leading-relaxed" {...props} />,
+  strong: ({ node, ...props }) => (
+    <strong className="font-semibold text-slate-900" {...props} />
+  ),
+  em: ({ node, ...props }) => <em className="italic" {...props} />,
+  code: ({ node, inline, ...props }) => (
+    <code
+      className="bg-white/90 border border-slate-200 text-pink-600 px-1 py-0.5 rounded text-[12px] font-mono"
+      {...props}
+    />
+  ),
+  a: ({ node, ...props }) => (
+    <a
+      className="text-blue-600 underline font-medium hover:text-blue-800"
+      target="_blank"
+      rel="noopener noreferrer"
+      {...props}
+    />
+  ),
+};
+
+const INLINE_CELL_MARKDOWN_COMPONENTS = {
+  p: ({ node, ...props }) => <span {...props} />,
+  strong: ({ node, ...props }) => (
+    <strong className="font-semibold text-slate-900" {...props} />
+  ),
+  em: ({ node, ...props }) => <em className="italic" {...props} />,
+  code: ({ node, inline, ...props }) => (
+    <code
+      className="bg-slate-100 border border-slate-200 text-pink-600 px-1 py-0.5 rounded text-[11px] font-mono"
+      {...props}
+    />
+  ),
+};
+
+/**
+ * Render nội dung tin nhắn AI kèm bộ parse bảng Markdown dự phòng
+ */
+const renderAssistantMarkdown = (content) => {
+  const blocks = parseMessageBlocks(content);
+  return blocks.map((block, idx) => {
+    if (block.type === 'table') {
+      return (
+        <div
+          key={`md-table-${idx}`}
+          className="my-2 overflow-x-auto rounded-lg border border-slate-200 bg-white"
+        >
+          <table className="w-full border-collapse border border-slate-200 text-xs rounded-lg overflow-hidden">
+            <thead className="bg-slate-50 text-slate-700">
+              <tr>
+                {block.headers.map((header, hIdx) => (
+                  <th
+                    key={hIdx}
+                    className="border-b border-r last:border-r-0 border-slate-200 px-2.5 py-1.5 text-left font-semibold"
+                  >
+                    <ReactMarkdown components={INLINE_CELL_MARKDOWN_COMPONENTS}>
+                      {header}
+                    </ReactMarkdown>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {block.rows.map((row, rIdx) => (
+                <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}>
+                  {block.headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className="border-r last:border-r-0 border-slate-200 px-2.5 py-1.5 align-top text-slate-700"
+                    >
+                      <ReactMarkdown components={INLINE_CELL_MARKDOWN_COMPONENTS}>
+                        {row[cIdx] || ''}
+                      </ReactMarkdown>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    return (
+      <ReactMarkdown key={`md-block-${idx}`} components={MARKDOWN_COMPONENTS}>
+        {block.content}
+      </ReactMarkdown>
+    );
+  });
+};
+
+/**
  * ChatbotWidget — Floating Chatbot Widget trượt mượt góc phải màn hình
  *
  * Tính năng chính:
@@ -78,6 +288,7 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
 
   const recognitionRef = useRef(null);
   const silenceTimerRef = useRef(null);
+  const baseInputBeforeVoiceRef = useRef('');
 
   // Dọn dẹp timer đếm ngược ngưng nói
   const clearSilenceTimer = () => {
@@ -87,8 +298,8 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
   };
 
-  // Tự động dừng thu âm sau 3 giây không có tiếng nói
-  const startSilenceTimer = (delayMs = 3000) => {
+  // Tự động dừng thu âm sau 1200ms không có tiếng nói (kết hợp độ trễ trình duyệt sẽ chốt văn bản sau ~2.5-3s)
+  const startSilenceTimer = (delayMs = 1200) => {
     clearSilenceTimer();
     silenceTimerRef.current = setTimeout(() => {
       if (recognitionRef.current) {
@@ -365,15 +576,17 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
 
     try {
+      baseInputBeforeVoiceRef.current = inputValue.trim();
+
       const recognition = new SpeechRecognition();
       recognition.lang = 'vi-VN';
       recognition.continuous = true;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
 
       recognition.onstart = () => {
         setIsListening(true);
-        // Bắt đầu đếm ngược 3s: nếu người dùng bấm mic nhưng ngưng nói quá 3s -> tự động dừng
-        startSilenceTimer(3000);
+        // Bắt đầu đếm ngược 1200ms: nếu người dùng bấm mic nhưng ngưng nói -> tự động dừng nhanh
+        startSilenceTimer(1200);
       };
 
       recognition.onspeechstart = () => {
@@ -382,38 +595,45 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
       };
 
       recognition.onspeechend = () => {
-        // Vừa dứt câu nói -> Bắt đầu đếm ngược 3s im lặng
-        startSilenceTimer(3000);
+        // Vừa dứt câu nói -> Bắt đầu đếm ngược 1200ms im lặng
+        startSilenceTimer(1200);
       };
 
       recognition.onsoundend = () => {
-        // Hết âm thanh -> Đếm ngược 3s
-        startSilenceTimer(3000);
+        // Hết âm thanh -> Đếm ngược 1200ms
+        startSilenceTimer(1200);
       };
 
       recognition.onresult = (event) => {
-        let recognizedChunk = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        let finalTranscript = '';
+        let interimTranscript = '';
+
+        for (let i = 0; i < event.results.length; i++) {
           const item = event.results[i];
-          if (item && item[0]?.transcript) {
-            recognizedChunk += ' ' + item[0].transcript;
+          const transcript = item?.[0]?.transcript || '';
+          if (item.isFinal) {
+            finalTranscript += ' ' + transcript;
+          } else {
+            interimTranscript += ' ' + transcript;
           }
         }
-        recognizedChunk = recognizedChunk.trim();
 
-        if (recognizedChunk) {
-          // Chèn nối tiếp vào value của ô input (TUYỆT ĐỐI KHÔNG TỰ ĐỘNG GỬI)
-          setInputValue((prev) => {
-            const trimmedPrev = (prev || '').trim();
-            return trimmedPrev ? `${trimmedPrev} ${recognizedChunk}` : recognizedChunk;
-          });
+        const combinedVoice = [finalTranscript.trim(), interimTranscript.trim()]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+
+        if (combinedVoice) {
+          // Hiển thị chữ nhận diện tạm thời & chốt nối tiếp vào ô input (TUYỆT ĐỐI KHÔNG TỰ ĐỘNG GỬI)
+          const prefix = baseInputBeforeVoiceRef.current;
+          setInputValue(prefix ? `${prefix} ${combinedVoice}` : combinedVoice);
           setTimeout(() => {
             inputRef.current?.focus();
-          }, 100);
+          }, 50);
         }
 
-        // Sau khi đã nhận kết quả, nếu ngưng nói quá 3 giây -> Tự động dừng thu âm
-        startSilenceTimer(3000);
+        // Sau khi nhận kết quả (kể cả tạm thời), nếu ngưng nói quá 1200ms -> Tự động dừng và chốt văn bản
+        startSilenceTimer(1200);
       };
 
       recognition.onerror = (event) => {
@@ -619,42 +839,7 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
                         <p className="whitespace-pre-line font-normal leading-relaxed">{msg.content}</p>
                       ) : (
                         <div className="text-[13px] text-slate-800 font-normal leading-relaxed break-words">
-                          <ReactMarkdown
-                            components={{
-                              p: ({ node, ...props }) => (
-                                <p className="mb-2 last:mb-0 leading-relaxed text-slate-800" {...props} />
-                              ),
-                              ul: ({ node, ...props }) => (
-                                <ul className="list-disc pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
-                              ),
-                              ol: ({ node, ...props }) => (
-                                <ol className="list-decimal pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
-                              ),
-                              li: ({ node, ...props }) => (
-                                <li className="leading-relaxed" {...props} />
-                              ),
-                              strong: ({ node, ...props }) => (
-                                <strong className="font-semibold text-slate-900" {...props} />
-                              ),
-                              em: ({ node, ...props }) => <em className="italic" {...props} />,
-                              code: ({ node, inline, ...props }) => (
-                                <code
-                                  className="bg-white/90 border border-slate-200 text-pink-600 px-1 py-0.5 rounded text-[12px] font-mono"
-                                  {...props}
-                                />
-                              ),
-                              a: ({ node, ...props }) => (
-                                <a
-                                  className="text-blue-600 underline font-medium hover:text-blue-800"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  {...props}
-                                />
-                              ),
-                            }}
-                          >
-                            {msg.content}
-                          </ReactMarkdown>
+                          {renderAssistantMarkdown(msg.content)}
                         </div>
                       ))}
 
@@ -759,8 +944,8 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
               type="button"
               onClick={handleToggleVoice}
               disabled={isLoading}
-              aria-label={isListening ? 'Dừng thu âm (Tự động dừng sau 3s im lặng)' : 'Nhập bằng giọng nói'}
-              title={isListening ? 'Đang lắng nghe... Tự dừng sau 3s ngưng nói hoặc bấm để dừng' : 'Nói vào Micro (Tiếng Việt)'}
+              aria-label={isListening ? 'Dừng thu âm (Tự động dừng khi ngưng nói)' : 'Nhập bằng giọng nói'}
+              title={isListening ? 'Đang lắng nghe... Tự dừng nhanh khi ngưng nói hoặc bấm để dừng' : 'Nói vào Micro (Tiếng Việt)'}
               className={`w-8 h-8 rounded-full transition-all duration-200 flex items-center justify-center flex-shrink-0 active:scale-90 ${
                 isListening
                   ? 'animate-pulse bg-red-100 text-red-600 ring-2 ring-red-400/40'
@@ -788,7 +973,7 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
               {isListening ? (
                 <span className="text-red-500 font-medium animate-pulse flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping inline-block" />
-                  Đang thu âm (Tự dừng sau 3s ngưng nói)...
+                  Đang thu âm (Tự dừng nhanh khi ngưng nói)...
                 </span>
               ) : voiceDoneStatus ? (
                 <span className="text-emerald-600 font-medium flex items-center gap-1 transition-opacity duration-300">
