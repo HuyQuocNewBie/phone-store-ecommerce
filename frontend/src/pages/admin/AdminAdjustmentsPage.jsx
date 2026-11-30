@@ -1009,8 +1009,7 @@ const AdminAdjustmentsPage = () => {
                                   </div>
 
                                   {/* Dòng 3: Đối chiếu Tồn kho biến thể */}
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-medium">
-                                    <span>Biến thể #{prod.MaBienThe || prod.MaSanPham}</span>
+                                  <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-slate-500 font-medium">
                                     {receipt.TrangThai === 'DaDuyet' ? (
                                       <div className="flex items-center gap-1.5">
                                         <span>Tồn kho biến thể: {Math.max(0, currStock - importQty)}</span>
@@ -1047,9 +1046,6 @@ const AdminAdjustmentsPage = () => {
                           <div className="text-sm font-extrabold text-emerald-600">
                             {formatVND(receipt.TongTienNhap)}
                           </div>
-                          <span className="text-[11px] text-slate-400 block mt-0.5">
-                            {items.length} biến thể SKU
-                          </span>
                         </td>
 
                         {/* Trạng thái */}

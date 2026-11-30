@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import {
   Boxes,
   RefreshCw,
@@ -18,12 +17,7 @@ import {
   Barcode,
   AlertTriangle,
   Package,
-  PackagePlus,
-  CheckCircle2,
   XCircle,
-  Clock,
-  ArrowRight,
-  Loader2,
   X,
 } from 'lucide-react';
 import api from '../../services/api';
@@ -151,31 +145,6 @@ const getStatusBadge = (trangThai, tonKho) => {
   );
 };
 
-const getApprovalBadge = (status) => {
-  if (status === 'DaDuyet') {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-        Đã phê duyệt
-      </span>
-    );
-  }
-  if (status === 'TuChoi') {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-        <XCircle className="w-3.5 h-3.5 text-rose-600" />
-        Đã từ chối
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-      <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-      Chờ duyệt
-    </span>
-  );
-};
-
 const getMovementBadge = (type) => {
   switch (type) {
     case 'NhapKho':
@@ -212,21 +181,18 @@ const getMovementBadge = (type) => {
 
 /**
  * AdminInventoryPage
- * Trang Theo dõi Tồn kho theo Biến thể SKU, Đối chiếu Giá nhập/Giá bán & Lịch sử Xuất Nhập dành cho Admin.
+ * Trang Theo dõi Tồn kho theo Biến thể SKU & Lịch sử Biến động Nhập/Xuất dành cho Admin.
  */
 const AdminInventoryPage = () => {
   const location = useLocation();
   const initialStockFilter = location.state?.stockFilter || 'all';
 
-  const [activeTab, setActiveTab] = useState('stock'); // 'stock' | 'imports' | 'adjustments' | 'history'
+  const [activeTab, setActiveTab] = useState('stock'); // 'stock' | 'history'
   const [stockList, setStockList] = useState([]);
-  const [importsList, setImportsList] = useState([]);
-  const [adjustmentsList, setAdjustmentsList] = useState([]);
   const [historyList, setHistoryList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [processingMap, setProcessingMap] = useState({});
 
   const [searchTerm, setSearchTerm] = useState('');
   const [stockFilter, setStockFilter] = useState(initialStockFilter);
@@ -241,7 +207,7 @@ const AdminInventoryPage = () => {
     }
   }, [location.state?.stockFilter]);
 
-  // Lấy danh sách tồn kho theo Biến thể SKU, phiếu nhập kho, phiếu lệch kho & lịch sử biến động
+  // Lấy danh sách tồn kho theo Biến thể SKU & lịch sử biến động nhập/xuất
   const fetchInventoryOverview = useCallback(async ({ silent = false } = {}) => {
     if (silent) {
       setRefreshing(true);
@@ -259,20 +225,9 @@ const AdminInventoryPage = () => {
         .get('/admin/inventory/history', { params: { limit: 250 } })
         .catch(() => ({ data: { data: [] } }));
 
-      const fetchImportsPromise = api
-        .get('/admin/inventory/imports')
-        .catch(() => api.get('/warehouse/inventory/import-receipts'))
-        .catch(() => ({ data: { data: [] } }));
-
-      const fetchAdjustmentsPromise = api
-        .get('/warehouse/inventory/adjust-requests')
-        .catch(() => ({ data: { data: [] } }));
-
-      const [stockRes, historyRes, importsRes, adjRes] = await Promise.all([
+      const [stockRes, historyRes] = await Promise.all([
         fetchVariantsPromise,
         fetchHistoryPromise,
-        fetchImportsPromise,
-        fetchAdjustmentsPromise,
       ]);
 
       const rawStock = Array.isArray(stockRes.data?.data) ? stockRes.data.data : [];
@@ -307,8 +262,6 @@ const AdminInventoryPage = () => {
 
       setStockList(normalizedStock);
       setHistoryList(Array.isArray(historyRes.data?.data) ? historyRes.data.data : []);
-      setImportsList(Array.isArray(importsRes.data?.data) ? importsRes.data.data : []);
-      setAdjustmentsList(Array.isArray(adjRes.data?.data) ? adjRes.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Không thể tải dữ liệu theo dõi tồn kho');
     } finally {
@@ -321,33 +274,6 @@ const AdminInventoryPage = () => {
     fetchInventoryOverview();
   }, [fetchInventoryOverview]);
 
-  // Phê duyệt / Từ chối nhanh Phiếu nhập kho ngay trên trang Theo dõi Tồn kho Admin
-  const handleQuickImportDecision = async (receipt, hanhDong) => {
-    const importId = receipt.MaPhieuNhap;
-    const key = `import_${importId}`;
-    if (processingMap[key]) return;
-
-    setProcessingMap((prev) => ({ ...prev, [key]: hanhDong }));
-    try {
-      const res = await api.put(`/admin/inventory/imports/${importId}/approve`, { hanhDong });
-      toast.success(
-        res.data?.message ||
-          (hanhDong === 'Approve'
-            ? `Đã phê duyệt phiếu nhập #PN${String(importId).padStart(4, '0')}`
-            : `Đã từ chối phiếu nhập #PN${String(importId).padStart(4, '0')}`)
-      );
-      fetchInventoryOverview({ silent: true });
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể xử lý phiếu nhập kho');
-    } finally {
-      setProcessingMap((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    }
-  };
-
   // Summary metrics
   const summary = useMemo(() => {
     const totalVariants = stockList.length;
@@ -357,8 +283,6 @@ const AdminInventoryPage = () => {
       return qty > 0 && qty < 5;
     }).length;
     const outOfStockCount = stockList.filter((item) => (Number(item.TonKho) || 0) <= 0).length;
-    const pendingImports = importsList.filter((r) => r.TrangThai === 'ChoDuyet').length;
-    const pendingAdjustments = adjustmentsList.filter((r) => r.TrangThai === 'ChoDuyet').length;
     const importCount = historyList.filter((h) => h.LoaiBienDong === 'NhapKho').length;
     const exportCount = historyList.filter((h) => h.LoaiBienDong === 'XuatBan').length;
 
@@ -367,14 +291,11 @@ const AdminInventoryPage = () => {
       totalUnits,
       lowStockCount,
       outOfStockCount,
-      attentionCount: lowStockCount + outOfStockCount,
-      pendingImports,
-      pendingAdjustments,
       totalHistory: historyList.length,
       importCount,
       exportCount,
     };
-  }, [stockList, importsList, adjustmentsList, historyList]);
+  }, [stockList, historyList]);
 
   // Filtered Stock List (by SKU Variant)
   const filteredStock = useMemo(() => {
@@ -399,41 +320,6 @@ const AdminInventoryPage = () => {
       );
     });
   }, [stockList, searchTerm, stockFilter]);
-
-  // Filtered Imports List
-  const filteredImports = useMemo(() => {
-    const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return importsList;
-    return importsList.filter((item) => {
-      const codeStr = `#pn${String(item.MaPhieuNhap || '').padStart(4, '0')}`.toLowerCase();
-      const manu = String(item.TenNhaSanXuat || '').toLowerCase();
-      const matchDetail = (item.ChiTiet || []).some(
-        (ct) =>
-          String(ct.TenSanPham || '').toLowerCase().includes(keyword) ||
-          String(ct.MauSac || '').toLowerCase().includes(keyword) ||
-          String(ct.DungLuong || '').toLowerCase().includes(keyword) ||
-          String(ct.MaSKU || '').toLowerCase().includes(keyword)
-      );
-      return codeStr.includes(keyword) || manu.includes(keyword) || matchDetail;
-    });
-  }, [importsList, searchTerm]);
-
-  // Filtered Adjustments List
-  const filteredAdjustments = useMemo(() => {
-    const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return adjustmentsList;
-    return adjustmentsList.filter((item) => {
-      const codeStr = `#adj${String(item.MaPhieuAdjust || '').padStart(4, '0')}`.toLowerCase();
-      return (
-        codeStr.includes(keyword) ||
-        String(item.TenSanPham || '').toLowerCase().includes(keyword) ||
-        String(item.MauSac || '').toLowerCase().includes(keyword) ||
-        String(item.DungLuong || '').toLowerCase().includes(keyword) ||
-        String(item.MaSKU || '').toLowerCase().includes(keyword) ||
-        String(item.LyDoGiaiTrinh || '').toLowerCase().includes(keyword)
-      );
-    });
-  }, [adjustmentsList, searchTerm]);
 
   // Filtered History List
   const filteredHistory = useMemo(() => {
@@ -461,18 +347,6 @@ const AdminInventoryPage = () => {
     return filteredStock.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filteredStock, currentPage]);
 
-  const totalImportPages = Math.ceil(filteredImports.length / ITEMS_PER_PAGE) || 1;
-  const paginatedImports = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredImports.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredImports, currentPage]);
-
-  const totalAdjustPages = Math.ceil(filteredAdjustments.length / ITEMS_PER_PAGE) || 1;
-  const paginatedAdjustments = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredAdjustments.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredAdjustments, currentPage]);
-
   const totalHistoryPages = Math.ceil(filteredHistory.length / ITEMS_PER_PAGE) || 1;
   const paginatedHistory = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -481,16 +355,16 @@ const AdminInventoryPage = () => {
 
   return (
     <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
-      {/* ── Read-only & Approval Oversight Banner ── */}
+      {/* ── Read-only Inventory Oversight Banner ── */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Boxes className="w-5 h-5 text-blue-600" />
-            Theo dõi Tồn kho theo Biến thể SKU &amp; Đối chiếu Phiếu Kho
+            Theo dõi Tồn kho theo Biến thể SKU &amp; Lịch sử Kho
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Quản lý tồn kho chi tiết trên từng <strong>Màu sắc</strong>, <strong>Dung lượng</strong>{' '}
-            và đối chiếu <strong>Giá nhập lô mới</strong> với <strong>Giá bán hiện tại</strong>.
+            Theo dõi tồn kho chi tiết trên từng <strong>Màu sắc</strong>, <strong>Dung lượng</strong>{' '}
+            cùng lịch sử biến động nhập/xuất kho của hệ thống.
           </p>
         </div>
 
@@ -500,12 +374,7 @@ const AdminInventoryPage = () => {
             className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition-all shadow-2xs"
           >
             <ClipboardCheck className="w-4 h-4 text-amber-600" />
-            <span>Cổng Phê duyệt Nhập &amp; Lệch kho</span>
-            {(summary.pendingImports + summary.pendingAdjustments) > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white">
-                {summary.pendingImports + summary.pendingAdjustments}
-              </span>
-            )}
+            <span>Duyệt kho &amp; kiểm kê</span>
           </Link>
 
           <button
@@ -559,27 +428,26 @@ const AdminInventoryPage = () => {
           type="button"
           onClick={() => {
             setActiveTab('stock');
-            setStockFilter(summary.lowStockCount > 0 ? 'low_stock' : 'out_of_stock');
+            setStockFilter('low_stock');
           }}
           className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'stock' && (stockFilter === 'low_stock' || stockFilter === 'out_of_stock')
+            activeTab === 'stock' && stockFilter === 'low_stock'
               ? 'border-amber-400 ring-2 ring-amber-500/15 shadow-md'
               : 'border-slate-200 hover:border-amber-200 shadow-sm'
           }`}
         >
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Biến thể sắp hết / Hết
+              Sắp hết hàng (1–4)
             </p>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-2xl font-extrabold text-amber-600">
-                {summary.attentionCount}
+                {summary.lowStockCount}
               </span>
               <span className="text-xs text-slate-500 font-medium">biến thể</span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Sắp hết (&lt; 5): <strong className="text-amber-600">{summary.lowStockCount}</strong> · Hết hàng:{' '}
-              <strong className="text-rose-600">{summary.outOfStockCount}</strong>
+            <p className="text-[11px] text-amber-600 font-medium mt-1">
+              Cần theo dõi nhập bổ sung
             </p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
@@ -589,30 +457,32 @@ const AdminInventoryPage = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('imports')}
+          onClick={() => {
+            setActiveTab('stock');
+            setStockFilter('out_of_stock');
+          }}
           className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'imports' || activeTab === 'adjustments'
-              ? 'border-emerald-400 ring-2 ring-emerald-500/15 shadow-md'
-              : 'border-slate-200 hover:border-emerald-200 shadow-sm'
+            activeTab === 'stock' && stockFilter === 'out_of_stock'
+              ? 'border-rose-400 ring-2 ring-rose-500/15 shadow-md'
+              : 'border-slate-200 hover:border-rose-200 shadow-sm'
           }`}
         >
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Phiếu Nhập &amp; Lệch kho
+              Hết hàng (0)
             </p>
             <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-emerald-600">
-                {summary.pendingImports + summary.pendingAdjustments}
+              <span className="text-2xl font-extrabold text-rose-600">
+                {summary.outOfStockCount}
               </span>
-              <span className="text-xs text-slate-500 font-medium">chờ duyệt</span>
+              <span className="text-xs text-slate-500 font-medium">biến thể</span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Phiếu nhập: <strong className="text-blue-600">{importsList.length}</strong> · Phiếu lệch:{' '}
-              <strong className="text-amber-600">{adjustmentsList.length}</strong>
+            <p className="text-[11px] text-rose-500 font-medium mt-1">
+              Không còn tồn khả dụng
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-            <PackagePlus className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+            <XCircle className="w-6 h-6" />
           </div>
         </button>
 
@@ -649,7 +519,7 @@ const AdminInventoryPage = () => {
       {/* ── Main Card: Tabs + Filters + Table ── */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         {/* Tabs Header */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab('stock')}
@@ -667,54 +537,6 @@ const AdminInventoryPage = () => {
               }`}
             >
               {stockList.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('imports')}
-            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'imports'
-                ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <PackagePlus className="w-4 h-4" />
-            <span>Phê duyệt Nhập kho</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'imports'
-                  ? 'bg-emerald-600 text-white'
-                  : summary.pendingImports > 0
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {importsList.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('adjustments')}
-            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'adjustments'
-                ? 'border-amber-600 text-amber-700 bg-amber-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            <span>Phê duyệt Lệch kho</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'adjustments'
-                  ? 'bg-amber-600 text-white'
-                  : summary.pendingAdjustments > 0
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {adjustmentsList.length}
             </span>
           </button>
 
@@ -758,7 +580,7 @@ const AdminInventoryPage = () => {
                 </button>
               ))}
             </div>
-          ) : activeTab === 'history' ? (
+          ) : (
             <div className="flex flex-wrap items-center gap-1.5">
               {HISTORY_TYPES.map((t) => (
                 <button
@@ -775,14 +597,6 @@ const AdminInventoryPage = () => {
                 </button>
               ))}
             </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <AlertCircle className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                Đối chiếu <strong>Màu sắc</strong>, <strong>Dung lượng</strong> và so sánh{' '}
-                <strong>Giá nhập lô mới</strong> với <strong>Giá bán hiện tại</strong> của biến thể.
-              </span>
-            </div>
           )}
 
           <div className="relative w-full lg:w-80">
@@ -792,7 +606,7 @@ const AdminInventoryPage = () => {
               placeholder={
                 activeTab === 'stock'
                   ? 'Tìm tên SP, màu sắc, dung lượng, mã SKU...'
-                  : 'Tìm sản phẩm, màu sắc, dung lượng, mã phiếu...'
+                  : 'Tìm sản phẩm, ghi chú, mã tham chiếu...'
               }
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -945,258 +759,8 @@ const AdminInventoryPage = () => {
               />
             )}
           </div>
-        ) : activeTab === 'imports' ? (
-          /* ── Tab 2: Phê duyệt Nhập kho (So sánh Giá nhập lô mới với Giá bán hiện tại của biến thể) ── */
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[960px]">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="px-5 py-3.5 w-32">Mã phiếu</th>
-                  <th className="px-4 py-3.5 w-44">Nhà sản xuất</th>
-                  <th className="px-4 py-3.5">Biến thể SKU &amp; Đối chiếu Giá nhập lô mới vs Giá bán hiện tại</th>
-                  <th className="px-4 py-3.5 w-36 text-right">Tổng tiền nhập</th>
-                  <th className="px-4 py-3.5 w-32 text-center">Trạng thái</th>
-                  <th className="px-5 py-3.5 w-48 text-center">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredImports.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
-                      <PackagePlus className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      <p className="text-sm font-medium text-slate-500">
-                        Chưa có phiếu nhập kho nào
-                      </p>
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedImports.map((receipt) => {
-                    const isPending = receipt.TrangThai === 'ChoDuyet';
-                    const activeAction = processingMap[`import_${receipt.MaPhieuNhap}`];
-                    const items = receipt.ChiTiet || [];
-
-                    return (
-                      <tr key={receipt.MaPhieuNhap} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-5 py-4 align-top">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono text-xs font-bold text-indigo-700">
-                            #PN{String(receipt.MaPhieuNhap).padStart(4, '0')}
-                          </span>
-                          <div className="text-[11px] text-slate-400 mt-1">
-                            {formatDateTime(receipt.NgayNhap)}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 align-top font-semibold text-slate-800">
-                          {receipt.TenNhaSanXuat || 'Nhà sản xuất đối tác'}
-                        </td>
-                        <td className="px-4 py-4 align-top">
-                          <div className="space-y-2.5">
-                            {items.map((ct, idx) => {
-                              const newImportPrice = Number(ct.DonGiaNhap) || 0;
-                              const currentSellPrice = Number(ct.GiaBan ?? ct.Gia) || 0;
-                              const diffPrice = currentSellPrice - newImportPrice;
-
-                              return (
-                                <div
-                                  key={ct.MaChiTietNhap || `${ct.MaBienThe || ct.MaSanPham}-${idx}`}
-                                  className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-bold text-slate-900">
-                                      {ct.TenSanPham}
-                                    </span>
-                                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                                      +{ct.SoLuongNhap} máy
-                                    </span>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                      <Palette className="w-3 h-3" />
-                                      Màu: {ct.MauSac || 'Mặc định'}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                      <HardDrive className="w-3 h-3" />
-                                      Dung lượng: {ct.DungLuong || 'Tiêu chuẩn'}
-                                    </span>
-                                  </div>
-                                  <div className="p-2 rounded-lg bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span>
-                                      Giá nhập lô mới:{' '}
-                                      <strong className="text-emerald-700 font-extrabold">
-                                        {formatVND(newImportPrice)}
-                                      </strong>
-                                    </span>
-                                    <span>
-                                      Giá bán hiện tại:{' '}
-                                      <strong className="text-blue-700 font-extrabold">
-                                        {formatVND(currentSellPrice)}
-                                      </strong>
-                                    </span>
-                                    {currentSellPrice > 0 && (
-                                      <span
-                                        className={`font-semibold text-[11px] ${
-                                          diffPrice > 0 ? 'text-emerald-600' : 'text-rose-600'
-                                        }`}
-                                      >
-                                        {diffPrice > 0
-                                          ? `Thấp hơn giá bán ${formatVND(diffPrice)}`
-                                          : 'Cảnh báo: Giá nhập ≥ Giá bán'}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 align-top text-right font-bold text-emerald-600">
-                          {formatVND(receipt.TongTienNhap)}
-                        </td>
-                        <td className="px-4 py-4 align-top text-center">
-                          {getApprovalBadge(receipt.TrangThai)}
-                        </td>
-                        <td className="px-5 py-4 align-top text-center">
-                          {isPending ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={Boolean(activeAction)}
-                                onClick={() => handleQuickImportDecision(receipt, 'Approve')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                              >
-                                {activeAction === 'Approve' ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                )}
-                                <span>Phê duyệt</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={Boolean(activeAction)}
-                                onClick={() => handleQuickImportDecision(receipt, 'Reject')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50"
-                              >
-                                <XCircle className="w-3.5 h-3.5" />
-                                <span>Từ chối</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <Link
-                              to="/admin/inventory/adjustments"
-                              className="text-xs font-semibold text-blue-600 hover:underline"
-                            >
-                              Xem chi tiết
-                            </Link>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-            {filteredImports.length > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalImportPages}
-                totalItems={filteredImports.length}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setCurrentPage}
-                className="border-t border-slate-200"
-              />
-            )}
-          </div>
-        ) : activeTab === 'adjustments' ? (
-          /* ── Tab 3: Phê duyệt Lệch kho (Hiển thị rõ Màu sắc & Dung lượng biến thể) ── */
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[880px]">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="px-5 py-3.5 w-28">Mã phiếu</th>
-                  <th className="px-4 py-3.5">Biến thể SKU (Tên SP, Màu sắc, Dung lượng)</th>
-                  <th className="px-4 py-3.5 w-40 text-center">Đối chiếu tồn</th>
-                  <th className="px-4 py-3.5 w-28 text-center">Chênh lệch</th>
-                  <th className="px-4 py-3.5">Lý do giải trình</th>
-                  <th className="px-5 py-3.5 w-36 text-center">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredAdjustments.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
-                      <ClipboardCheck className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      <p className="text-sm font-medium text-slate-500">
-                        Chưa có phiếu báo lệch kho nào
-                      </p>
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedAdjustments.map((item) => {
-                    const diff = Number(item.SoLuongChechLech) || 0;
-                    const actualStock = Number(item.SoLuongThucTe) || 0;
-                    const sysStock = item.TonKhoHeThong ?? (actualStock - diff);
-
-                    return (
-                      <tr key={item.MaPhieuAdjust} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-5 py-4 font-mono text-xs font-bold text-slate-700">
-                          #ADJ{String(item.MaPhieuAdjust).padStart(4, '0')}
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="space-y-1">
-                            <p className="font-bold text-slate-900">{item.TenSanPham}</p>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                <Palette className="w-3 h-3" />
-                                Màu: {item.MauSac || 'Mặc định'}
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                <HardDrive className="w-3 h-3" />
-                                Dung lượng: {item.DungLuong || 'Tiêu chuẩn'}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold">
-                            <span>{sysStock}</span>
-                            <ArrowRight className="w-3 h-3 text-slate-400" />
-                            <strong className="text-blue-700">{actualStock}</strong>
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-center font-mono text-xs font-bold">
-                          <span
-                            className={`px-2 py-0.5 rounded-md border ${
-                              diff < 0
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}
-                          >
-                            {diff > 0 ? `+${diff}` : diff}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4 text-xs text-slate-600">{item.LyDoGiaiTrinh}</td>
-                        <td className="px-5 py-4 text-center">
-                          {getApprovalBadge(item.TrangThai)}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-            {filteredAdjustments.length > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalAdjustPages}
-                totalItems={filteredAdjustments.length}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setCurrentPage}
-                className="border-t border-slate-200"
-              />
-            )}
-          </div>
         ) : (
-          /* ── Tab 4: Lịch sử nhập / xuất kho (Chỉ xem) ── */
+          /* ── Tab 2: Lịch sử nhập / xuất kho (Chỉ xem) ── */
           <div className="w-full overflow-x-auto">
             <table className="w-full text-left text-slate-700 min-w-[820px]">
               <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
