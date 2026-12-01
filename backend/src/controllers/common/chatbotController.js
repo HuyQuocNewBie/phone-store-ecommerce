@@ -18,12 +18,11 @@ const { geminiTools, executeChatbotTool } = require('../../utils/chatbotTools');
 const formatCurrencyVND = (price) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(price) || 0);
 
-// 1. Cấu hình Model chuẩn `gemini-3.5-flash` & Kiểm tra biến môi trường GEMINI_API_KEY
-const DEFAULT_MODEL = 'gemini-3.5-flash';
+// 1. Cấu hình Model chuẩn `gemini-4-hydrogen` & Kiểm tra biến môi trường GEMINI_API_KEY
+const DEFAULT_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
   'gemini-flash-lite-latest'
 ];
 
@@ -381,7 +380,7 @@ let cachedFallbackTimestamp = 0;
 const FALLBACK_CACHE_TTL_MS = 60 * 1000;
 
 /**
- * Gọi Gemini generateContent ưu tiên model `gemini-3.5-flash`, tự động fallback nếu model chạm giới hạn quota hoặc quá tải
+ * Gọi Gemini generateContent ưu tiên model `gemini-4-hydrogen`, tự động fallback nếu model chạm giới hạn quota hoặc quá tải
  * @param {Object} ai
  * @param {Array} contents
  * @param {Array} tools
@@ -426,6 +425,7 @@ const generateContentWithFallback = async (ai, contents, tools, systemInstructio
       const errMsg = err?.message || '';
       const errStatus = err?.status || err?.statusCode || err?.response?.status;
 
+      console.warn(`[AI Fallback] Model ${modelName} lỗi (Status: ${err.status || 'ERR'}): ${err.message}`);
       console.error(
         `[chatbotController.generateContentWithFallback] Lỗi khi gọi model "${modelName}" (status: ${errStatus || 'N/A'}):`,
         errMsg || err
