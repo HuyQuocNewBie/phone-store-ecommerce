@@ -2,12 +2,13 @@
  * ============================================================================
  * Controller Xử Lý Trò Chuyện AI Chatbot Gemini (Function Calling)
  * Project: Phone Store E-commerce
- * File: backend/src/controllers/user/chatbotController.js
+ * File: backend/src/controllers/common/chatbotController.js
  * ============================================================================
  */
 
 const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+const ENV_PATH = path.resolve(__dirname, '../../../.env');
+require('dotenv').config({ path: ENV_PATH });
 require('dotenv').config();
 
 const jwt = require('jsonwebtoken');
@@ -18,38 +19,60 @@ const { geminiTools, executeChatbotTool } = require('../../utils/chatbotTools');
 const formatCurrencyVND = (price) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(price) || 0);
 
-// 1. Cấu hình Model chuẩn `gemini-4-hydrogen` & Kiểm tra biến môi trường GEMINI_API_KEY
-const DEFAULT_MODEL = 'gemini-4-hydrogen';
+// 1. Cấu hình Model chuẩn & Danh sách API Key dự phòng từ .env
+const DEFAULT_MODEL =
+  (process.env.GEMINI_MODEL && String(process.env.GEMINI_MODEL).trim()) || 'gemini-4-hydrogen';
 const FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
   'gemini-flash-lite-latest'
 ];
+const ALL_MODELS = [...new Set([DEFAULT_MODEL, ...FALLBACK_MODELS])];
 
-if (!process.env.GEMINI_API_KEY || !String(process.env.GEMINI_API_KEY).trim()) {
-  console.error('[chatbotController] LỖI CẤU HÌNH: Chưa tìm thấy biến môi trường GEMINI_API_KEY trong file .env');
+const getGeminiApiKeys = () => {
+  require('dotenv').config({ path: ENV_PATH });
+
+  const keysFromList = process.env.GEMINI_API_KEYS
+    ? String(process.env.GEMINI_API_KEYS)
+        .split(',')
+        .map((key) => key.trim())
+        .filter(Boolean)
+    : [];
+
+  const singleKey = process.env.GEMINI_API_KEY
+    ? String(process.env.GEMINI_API_KEY).trim()
+    : '';
+
+  return [...new Set(singleKey ? [...keysFromList, singleKey] : keysFromList)];
+};
+
+const apiKeys = getGeminiApiKeys();
+
+if (apiKeys.length === 0) {
+  console.error(
+    '[chatbotController] LỖI CẤU HÌNH: Chưa tìm thấy biến môi trường GEMINI_API_KEYS hoặc GEMINI_API_KEY trong file .env'
+  );
 }
 
-// Khởi tạo instance Google Gen AI SDK (tự động cập nhật nếu GEMINI_API_KEY thay đổi)
-let aiClient = null;
-let cachedApiKey = null;
+console.log(`[Chatbot AI] Đã nạp ${apiKeys.length} API Key & ${ALL_MODELS.length} Model dự phòng`);
 
-const getAIClient = () => {
-  require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
-  const apiKey = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim() : '';
+// Cache GoogleGenAI client theo từng API Key để tái sử dụng kết nối và tự cập nhật khi có key mới
+const aiClientsByKey = new Map();
 
-  if (!apiKey) {
-    const err = new Error('Biến môi trường GEMINI_API_KEY chưa được cấu hình trong file .env');
-    console.error('[chatbotController.getAIClient] Lỗi thiếu GEMINI_API_KEY:', err);
+const getAIClientForKey = (apiKey) => {
+  const trimmedKey = apiKey ? String(apiKey).trim() : '';
+
+  if (!trimmedKey) {
+    const err = new Error('Biến môi trường GEMINI_API_KEYS / GEMINI_API_KEY chưa được cấu hình trong file .env');
+    console.error('[chatbotController.getAIClientForKey] Lỗi thiếu API Key:', err);
     throw err;
   }
 
-  if (!aiClient || cachedApiKey !== apiKey) {
-    aiClient = new GoogleGenAI({ apiKey });
-    cachedApiKey = apiKey;
+  if (!aiClientsByKey.has(trimmedKey)) {
+    aiClientsByKey.set(trimmedKey, new GoogleGenAI({ apiKey: trimmedKey }));
   }
 
-  return aiClient;
+  return aiClientsByKey.get(trimmedKey);
 };
 
 /**
@@ -376,86 +399,270 @@ const formatContents = (history = [], currentMessage = '') => {
 };
 
 let cachedFallbackModel = null;
+let cachedFallbackApiKey = null;
 let cachedFallbackTimestamp = 0;
 const FALLBACK_CACHE_TTL_MS = 60 * 1000;
+const GEMINI_PRIMARY_MODEL_TIMEOUT_MS = 10000;
+const GEMINI_REQUEST_TIMEOUT_MS = 5000;
 
 /**
- * Gọi Gemini generateContent ưu tiên model `gemini-4-hydrogen`, tự động fallback nếu model chạm giới hạn quota hoặc quá tải
- * @param {Object} ai
+ * Kiểm tra lỗi liên quan tới API Key không hợp lệ / bị từ chối quyền để chuyển ngay sang API Key tiếp theo
+ */
+const isApiKeyAuthError = (err) => {
+  if (!err) return false;
+  const errMsg = String(err.message || '').toLowerCase();
+  const errStatus = Number(err.status || err.statusCode || err.response?.status);
+
+  return (
+    errStatus === 401 ||
+    errStatus === 403 ||
+    errMsg.includes('api key not valid') ||
+    errMsg.includes('api_key_invalid') ||
+    errMsg.includes('invalid api key') ||
+    errMsg.includes('permission_denied')
+  );
+};
+
+/**
+ * Kiểm tra lỗi có thể thử lại với model / API key dự phòng (429, 503, timeout 5000ms, 404, 5xx)
+ */
+const isRetryableGeminiError = (err) => {
+  if (!err) return false;
+  const errMsg = String(err.message || '').toLowerCase();
+  const errName = String(err.name || '').toLowerCase();
+  const errCode = String(err.code || '').toUpperCase();
+  const errStatus = Number(err.status || err.statusCode || err.response?.status);
+
+  if (
+    err.isTimeout ||
+    errName === 'aborterror' ||
+    errName === 'timeouterror' ||
+    errCode === 'ETIMEDOUT' ||
+    errCode === 'ECONNABORTED' ||
+    errCode === 'ECONNRESET' ||
+    errMsg.includes('timeout') ||
+    errMsg.includes('timed out') ||
+    errMsg.includes('aborted')
+  ) {
+    return true;
+  }
+
+  if ([404, 408, 429, 500, 502, 503, 504].includes(errStatus)) {
+    return true;
+  }
+
+  return (
+    errMsg.includes('404') ||
+    errMsg.includes('not found') ||
+    errMsg.includes('no longer available') ||
+    errMsg.includes('429') ||
+    errMsg.includes('resource_exhausted') ||
+    errMsg.includes('quota') ||
+    errMsg.includes('rate limit') ||
+    errMsg.includes('503') ||
+    errMsg.includes('unavailable') ||
+    errMsg.includes('high demand') ||
+    errMsg.includes('overloaded')
+  );
+};
+
+const formatShortGeminiError = (err) => {
+  const rawMsg = String(err?.message || '').trim();
+  if (!rawMsg) return 'Lỗi không xác định';
+
+  if (rawMsg.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMsg);
+      const innerMsg = parsed?.error?.message || parsed?.message;
+      if (innerMsg) {
+        return String(innerMsg).split('\n')[0].slice(0, 140);
+      }
+    } catch (_) {
+      // fallback về chuỗi gốc nếu không phải JSON hợp lệ
+    }
+  }
+
+  return rawMsg.split('\n')[0].slice(0, 140);
+};
+
+/**
+ * Gọi Gemini generateContent kèm giới hạn timeout cứng (mặc định 5000ms)
+ */
+const callGenerateContentWithTimeout = async (
+  ai,
+  modelName,
+  contents,
+  tools,
+  systemInstruction,
+  timeoutMs = GEMINI_REQUEST_TIMEOUT_MS
+) => {
+  const abortController = new AbortController();
+  let timeoutId = null;
+
+  // Chỉ dùng client-side abortSignal + Promise.race để giới hạn 5000ms; không truyền httpOptions.timeout
+  // vì SDK @google/genai tự gắn header X-Server-Timeout (tối thiểu 10s phía Gemini server)
+  const requestPromise = ai.models.generateContent({
+    model: modelName,
+    contents,
+    config: {
+      systemInstruction,
+      tools,
+      abortSignal: abortController.signal
+    }
+  });
+
+  // Ngăn UnhandledPromiseRejection nếu timeout kích hoạt trước khi SDK reject
+  requestPromise.catch(() => {});
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const timeoutErr = new Error(`Gemini API request timeout sau ${timeoutMs}ms (model: ${modelName})`);
+      timeoutErr.code = 'ETIMEDOUT';
+      timeoutErr.status = 408;
+      timeoutErr.isTimeout = true;
+      abortController.abort(timeoutErr);
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([requestPromise, timeoutPromise]);
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
+/**
+ * Gọi Gemini generateContent ưu tiên model mặc định & thử lần lượt từng apiKey và từng model khi gặp lỗi 429, 503 hoặc quá timeout 5000ms
+ * @param {Array<string>|Object} apiKeysOrAi
  * @param {Array} contents
  * @param {Array} tools
  * @param {string} systemInstruction
  * @returns {Promise<Object>}
  */
-const generateContentWithFallback = async (ai, contents, tools, systemInstruction = SYSTEM_INSTRUCTION) => {
+const generateContentWithFallback = async (
+  apiKeysOrAi,
+  contents,
+  tools,
+  systemInstruction = SYSTEM_INSTRUCTION
+) => {
   const now = Date.now();
-  const recentFallback =
+  const recentFallbackModel =
     cachedFallbackModel && now - cachedFallbackTimestamp < FALLBACK_CACHE_TTL_MS
       ? cachedFallbackModel
       : null;
 
-  const modelsToTry = recentFallback
-    ? [recentFallback, DEFAULT_MODEL, ...FALLBACK_MODELS]
-    : [DEFAULT_MODEL, ...FALLBACK_MODELS];
+  const uniqueModels = [
+    ...new Set(recentFallbackModel ? [recentFallbackModel, ...ALL_MODELS] : ALL_MODELS)
+  ];
 
-  const uniqueModels = [...new Set(modelsToTry)];
+  const isSingleClient =
+    apiKeysOrAi &&
+    !Array.isArray(apiKeysOrAi) &&
+    typeof apiKeysOrAi === 'object' &&
+    apiKeysOrAi.models;
+
+  let keyEntries;
+  let primaryKey = null;
+
+  if (isSingleClient) {
+    keyEntries = [{ key: null, client: apiKeysOrAi }];
+  } else {
+    const rawKeys =
+      Array.isArray(apiKeysOrAi) && apiKeysOrAi.length > 0 ? apiKeysOrAi : getGeminiApiKeys();
+
+    if (rawKeys.length === 0) {
+      throw new Error('Biến môi trường GEMINI_API_KEYS / GEMINI_API_KEY chưa được cấu hình trong file .env');
+    }
+
+    primaryKey = rawKeys[0];
+    const recentKey =
+      cachedFallbackApiKey &&
+      now - cachedFallbackTimestamp < FALLBACK_CACHE_TTL_MS &&
+      rawKeys.includes(cachedFallbackApiKey)
+        ? cachedFallbackApiKey
+        : null;
+
+    const orderedKeys = [...new Set(recentKey ? [recentKey, ...rawKeys] : rawKeys)];
+    keyEntries = orderedKeys.map((key) => ({
+      key,
+      client: getAIClientForKey(key)
+    }));
+  }
+
   let lastError = null;
 
-  for (const modelName of uniqueModels) {
-    try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents,
-        config: {
+  for (let keyIdx = 0; keyIdx < keyEntries.length; keyIdx++) {
+    const { key: currentKey, client: ai } = keyEntries[keyIdx];
+    const keyLabel = currentKey
+      ? `Key #${keyIdx + 1} (...${currentKey.slice(-4)})`
+      : 'Client mặc định';
+
+    for (const modelName of uniqueModels) {
+      const requestTimeoutMs =
+        modelName === DEFAULT_MODEL
+          ? GEMINI_PRIMARY_MODEL_TIMEOUT_MS
+          : GEMINI_REQUEST_TIMEOUT_MS;
+      const attemptStart = Date.now();
+
+      try {
+        const response = await callGenerateContentWithTimeout(
+          ai,
+          modelName,
+          contents,
+          tools,
           systemInstruction,
-          tools
+          requestTimeoutMs
+        );
+
+        if (modelName !== DEFAULT_MODEL || (currentKey && currentKey !== primaryKey)) {
+          cachedFallbackModel = modelName !== DEFAULT_MODEL ? modelName : null;
+          cachedFallbackApiKey = currentKey || null;
+          cachedFallbackTimestamp = Date.now();
+        } else {
+          cachedFallbackModel = null;
+          cachedFallbackApiKey = null;
         }
-      });
 
-      if (modelName !== DEFAULT_MODEL) {
-        cachedFallbackModel = modelName;
-        cachedFallbackTimestamp = Date.now();
-      } else {
-        cachedFallbackModel = null;
+        console.log(
+          `[Chatbot AI] OK: ${keyLabel} | ${modelName} (${Date.now() - attemptStart}ms)`
+        );
+
+        return { response, activeModel: modelName, activeKeyIndex: keyIdx };
+      } catch (err) {
+        lastError = err;
+        const errCode = err?.code || '';
+        const errStatus = err?.status || err?.statusCode || err?.response?.status;
+        const statusLabel = errStatus || errCode || 'ERR';
+        const shortReason = formatShortGeminiError(err);
+
+        if (isApiKeyAuthError(err)) {
+          console.warn(
+            `[Chatbot AI] Fallback: ${keyLabel} | ${modelName} (${statusLabel}) -> đổi API Key (${shortReason})`
+          );
+          break;
+        }
+
+        if (isRetryableGeminiError(err)) {
+          console.warn(
+            `[Chatbot AI] Fallback: ${keyLabel} | ${modelName} (${statusLabel}) -> ${shortReason}`
+          );
+          continue;
+        }
+
+        console.error(
+          `[Chatbot AI] Lỗi không thể fallback tại ${keyLabel} | ${modelName} (${statusLabel}): ${shortReason}`
+        );
+        throw err;
       }
-
-      return { response, activeModel: modelName };
-    } catch (err) {
-      lastError = err;
-      const errMsg = err?.message || '';
-      const errStatus = err?.status || err?.statusCode || err?.response?.status;
-
-      console.warn(`[AI Fallback] Model ${modelName} lỗi (Status: ${err.status || 'ERR'}): ${err.message}`);
-      console.error(
-        `[chatbotController.generateContentWithFallback] Lỗi khi gọi model "${modelName}" (status: ${errStatus || 'N/A'}):`,
-        errMsg || err
-      );
-
-      // Nếu lỗi 404 (not found), 429 (quota/rate-limit) hoặc 500/503 (high demand / unavailable), thử model dự phòng tiếp theo
-      if (
-        errStatus === 404 ||
-        errStatus === 429 ||
-        errStatus === 500 ||
-        errStatus === 502 ||
-        errStatus === 503 ||
-        errStatus === 504 ||
-        errMsg.includes('404') ||
-        errMsg.includes('not found') ||
-        errMsg.includes('no longer available') ||
-        errMsg.includes('429') ||
-        errMsg.includes('RESOURCE_EXHAUSTED') ||
-        errMsg.includes('quota') ||
-        errMsg.includes('503') ||
-        errMsg.includes('UNAVAILABLE') ||
-        errMsg.includes('high demand') ||
-        errMsg.includes('overloaded')
-      ) {
-        continue;
-      }
-      throw err;
     }
   }
 
+  console.error(
+    `[Chatbot AI] Thất bại toàn bộ ${keyEntries.length} API Key & ${uniqueModels.length} Model: ${formatShortGeminiError(lastError)}`
+  );
   throw lastError;
 };
 
@@ -588,16 +795,16 @@ const sendMessage = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra biến môi trường GEMINI_API_KEY
-    const apiKey = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim() : '';
-    if (!apiKey) {
-      console.error('[chatbotController.sendMessage] Lỗi: Biến môi trường GEMINI_API_KEY chưa được cấu hình.');
+    // Kiểm tra biến môi trường GEMINI_API_KEYS / GEMINI_API_KEY
+    const configuredApiKeys = getGeminiApiKeys();
+    if (configuredApiKeys.length === 0) {
+      console.error('[chatbotController.sendMessage] Lỗi: Biến môi trường GEMINI_API_KEYS / GEMINI_API_KEY chưa được cấu hình.');
       return res.status(503).json({
         success: false,
         reply: 'Hệ thống AI đang bảo trì, vui lòng quay lại sau!',
         type: 'TEXT',
         data: null,
-        error: process.env.NODE_ENV === 'development' ? 'Missing GEMINI_API_KEY' : undefined
+        error: process.env.NODE_ENV === 'development' ? 'Missing GEMINI_API_KEYS' : undefined
       });
     }
 
@@ -667,7 +874,6 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
 `;
     }
 
-    const ai = getAIClient();
     const contents = formatContents(conversationHistory, message);
 
     let toolType = 'TEXT';
@@ -682,7 +888,12 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
     while (currentTurn < MAX_TURNS) {
       currentTurn++;
 
-      const { response } = await generateContentWithFallback(ai, contents, geminiTools, dynamicSystemInstruction);
+      const { response } = await generateContentWithFallback(
+        configuredApiKeys,
+        contents,
+        geminiTools,
+        dynamicSystemInstruction
+      );
 
       // Kiểm tra nếu Gemini yêu cầu gọi Function (Tool Call)
       if (response.functionCalls && response.functionCalls.length > 0) {
@@ -816,18 +1027,17 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
       isFallback: isSearchFallback || undefined
     });
   } catch (error) {
-    // Log lỗi chi tiết ra console.error khi có ngoại lệ
-    console.error('[chatbotController.sendMessage] Lỗi chi tiết khi xử lý tin nhắn Chatbot:', {
-      message: error?.message,
-      status: error?.status || error?.statusCode || error?.response?.status,
-      code: error?.code,
-      stack: error?.stack
-    });
+    const errorMsg = error?.message || '';
+    const errorStatus = error?.status || error?.statusCode || error?.response?.status;
+    console.error(
+      `[Chatbot AI] Lỗi xử lý tin nhắn (${errorStatus || error?.code || 'ERR'}): ${formatShortGeminiError(error)}`
+    );
 
     // Thử cứu luồng chat bằng dữ liệu thực từ DB nếu Gemini API tạm thời hết quota / quá tải
     try {
       const dbFallback = await buildDatabaseFallbackResponse(req.body?.message, activeProductsCache);
       if (dbFallback && dbFallback.reply) {
+        console.warn('[Chatbot AI] Đã trả lời dự phòng từ dữ liệu Database.');
         return res.status(200).json({
           success: true,
           reply: dbFallback.reply,
@@ -840,8 +1050,6 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
       console.error('[chatbotController.sendMessage] Lỗi khi tạo phản hồi dự phòng từ DB:', fallbackErr);
     }
 
-    const errorMsg = error?.message || '';
-    const errorStatus = error?.status || error?.statusCode || error?.response?.status;
     const isQuotaOrLimit =
       errorMsg.includes('RESOURCE_EXHAUSTED') ||
       errorMsg.includes('429') ||
@@ -864,5 +1072,8 @@ QUY TẮC CÁ NHÂN HÓA QUAN TRỌNG DÀNH CHO KHÁCH HÀNG NÀY:
 module.exports = {
   sendMessage,
   buildActiveProductsContext,
-  buildActiveVouchersContext
+  buildActiveVouchersContext,
+  generateContentWithFallback,
+  getGeminiApiKeys,
+  ALL_MODELS
 };
