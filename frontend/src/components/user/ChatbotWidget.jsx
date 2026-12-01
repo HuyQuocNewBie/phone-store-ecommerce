@@ -467,6 +467,12 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     setIsLoading(true);
     setVoiceDoneStatus(false);
 
+    const controller = new AbortController();
+    const safetyTimer = setTimeout(() => {
+      controller.abort();
+      setIsLoading(false);
+    }, 20000);
+
     try {
       // Chuẩn hóa conversationHistory gửi lên Backend theo định dạng Gemini SDK
       const conversationHistory = messages
@@ -500,7 +506,8 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
         },
         {
           headers,
-          timeout: 25000,
+          timeout: 20000,
+          signal: controller.signal,
         }
       );
 
@@ -520,10 +527,16 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
 
       setMessages((prev) => [...prev, aiMessage]);
     } catch (error) {
-      // Khi hết quota Gemini API Key (429), mất mạng, hoặc server lỗi (503):
-      const errorMsg =
-        error.response?.data?.reply ||
-        'Hệ thống AI đang bảo trì, vui lòng quay lại sau!';
+      // Khi hết quota Gemini API Key (429), mất mạng, timeout (20s), hoặc server lỗi (503):
+      const isConnectionError =
+        !error.response ||
+        error.code === 'ECONNABORTED' ||
+        error.code === 'ERR_CANCELED' ||
+        error.name === 'CanceledError';
+
+      const errorMsg = isConnectionError
+        ? 'Không thể kết nối tới máy chủ SmartZone. Vui lòng kiểm tra kết nối và thử gửi lại nhé!'
+        : error.response?.data?.reply || 'Hệ thống AI đang bảo trì, vui lòng quay lại sau!';
 
       const fallbackAiMessage = {
         id: `ai-error-${Date.now()}`,
@@ -531,10 +544,13 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
         content: errorMsg,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         type: 'TEXT',
+        isError: true,
+        retryText: isConnectionError ? text : undefined,
       };
 
       setMessages((prev) => [...prev, fallbackAiMessage]);
     } finally {
+      clearTimeout(safetyTimer);
       setIsLoading(false);
     }
   };
@@ -853,6 +869,21 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
                           onCopyVoucher={handleCopyVoucher}
                           onSelectPrompt={handleSendMessage}
                         />
+                      </div>
+                    )}
+
+                    {/* Nút thử gửi lại khi mất kết nối */}
+                    {msg.isError && msg.retryText && (
+                      <div className="mt-2 pt-2 border-t border-slate-200/70">
+                        <button
+                          type="button"
+                          onClick={() => handleSendMessage(msg.retryText)}
+                          disabled={isLoading}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Thử gửi lại
+                        </button>
                       </div>
                     )}
                   </div>
