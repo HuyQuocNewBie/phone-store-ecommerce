@@ -43,7 +43,7 @@ const getGeminiApiKeys = () => {
     ? String(process.env.GEMINI_API_KEY).trim()
     : '';
 
-  return [...new Set(singleKey ? [...keysFromList, singleKey] : keysFromList)];
+  return [...new Set(singleKey ? [singleKey, ...keysFromList] : keysFromList)];
 };
 
 const apiKeys = getGeminiApiKeys();
