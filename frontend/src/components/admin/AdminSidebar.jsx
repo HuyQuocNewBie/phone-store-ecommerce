@@ -8,6 +8,7 @@ import {
   Building2,
   Boxes,
   ClipboardCheck,
+  ClipboardList,
   ShoppingCart,
   RotateCcw,
   TicketPercent,
@@ -48,13 +49,14 @@ const navGroups = [
   },
   {
     id: 'oversight',
-    title: 'Giám sát & Phê duyệt',
+    title: 'Giám sát & Kho vận',
     items: [
       {
         icon: Boxes,
         label: 'Theo dõi Tồn kho',
         path: '/admin/inventory',
       },
+      { icon: ClipboardList,  label: 'Đặt hàng nhập (PO)',    path: '/admin/purchase-orders' },
       { icon: ClipboardCheck, label: 'Duyệt kho & kiểm kê',  path: '/admin/inventory/adjustments' },
       { icon: RotateCcw,      label: 'Duyệt hoàn tiền', path: '/admin/returns' },
     ],

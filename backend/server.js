@@ -70,7 +70,7 @@ app.use('/api/v1/user', userRoutes);
 app.use('/api/v1/warehouse/orders', warehouseOrderRoutes);
 app.use('/api/v1/warehouse/inventory', warehouseInventoryRoutes);
 app.use('/api/v1/warehouse', warehouseRoutes);
-app.use('/api/v1/notifications', verifyToken, verifyRole([1, 3]), notificationRoutes);
+app.use('/api/v1/notifications', verifyToken, verifyRole([1, 3, 4, 5]), notificationRoutes);
 // POST /api/v1/upload/avatar – upload ảnh đại diện (yêu cầu JWT)
 app.post('/api/v1/upload/avatar', verifyToken, ...uploadAvatar);
 app.get('/api/v1/categories', require('./src/controllers/user/productController').getCategories);

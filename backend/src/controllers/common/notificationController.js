@@ -7,13 +7,19 @@ const { sanitizeNotificationText } = require('../../utils/notificationHelper');
 const resolveUserRole = (req) => {
   const rawRole = req.user?.MaVaiTro;
   const roleId = Number(rawRole);
-  if (!Number.isNaN(roleId) && [1, 3].includes(roleId)) {
+  if (!Number.isNaN(roleId) && [1, 3, 4, 5].includes(roleId)) {
     return roleId;
   }
   const roleStr = String(rawRole || '').trim().toLowerCase();
   if (roleStr === 'admin') return 1;
   if (['warehouse', 'warehouse staff', 'nhân viên kho', 'nhan vien kho', 'kho'].includes(roleStr)) {
     return 3;
+  }
+  if (['supplier', 'nhà cung cấp', 'nha cung cap', 'ncc'].includes(roleStr)) {
+    return 4;
+  }
+  if (['shipper', 'giao hàng', 'giao hang'].includes(roleStr)) {
+    return 5;
   }
   return null;
 };

@@ -44,10 +44,10 @@ const sanitizeNotificationText = (rawText, isTitle = false) => {
 };
 
 /**
- * Helper tạo thông báo nội bộ cho Admin (Role 1) hoặc Nhân viên Kho (Role 3).
+ * Helper tạo thông báo nội bộ cho Admin (1), Nhân viên Kho (3), Nhà cung cấp (4) hoặc Shipper (5).
  *
  * @param {Object} params
- * @param {number} params.vaiTroNhan - Vai trò nhận thông báo (1: Admin, 3: Nhân viên Kho)
+ * @param {number} params.vaiTroNhan - Vai trò nhận thông báo (1: Admin, 3: Nhân viên Kho, 4: Nhà cung cấp, 5: Shipper)
  * @param {string} params.tieuDe - Tiêu đề thông báo
  * @param {string} [params.noiDung] - Nội dung chi tiết thông báo
  * @param {'DonHang'|'KhoVan'|'DoiTra'|'DanhGia'} [params.loaiThongBao='DonHang'] - Loại thông báo
@@ -63,8 +63,10 @@ const pushNotification = async ({
 } = {}) => {
   try {
     const roleId = Number(vaiTroNhan);
-    if (!Number.isInteger(roleId) || ![1, 3].includes(roleId)) {
-      console.warn(`[notificationHelper] vaiTroNhan không hợp lệ (${vaiTroNhan}). Chỉ hỗ trợ 1 (Admin) hoặc 3 (Kho).`);
+    if (!Number.isInteger(roleId) || ![1, 3, 4, 5].includes(roleId)) {
+      console.warn(
+        `[notificationHelper] vaiTroNhan không hợp lệ (${vaiTroNhan}). Chỉ hỗ trợ 1 (Admin), 3 (Kho), 4 (Nhà cung cấp) hoặc 5 (Shipper).`
+      );
       return null;
     }
 
