@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -24,6 +25,17 @@ import {
   X,
   PackagePlus,
   Building2,
+  FileText,
+  Receipt,
+  Eye,
+  ZoomIn,
+  ZoomOut,
+  ExternalLink,
+  Image as ImageIcon,
+  ShieldCheck,
+  PackageCheck,
+  Truck,
+  ClipboardList,
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
@@ -134,17 +146,28 @@ const AdminAdjustmentsPage = () => {
   const [rejectItem, setRejectItem] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
+  const [invoiceLightbox, setInvoiceLightbox] = useState(null);
+  const [isLightboxZoomed, setIsLightboxZoomed] = useState(false);
 
-  // Đóng modal từ chối khi bấm ESC
+  // Đóng modal / lightbox khi bấm ESC
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && rejectItem) {
+      if (e.key !== 'Escape') return;
+      if (invoiceLightbox) {
+        setInvoiceLightbox(null);
+        setIsLightboxZoomed(false);
+      } else if (rejectItem) {
         setRejectItem(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [rejectItem]);
+  }, [rejectItem, invoiceLightbox]);
+
+  const openInvoiceLightbox = ({ url, title, subtitle }) => {
+    setIsLightboxZoomed(false);
+    setInvoiceLightbox({ url, title, subtitle });
+  };
 
   const openRejectModal = (item) => {
     setRejectItem(item);
@@ -273,11 +296,19 @@ const AdminAdjustmentsPage = () => {
 
       const idStr = String(item.MaPhieuNhap || '');
       const codeStr = `#pn${String(item.MaPhieuNhap || '').padStart(4, '0')}`.toLowerCase();
+      const poCode = String(item.MaPO || item.DonDatHang?.MaPO || '').toLowerCase();
+      const invoiceNo = String(
+        item.SoHoaDonNCC || item.DonDatHang?.SoHoaDonNCC || ''
+      ).toLowerCase();
       const manu = String(item.TenNhaSanXuat || '').toLowerCase();
       const note = String(item.GhiChu || '').toLowerCase();
       const creator = String(item.TaiKhoanKho || '').toLowerCase();
       const admin = String(item.TaiKhoanAdmin || '').toLowerCase();
-      const matchProduct = (item.ChiTiet || []).some(
+      const searchableItems =
+        item.DonDatHang?.ChiTietDoiChieu?.length > 0
+          ? item.DonDatHang.ChiTietDoiChieu
+          : item.ChiTiet || [];
+      const matchProduct = searchableItems.some(
         (ct) =>
           String(ct.TenSanPham || '').toLowerCase().includes(keyword) ||
           String(ct.MauSac || '').toLowerCase().includes(keyword) ||
@@ -290,6 +321,8 @@ const AdminAdjustmentsPage = () => {
       return (
         idStr.includes(keyword) ||
         codeStr.includes(keyword) ||
+        poCode.includes(keyword) ||
+        invoiceNo.includes(keyword) ||
         manu.includes(keyword) ||
         note.includes(keyword) ||
         creator.includes(keyword) ||
@@ -378,20 +411,47 @@ const AdminAdjustmentsPage = () => {
                 ? Number(u.MaBienThe) === Number(ct.MaBienThe)
                 : Number(u.MaSanPham) === Number(ct.MaSanPham)
             );
+            const addedQty =
+              ct.SoLuongDatYeuCau !== null && ct.SoLuongDatYeuCau !== undefined
+                ? Number(ct.SoLuongDatYeuCau) || 0
+                : Number(ct.SoLuongNhap) || 0;
             return {
               ...ct,
               TonKhoHienTai:
                 up?.TonKhoMoi !== undefined
                   ? up.TonKhoMoi
                   : hanhDong === 'Approve'
-                  ? (Number(ct.TonKhoHienTai) || 0) + (Number(ct.SoLuongNhap) || 0)
+                  ? (Number(ct.TonKhoHienTai) || 0) + addedQty
                   : ct.TonKhoHienTai,
             };
           });
+          const nextDonDatHang = row.DonDatHang
+            ? {
+                ...row.DonDatHang,
+                TrangThai:
+                  hanhDong === 'Approve' ? 'DaNhapKho' : row.DonDatHang.TrangThai,
+                ChiTietDoiChieu: (row.DonDatHang.ChiTietDoiChieu || []).map((ct) => {
+                  const up = updatedList.find(
+                    (u) => Number(u.MaBienThe) === Number(ct.MaBienThe)
+                  );
+                  return {
+                    ...ct,
+                    TonKhoHienTai:
+                      up?.TonKhoMoi !== undefined
+                        ? up.TonKhoMoi
+                        : hanhDong === 'Approve'
+                        ? (Number(ct.TonKhoHienTai) || 0) +
+                          (Number(ct.SoLuongDatYeuCau) || 0)
+                        : ct.TonKhoHienTai,
+                  };
+                }),
+              }
+            : null;
           if (!updated) {
             return {
               ...row,
               ChiTiet: nextChiTiet,
+              DonDatHang: nextDonDatHang,
               TrangThai: hanhDong === 'Approve' ? 'DaDuyet' : 'TuChoi',
             };
           }
@@ -399,6 +459,7 @@ const AdminAdjustmentsPage = () => {
             ...row,
             ...updated,
             ChiTiet: nextChiTiet,
+            DonDatHang: nextDonDatHang,
             TrangThai: hanhDong === 'Approve' ? 'DaDuyet' : 'TuChoi',
           };
         })
@@ -740,7 +801,7 @@ const AdminAdjustmentsPage = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={
               activeView === 'imports'
-                ? 'Tìm mã phiếu #PN..., sản phẩm, màu sắc, dung lượng, SKU...'
+                ? 'Tìm mã phiếu #PN..., mã PO, số HĐ NCC, sản phẩm, SKU...'
                 : 'Tìm mã phiếu #ADJ..., sản phẩm, màu sắc, dung lượng, lý do...'
             }
             className="w-full pl-9 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
@@ -813,313 +874,719 @@ const AdminAdjustmentsPage = () => {
               )}
             </div>
           ) : (
-            <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[1080px] text-left border-collapse text-slate-700">
-                <thead className="bg-slate-50/90 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                  <tr>
-                    <th className="px-5 py-3.5 w-[140px] whitespace-nowrap">Mã phiếu</th>
-                    <th className="px-4 py-3.5 w-[170px]">Nhà sản xuất</th>
-                    <th className="px-4 py-3.5 min-w-[380px]">
-                      Biến thể SKU &amp; Đối chiếu Giá nhập lô mới vs Giá bán hiện tại
-                    </th>
-                    <th className="px-4 py-3.5 w-[150px] text-right whitespace-nowrap">Tổng tiền nhập</th>
-                    <th className="px-4 py-3.5 w-[130px] text-center whitespace-nowrap">Trạng thái</th>
-                    <th className="px-5 py-3.5 w-[210px] text-center whitespace-nowrap">Thao tác Admin</th>
-                  </tr>
-                </thead>
+            <div className="divide-y divide-slate-200">
+              {paginatedImports.map((receipt) => {
+                const isPending = receipt.TrangThai === 'ChoDuyet';
+                const activeAction = processingMap[`import_${receipt.MaPhieuNhap}`];
+                const po = receipt.DonDatHang || null;
+                const isThreeWayMatch = Boolean(po);
+                const matchRows = isThreeWayMatch
+                  ? po.ChiTietDoiChieu || []
+                  : receipt.ChiTiet || [];
+                const receiptCode = `#PN${String(receipt.MaPhieuNhap).padStart(4, '0')}`;
 
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {paginatedImports.map((receipt) => {
-                    const isPending = receipt.TrangThai === 'ChoDuyet';
-                    const activeAction = processingMap[`import_${receipt.MaPhieuNhap}`];
-                    const items = receipt.ChiTiet || [];
-
-                    return (
-                      <tr
-                        key={receipt.MaPhieuNhap}
-                        className={`transition-colors ${
-                          isPending
-                            ? 'bg-amber-50/20 hover:bg-amber-50/45'
-                            : 'hover:bg-slate-50/80'
-                        }`}
-                      >
-                        {/* Mã phiếu & Thời gian */}
-                        <td className="px-5 py-4 align-top whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono text-xs font-bold text-indigo-700">
-                            #PN{String(receipt.MaPhieuNhap).padStart(4, '0')}
+                return (
+                  <div
+                    key={receipt.MaPhieuNhap}
+                    className={`p-5 space-y-4 transition-colors ${
+                      isPending ? 'bg-amber-50/15' : 'bg-white'
+                    }`}
+                  >
+                    {/* ── Card Header: Mã phiếu, Mã PO, Trạng thái & Nút Phê duyệt / Từ chối ── */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/80">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono text-xs font-extrabold text-indigo-700">
+                            {receiptCode}
                           </span>
-                          <div className="text-[11px] text-slate-400 mt-1.5">
-                            {formatDateTime(receipt.NgayNhap)}
-                          </div>
-                          {receipt.TaiKhoanKho && (
-                            <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-1">
-                              <User className="w-3 h-3 shrink-0 text-slate-400" />
-                              <span>Kho: <strong className="font-semibold text-slate-700">{receipt.TaiKhoanKho}</strong></span>
-                            </div>
-                          )}
-                        </td>
 
-                        {/* Nhà sản xuất & Ghi chú */}
-                        <td className="px-4 py-4 align-top">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                              <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-                              <span>{receipt.TenNhaSanXuat || 'Nhà sản xuất đối tác'}</span>
+                          {isThreeWayMatch ? (
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-mono text-xs font-extrabold text-blue-700">
+                                <ClipboardList className="w-3.5 h-3.5 text-blue-600" />
+                                {po.MaPO}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-[11px] font-bold text-cyan-800">
+                                <ShieldCheck className="w-3.5 h-3.5 text-cyan-600" />
+                                Đối chiếu 3 bên (PO · NCC · Kho)
+                              </span>
+                              {po.TrangThai === 'DaNhapKho' && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                                  <PackageCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                  PO đã nhập kho
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+                              Nhập kho trực tiếp (Không qua PO)
+                            </span>
+                          )}
+
+                          {getStatusBadge(receipt.TrangThai)}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                            {receipt.TenNhaSanXuat || po?.TenNhaCungCap || 'Nhà cung cấp đối tác'}
+                          </span>
+                          <span>Lập lúc: {formatDateTime(receipt.NgayNhap)}</span>
+                          {receipt.TaiKhoanKho && (
+                            <span className="inline-flex items-center gap-1">
+                              <User className="w-3.5 h-3.5 text-slate-400" />
+                              Kho kiểm đếm:{' '}
+                              <strong className="text-slate-700">{receipt.TaiKhoanKho}</strong>
+                            </span>
+                          )}
+                          {!isPending && receipt.TaiKhoanAdmin && (
+                            <span>
+                              Admin xử lý:{' '}
+                              <strong className="text-slate-700">{receipt.TaiKhoanAdmin}</strong>
+                              {receipt.NgayDuyet ? ` (${formatDateTime(receipt.NgayDuyet)})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isPending ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={Boolean(activeAction)}
+                              onClick={() => handleImportDecision(receipt, 'Approve')}
+                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              title={
+                                isThreeWayMatch
+                                  ? `Phê duyệt — CHỈ cộng ${po.TongSoLuongDatYeuCau} máy đạt yêu cầu vào tồn kho và chuyển ${po.MaPO} sang Đã nhập kho`
+                                  : 'Phê duyệt phiếu nhập và cộng số lượng vào tồn kho biến thể'
+                              }
+                            >
+                              {activeAction === 'Approve' ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-4 h-4" />
+                              )}
+                              <span>
+                                {isThreeWayMatch
+                                  ? `Phê duyệt (+${po.TongSoLuongDatYeuCau} máy đạt)`
+                                  : 'Phê duyệt'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={Boolean(activeAction)}
+                              onClick={() => handleImportDecision(receipt, 'Reject')}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              title="Từ chối phiếu nhập kho và không thay đổi tồn kho"
+                            >
+                              {activeAction === 'Reject' ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <XCircle className="w-4 h-4" />
+                              )}
+                              <span>Từ chối</span>
+                            </button>
+                          </>
+                        ) : receipt.TrangThai === 'DaDuyet' ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              {isThreeWayMatch
+                                ? `Đã cộng +${po.TongSoLuongDatYeuCau} máy đạt vào tồn kho`
+                                : 'Đã cộng tồn biến thể'}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 text-xs font-bold">
+                            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>Đã từ chối</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isThreeWayMatch ? (
+                      <>
+                        {/* ── 3-COLUMN SOURCE OVERVIEW (3 NGUỒN DỮ LIỆU ĐỐI CHIẾU) ── */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                          {/* Nguồn 1: Đơn đặt hàng (PO) của Admin */}
+                          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-800 uppercase tracking-wide">
+                                <ClipboardList className="w-4 h-4 text-blue-600" />
+                                1. Đơn đặt hàng (PO) Admin
+                              </span>
+                              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200">
+                                {po.MaPO}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-700 space-y-1">
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Người tạo PO:</span>
+                                <strong className="text-slate-800">{po.TenAdminTao || 'Admin'}</strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Tổng SL đặt:</span>
+                                <strong className="text-blue-700 font-mono">
+                                  {po.TongSoLuongDat} máy
+                                </strong>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-500">Giá trị PO ban đầu:</span>
+                                <strong className="text-slate-900">
+                                  {formatVND(po.TongTienDat)}
+                                </strong>
+                              </div>
+                              {po.GhiChuAdmin && (
+                                <p className="text-[11px] text-slate-500 italic pt-1 border-t border-blue-200/60">
+                                  Ghi chú PO: &ldquo;{po.GhiChuAdmin}&rdquo;
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Nguồn 2: Chứng từ giao hàng NCC */}
+                          <div className="p-3.5 rounded-xl bg-cyan-50/60 border border-cyan-200/80 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-800 uppercase tracking-wide">
+                                <Truck className="w-4 h-4 text-cyan-600" />
+                                2. Chứng từ giao hàng NCC
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-700 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-slate-500">Số hóa đơn NCC:</span>
+                                <span className="inline-flex items-center gap-1 font-mono font-extrabold text-cyan-900 bg-white px-2 py-0.5 rounded border border-cyan-200">
+                                  <Receipt className="w-3 h-3 text-cyan-600" />
+                                  {po.SoHoaDonNCC || 'Chưa có'}
+                                </span>
+                              </div>
+
+                              {po.AnhHoaDonNCC ? (
+                                <div className="flex items-center justify-between gap-2 pt-1">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <img
+                                      src={formatImageUrl(po.AnhHoaDonNCC)}
+                                      alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
+                                      onClick={() =>
+                                        openInvoiceLightbox({
+                                          url: formatImageUrl(po.AnhHoaDonNCC),
+                                          title: `Ảnh hóa đơn / Chứng từ NCC — ${po.MaPO} (${receiptCode})`,
+                                          subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
+                                        })
+                                      }
+                                      className="w-11 h-11 rounded-lg object-cover border border-cyan-300 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+                                    />
+                                    <span className="text-[11px] text-slate-500 leading-tight">
+                                      Ảnh chụp hóa đơn / phiếu giao hàng của NCC
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openInvoiceLightbox({
+                                        url: formatImageUrl(po.AnhHoaDonNCC),
+                                        title: `Ảnh hóa đơn / Chứng từ NCC — ${po.MaPO} (${receiptCode})`,
+                                        subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold shadow-2xs transition-colors shrink-0 cursor-pointer"
+                                  >
+                                    <ZoomIn className="w-3.5 h-3.5" />
+                                    <span>Phóng to HĐ</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-amber-700 italic">
+                                  Chưa đính kèm ảnh hóa đơn NCC
+                                </p>
+                              )}
+
+                              {po.GhiChuNCC && (
+                                <p className="text-[11px] text-slate-500 italic pt-1 border-t border-cyan-200/60">
+                                  Ghi chú NCC: &ldquo;{po.GhiChuNCC}&rdquo;
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Nguồn 3: Biên bản kiểm đếm của Kho */}
+                          <div className="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 uppercase tracking-wide">
+                                <ClipboardCheck className="w-4 h-4 text-emerald-600" />
+                                3. Biên bản kiểm đếm Kho
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5 text-center">
+                              <div className="p-1.5 rounded-lg bg-white border border-slate-200">
+                                <p className="text-[10px] font-semibold text-slate-500">Thực nhận</p>
+                                <p className="text-sm font-extrabold text-slate-800">
+                                  {po.TongSoLuongThucNhan}
+                                </p>
+                              </div>
+                              <div className="p-1.5 rounded-lg bg-emerald-100/70 border border-emerald-300">
+                                <p className="text-[10px] font-bold text-emerald-800">Đạt chuẩn</p>
+                                <p className="text-sm font-extrabold text-emerald-700">
+                                  {po.TongSoLuongDatYeuCau}
+                                </p>
+                              </div>
+                              <div
+                                className={`p-1.5 rounded-lg border ${
+                                  po.TongSoLuongLoi > 0
+                                    ? 'bg-rose-100/70 border-rose-300'
+                                    : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                <p
+                                  className={`text-[10px] font-bold ${
+                                    po.TongSoLuongLoi > 0 ? 'text-rose-800' : 'text-slate-500'
+                                  }`}
+                                >
+                                  Hàng lỗi
+                                </p>
+                                <p
+                                  className={`text-sm font-extrabold ${
+                                    po.TongSoLuongLoi > 0 ? 'text-rose-700' : 'text-slate-600'
+                                  }`}
+                                >
+                                  {po.TongSoLuongLoi}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between text-xs pt-1 border-t border-emerald-200/60">
+                              <span className="text-slate-600 font-medium">
+                                Giá trị nhập (theo SL đạt):
+                              </span>
+                              <strong className="text-sm font-extrabold text-emerald-700">
+                                {formatVND(receipt.TongTienNhap)}
+                              </strong>
                             </div>
                             {receipt.GhiChu && (
-                              <p className="text-xs text-slate-500 italic bg-slate-50 p-2 rounded-lg border border-slate-100 whitespace-pre-line">
+                              <p className="text-[11px] text-slate-600 italic line-clamp-2">
                                 &ldquo;{receipt.GhiChu}&rdquo;
                               </p>
                             )}
                           </div>
-                        </td>
+                        </div>
 
-                        {/* Chi tiết biến thể sản phẩm & So sánh Giá nhập lô mới với Giá bán hiện tại */}
-                        <td className="px-4 py-4 align-top">
-                          <div className="space-y-3">
-                            {items.map((prod, idx) => {
-                              const currStock = Number(prod.TonKhoHienTai) || 0;
-                              const importQty = Number(prod.SoLuongNhap) || 0;
-                              const expectedStock = currStock + importQty;
-                              const newImportPrice = Number(prod.DonGiaNhap) || 0;
-                              const currentSellPrice = Number(prod.GiaBan ?? prod.Gia) || 0;
-                              const lastImportPrice = Number(prod.GiaNhapGanNhat) || 0;
+                        {/* ── BẢNG ĐỐI CHIẾU CHI TIẾT 3 BÊN THEO TỪNG BIẾN THỂ SKU ── */}
+                        <div className="border border-slate-200 rounded-xl overflow-hidden">
+                          <div className="w-full overflow-x-auto">
+                            <table className="w-full min-w-[920px] text-left border-collapse text-xs sm:text-sm">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                  <th className="py-2.5 px-4 min-w-[260px]">
+                                    Biến thể SKU &amp; Đối chiếu giá bán
+                                  </th>
+                                  <th className="py-2.5 px-3 text-center bg-blue-50/70 text-blue-800 whitespace-nowrap">
+                                    PO đặt
+                                  </th>
+                                  <th className="py-2.5 px-3 text-right bg-blue-50/70 text-blue-800 whitespace-nowrap">
+                                    Đơn giá PO
+                                  </th>
+                                  <th className="py-2.5 px-3 text-center bg-slate-100/70 text-slate-700 whitespace-nowrap">
+                                    Kho thực nhận
+                                  </th>
+                                  <th className="py-2.5 px-3 text-center bg-emerald-50/80 text-emerald-800 whitespace-nowrap">
+                                    SL đạt yêu cầu
+                                  </th>
+                                  <th className="py-2.5 px-3 text-center bg-rose-50/70 text-rose-700 whitespace-nowrap">
+                                    SL lỗi
+                                  </th>
+                                  <th className="py-2.5 px-3 text-center whitespace-nowrap">
+                                    Tồn kho biến thể
+                                  </th>
+                                  <th className="py-2.5 px-4 text-right whitespace-nowrap">
+                                    Thành tiền đạt
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {matchRows.map((prod, idx) => {
+                                  const currStock = Number(prod.TonKhoHienTai) || 0;
+                                  const dat = Number(prod.SoLuongDat) || 0;
+                                  const thucNhan = Number(prod.SoLuongThucNhan) || 0;
+                                  const datYC = Number(prod.SoLuongDatYeuCau) || 0;
+                                  const loi = Number(prod.SoLuongLoi) || 0;
+                                  const importPrice = Number(prod.DonGiaNhap) || 0;
+                                  const sellPrice = Number(prod.GiaBan) || 0;
+                                  const isPriceWarning =
+                                    sellPrice > 0 && importPrice >= sellPrice;
+                                  const diffPO = thucNhan - dat;
 
-                              const validDungLuong =
-                                prod.DungLuong && String(prod.DungLuong).trim()
-                                  ? String(prod.DungLuong).trim()
-                                  : 'Tiêu chuẩn';
-                              const validMauSac =
-                                prod.MauSac && String(prod.MauSac).trim()
-                                  ? String(prod.MauSac).trim()
-                                  : 'Mặc định';
+                                  const validMauSac =
+                                    prod.MauSac && String(prod.MauSac).trim()
+                                      ? String(prod.MauSac).trim()
+                                      : 'Mặc định';
+                                  const validDungLuong =
+                                    prod.DungLuong && String(prod.DungLuong).trim()
+                                      ? String(prod.DungLuong).trim()
+                                      : 'Tiêu chuẩn';
 
-                              const priceDiff = currentSellPrice - newImportPrice;
-                              const marginPct =
-                                currentSellPrice > 0
-                                  ? Math.round((priceDiff / currentSellPrice) * 100)
-                                  : 0;
-                              const isPriceWarning =
-                                currentSellPrice > 0 && newImportPrice >= currentSellPrice;
+                                  return (
+                                    <tr
+                                      key={prod.MaCT || `${prod.MaBienThe}-${idx}`}
+                                      className="hover:bg-slate-50/70"
+                                    >
+                                      <td className="py-3 px-4">
+                                        <div className="flex items-start gap-2.5">
+                                          <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                            {prod.Anh ? (
+                                              <img
+                                                src={formatImageUrl(prod.Anh)}
+                                                alt={prod.TenSanPham}
+                                                className="w-full h-full object-contain"
+                                              />
+                                            ) : (
+                                              <Smartphone className="w-4 h-4 text-slate-300" />
+                                            )}
+                                          </div>
+                                          <div className="min-w-0 space-y-1">
+                                            <p className="font-bold text-slate-900 leading-snug">
+                                              {prod.TenSanPham}
+                                            </p>
+                                            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                                                <span
+                                                  className={`w-2 h-2 rounded-full ${getColorDotClass(
+                                                    validMauSac
+                                                  )}`}
+                                                />
+                                                {validMauSac}
+                                              </span>
+                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                                <HardDrive className="w-3 h-3" />
+                                                {validDungLuong}
+                                              </span>
+                                              {prod.MaSKU && (
+                                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-600">
+                                                  {prod.MaSKU}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {sellPrice > 0 && (
+                                              <p
+                                                className={`text-[11px] font-medium ${
+                                                  isPriceWarning
+                                                    ? 'text-rose-600 font-bold'
+                                                    : 'text-slate-500'
+                                                }`}
+                                              >
+                                                Giá bán: {formatVND(sellPrice)}
+                                                {isPriceWarning
+                                                  ? ' (Cảnh báo: Giá nhập ≥ Giá bán!)'
+                                                  : ` (Biên ~${Math.round(
+                                                      ((sellPrice - importPrice) / sellPrice) *
+                                                        100
+                                                    )}%)`}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </td>
 
-                              return (
-                                <div
-                                  key={prod.MaChiTietNhap || `${prod.MaBienThe || prod.MaSanPham}-${idx}`}
-                                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5"
-                                >
-                                  {/* Dòng 1: Ảnh + Tên SP + Pills Màu sắc & Dung lượng + SL nhập */}
-                                  <div className="flex items-start gap-2.5">
-                                    <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                      {prod.Anh ? (
-                                        <img
-                                          src={formatImageUrl(prod.Anh)}
-                                          alt={prod.TenSanPham}
-                                          className="w-full h-full object-contain"
-                                        />
-                                      ) : (
-                                        <Smartphone className="w-4 h-4 text-slate-300" />
-                                      )}
-                                    </div>
+                                      {/* PO đặt */}
+                                      <td className="py-3 px-3 text-center bg-blue-50/30 font-mono font-bold text-blue-700">
+                                        {dat}
+                                      </td>
 
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <p className="font-bold text-slate-900 text-xs sm:text-sm">
-                                          {prod.TenSanPham}
-                                        </p>
-                                        <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                                          +{importQty} máy
+                                      {/* Đơn giá PO */}
+                                      <td className="py-3 px-3 text-right bg-blue-50/30 font-semibold text-slate-700 whitespace-nowrap">
+                                        {formatVND(importPrice)}
+                                      </td>
+
+                                      {/* Kho thực nhận */}
+                                      <td className="py-3 px-3 text-center bg-slate-50/50">
+                                        <span className="font-mono font-bold text-slate-800">
+                                          {thucNhan}
                                         </span>
-                                      </div>
-
-                                      {/* Pills Màu sắc, Dung lượng, SKU của biến thể */}
-                                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                          <span
-                                            className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                              validMauSac
-                                            )}`}
-                                          />
-                                          <Palette className="w-3 h-3" />
-                                          <span>Màu: {validMauSac}</span>
-                                        </span>
-
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                          <HardDrive className="w-3 h-3" />
-                                          <span>Dung lượng: {validDungLuong}</span>
-                                        </span>
-
-                                        {prod.MaSKU && (
-                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-600">
-                                            <Barcode className="w-3 h-3 text-slate-400" />
-                                            {prod.MaSKU}
-                                          </span>
+                                        {diffPO !== 0 && (
+                                          <div
+                                            className={`text-[10px] font-bold mt-0.5 ${
+                                              diffPO < 0 ? 'text-amber-600' : 'text-blue-600'
+                                            }`}
+                                          >
+                                            {diffPO < 0 ? `Thiếu ${Math.abs(diffPO)}` : `Thừa +${diffPO}`}
+                                          </div>
                                         )}
-                                      </div>
-                                    </div>
-                                  </div>
+                                      </td>
 
-                                  {/* Dòng 2: Khung đối chiếu Giá nhập lô mới vs Giá bán hiện tại của biến thể */}
-                                  <div
-                                    className={`p-2.5 rounded-lg border text-xs space-y-1.5 ${
-                                      isPriceWarning
-                                        ? 'bg-rose-50/80 border-rose-200'
-                                        : 'bg-white border-slate-200'
-                                    }`}
-                                  >
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                      <div className="flex items-center justify-between sm:justify-start gap-1.5">
-                                        <span className="text-slate-500">Giá nhập lô mới:</span>
-                                        <strong className="text-emerald-700 font-extrabold">
-                                          {formatVND(newImportPrice)}
-                                        </strong>
-                                      </div>
-                                      <div className="flex items-center justify-between sm:justify-start gap-1.5">
-                                        <span className="text-slate-500">Giá bán hiện tại:</span>
-                                        <strong className="text-blue-700 font-extrabold">
-                                          {currentSellPrice > 0
-                                            ? formatVND(currentSellPrice)
-                                            : 'Chưa niêm yết'}
-                                        </strong>
-                                      </div>
-                                    </div>
+                                      {/* SL đạt yêu cầu (CHỈ CỘNG SỐ NÀY) */}
+                                      <td className="py-3 px-3 text-center bg-emerald-50/40">
+                                        <span className="inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono font-extrabold text-xs">
+                                          +{datYC}
+                                        </span>
+                                      </td>
 
-                                    {currentSellPrice > 0 && (
-                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
-                                        {isPriceWarning ? (
-                                          <span className="inline-flex items-center gap-1 font-bold text-rose-700">
-                                            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                                            Cảnh báo: Giá nhập lô mới ≥ Giá bán hiện tại (Chênh lệch:{' '}
-                                            {formatVND(newImportPrice - currentSellPrice)})
+                                      {/* SL lỗi */}
+                                      <td className="py-3 px-3 text-center bg-rose-50/25">
+                                        {loi > 0 ? (
+                                          <div className="space-y-0.5">
+                                            <span className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 border border-rose-300 font-mono font-extrabold text-xs">
+                                              {loi}
+                                            </span>
+                                            <div className="text-[10px] text-rose-600 font-semibold">
+                                              Loại trừ
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <span className="text-slate-400 font-mono">0</span>
+                                        )}
+                                      </td>
+
+                                      {/* Tồn kho biến thể trước -> sau duyệt */}
+                                      <td className="py-3 px-3 text-center whitespace-nowrap text-xs">
+                                        {receipt.TrangThai === 'DaDuyet' ? (
+                                          <div className="inline-flex items-center gap-1 text-slate-500">
+                                            <span>{Math.max(0, currStock - datYC)}</span>
+                                            <ArrowRight className="w-3 h-3 text-slate-400" />
+                                            <strong className="text-emerald-700">
+                                              {currStock}
+                                            </strong>
+                                          </div>
+                                        ) : receipt.TrangThai === 'TuChoi' ? (
+                                          <span className="font-semibold text-slate-600">
+                                            {currStock} máy
                                           </span>
                                         ) : (
-                                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                            Thấp hơn giá bán {formatVND(priceDiff)} (Biên lợi nhuận gộp ~
-                                            {marginPct}%)
-                                          </span>
+                                          <div className="inline-flex items-center gap-1 text-slate-500">
+                                            <span>{currStock}</span>
+                                            <ArrowRight className="w-3 h-3 text-slate-400" />
+                                            <strong className="text-blue-700">
+                                              {currStock + datYC}
+                                            </strong>
+                                          </div>
                                         )}
+                                      </td>
 
-                                        {lastImportPrice > 0 && (
-                                          <span className="text-slate-400">
-                                            Giá nhập gần nhất: {formatVND(lastImportPrice)}
-                                          </span>
+                                      {/* Thành tiền đạt */}
+                                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                                        <div className="font-extrabold text-emerald-700">
+                                          {formatVND(datYC * importPrice)}
+                                        </div>
+                                        {datYC !== dat && (
+                                          <div className="text-[10px] text-slate-400 line-through">
+                                            PO: {formatVND(dat * importPrice)}
+                                          </div>
                                         )}
-                                      </div>
-                                    )}
-                                  </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                              <tfoot>
+                                <tr className="bg-slate-50 border-t border-slate-200 text-xs font-extrabold">
+                                  <td className="py-2.5 px-4 text-slate-700">
+                                    Tổng đối chiếu ({matchRows.length} biến thể SKU)
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center bg-blue-50/50 text-blue-800 font-mono">
+                                    {po.TongSoLuongDat}
+                                  </td>
+                                  <td className="py-2.5 px-3 bg-blue-50/50" />
+                                  <td className="py-2.5 px-3 text-center bg-slate-100/70 text-slate-800 font-mono">
+                                    {po.TongSoLuongThucNhan}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center bg-emerald-50/70 text-emerald-800 font-mono">
+                                    +{po.TongSoLuongDatYeuCau}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center bg-rose-50/50 text-rose-700 font-mono">
+                                    {po.TongSoLuongLoi}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center text-[11px] text-emerald-700">
+                                    Chỉ cộng SL đạt
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right text-sm text-emerald-700">
+                                    {formatVND(receipt.TongTienNhap)}
+                                  </td>
+                                </tr>
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      /* ── PHIẾU NHẬP KHO TRỰC TIẾP (KHÔNG LIÊN KẾT PO) ── */
+                      <div className="space-y-3">
+                        {receipt.GhiChu && (
+                          <p className="text-xs text-slate-600 italic bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80">
+                            <FileText className="w-3.5 h-3.5 inline mr-1.5 text-slate-400" />
+                            Ghi chú Kho: &ldquo;{receipt.GhiChu}&rdquo;
+                          </p>
+                        )}
 
-                                  {/* Dòng 3: Đối chiếu Tồn kho biến thể */}
-                                  <div className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-slate-500 font-medium">
-                                    {receipt.TrangThai === 'DaDuyet' ? (
-                                      <div className="flex items-center gap-1.5">
-                                        <span>Tồn kho biến thể: {Math.max(0, currStock - importQty)}</span>
-                                        <ArrowRight className="w-3 h-3 text-slate-400" />
-                                        <span className="font-bold text-emerald-700">{currStock} máy</span>
-                                      </div>
-                                    ) : receipt.TrangThai === 'TuChoi' ? (
-                                      <div className="flex items-center gap-1.5">
-                                        <span>
-                                          Tồn biến thể hiện tại:{' '}
-                                          <strong className="font-bold text-slate-700">
-                                            {currStock} máy
-                                          </strong>
-                                        </span>
-                                      </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {matchRows.map((prod, idx) => {
+                            const currStock = Number(prod.TonKhoHienTai) || 0;
+                            const importQty = Number(prod.SoLuongNhap) || 0;
+                            const expectedStock = currStock + importQty;
+                            const newImportPrice = Number(prod.DonGiaNhap) || 0;
+                            const currentSellPrice = Number(prod.GiaBan ?? prod.Gia) || 0;
+                            const lastImportPrice = Number(prod.GiaNhapGanNhat) || 0;
+
+                            const validDungLuong =
+                              prod.DungLuong && String(prod.DungLuong).trim()
+                                ? String(prod.DungLuong).trim()
+                                : 'Tiêu chuẩn';
+                            const validMauSac =
+                              prod.MauSac && String(prod.MauSac).trim()
+                                ? String(prod.MauSac).trim()
+                                : 'Mặc định';
+
+                            const priceDiff = currentSellPrice - newImportPrice;
+                            const marginPct =
+                              currentSellPrice > 0
+                                ? Math.round((priceDiff / currentSellPrice) * 100)
+                                : 0;
+                            const isPriceWarning =
+                              currentSellPrice > 0 && newImportPrice >= currentSellPrice;
+
+                            return (
+                              <div
+                                key={
+                                  prod.MaChiTietNhap || `${prod.MaBienThe || prod.MaSanPham}-${idx}`
+                                }
+                                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5"
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                    {prod.Anh ? (
+                                      <img
+                                        src={formatImageUrl(prod.Anh)}
+                                        alt={prod.TenSanPham}
+                                        className="w-full h-full object-contain"
+                                      />
                                     ) : (
-                                      <div className="flex items-center gap-1.5">
-                                        <span>Tồn biến thể hiện tại: {currStock}</span>
-                                        <ArrowRight className="w-3 h-3 text-slate-400" />
-                                        <span className="font-bold text-blue-700">
-                                          Sau duyệt: {expectedStock} máy
-                                        </span>
-                                      </div>
+                                      <Smartphone className="w-4 h-4 text-slate-300" />
                                     )}
                                   </div>
+
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="font-bold text-slate-900 text-xs sm:text-sm">
+                                        {prod.TenSanPham}
+                                      </p>
+                                      <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                        +{importQty} máy
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                                        <span
+                                          className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                            validMauSac
+                                          )}`}
+                                        />
+                                        Màu: {validMauSac}
+                                      </span>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                        <HardDrive className="w-3 h-3" />
+                                        {validDungLuong}
+                                      </span>
+                                      {prod.MaSKU && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-600">
+                                          <Barcode className="w-3 h-3 text-slate-400" />
+                                          {prod.MaSKU}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        </td>
 
-                        {/* Tổng tiền nhập */}
-                        <td className="px-4 py-4 text-right align-top whitespace-nowrap">
-                          <div className="text-sm font-extrabold text-emerald-600">
-                            {formatVND(receipt.TongTienNhap)}
-                          </div>
-                        </td>
+                                <div
+                                  className={`p-2.5 rounded-lg border text-xs space-y-1.5 ${
+                                    isPriceWarning
+                                      ? 'bg-rose-50/80 border-rose-200'
+                                      : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <span className="text-slate-500">Giá nhập: </span>
+                                      <strong className="text-emerald-700">
+                                        {formatVND(newImportPrice)}
+                                      </strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-slate-500">Giá bán: </span>
+                                      <strong className="text-blue-700">
+                                        {currentSellPrice > 0
+                                          ? formatVND(currentSellPrice)
+                                          : 'Chưa niêm yết'}
+                                      </strong>
+                                    </div>
+                                  </div>
 
-                        {/* Trạng thái */}
-                        <td className="px-4 py-4 text-center align-top whitespace-nowrap">
-                          {getStatusBadge(receipt.TrangThai)}
-                          {!isPending && (receipt.TaiKhoanAdmin || receipt.NgayDuyet) && (
-                            <div className="text-[11px] text-slate-400 mt-1.5 space-y-0.5">
-                              {receipt.TaiKhoanAdmin && (
-                                <div>
-                                  Duyệt: <strong className="text-slate-700 font-semibold">{receipt.TaiKhoanAdmin}</strong>
+                                  {currentSellPrice > 0 && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
+                                      {isPriceWarning ? (
+                                        <span className="inline-flex items-center gap-1 font-bold text-rose-700">
+                                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                          Giá nhập ≥ Giá bán
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                          Biên gộp ~{marginPct}%
+                                        </span>
+                                      )}
+
+                                      {lastImportPrice > 0 && (
+                                        <span className="text-slate-400">
+                                          Nhập gần nhất: {formatVND(lastImportPrice)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                              {receipt.NgayDuyet && (
-                                <div>{formatDateTime(receipt.NgayDuyet)}</div>
-                              )}
-                            </div>
-                          )}
-                        </td>
 
-                        {/* Thao tác duyệt / từ chối */}
-                        <td className="px-5 py-4 text-center align-top whitespace-nowrap">
-                          {isPending ? (
-                            <div className="inline-flex items-center justify-center gap-2">
-                              <button
-                                type="button"
-                                disabled={Boolean(activeAction)}
-                                onClick={() => handleImportDecision(receipt, 'Approve')}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                title="Phê duyệt phiếu nhập và cộng số lượng vào tồn kho biến thể"
-                              >
-                                {activeAction === 'Approve' ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                )}
-                                <span>Phê duyệt</span>
-                              </button>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                                  <span>
+                                    Thành tiền:{' '}
+                                    <strong className="text-emerald-700">
+                                      {formatVND(importQty * newImportPrice)}
+                                    </strong>
+                                  </span>
+                                  {receipt.TrangThai === 'DaDuyet' ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      Tồn: {Math.max(0, currStock - importQty)}
+                                      <ArrowRight className="w-3 h-3" />
+                                      <strong className="text-emerald-700">{currStock} máy</strong>
+                                    </span>
+                                  ) : receipt.TrangThai === 'TuChoi' ? (
+                                    <span>Tồn hiện tại: {currStock} máy</span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1">
+                                      Tồn: {currStock}
+                                      <ArrowRight className="w-3 h-3" />
+                                      <strong className="text-blue-700">{expectedStock} máy</strong>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
 
-                              <button
-                                type="button"
-                                disabled={Boolean(activeAction)}
-                                onClick={() => handleImportDecision(receipt, 'Reject')}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                title="Từ chối phiếu nhập kho và không thay đổi tồn kho"
-                              >
-                                {activeAction === 'Reject' ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <XCircle className="w-3.5 h-3.5" />
-                                )}
-                                <span>Từ chối</span>
-                              </button>
-                            </div>
-                          ) : receipt.TrangThai === 'DaDuyet' ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>Đã cộng tồn biến thể</span>
-                            </span>
-                          ) : receipt.TrangThai === 'TuChoi' ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">
-                              <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                              <span>Đã từ chối</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
-                              Đã xử lý
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        <div className="flex items-center justify-end text-xs text-slate-600 pt-1">
+                          <span>
+                            Tổng giá trị phiếu nhập:{' '}
+                            <strong className="text-sm font-extrabold text-emerald-700">
+                              {formatVND(receipt.TongTienNhap)}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
               {filteredImports.length > 0 && (
                 <Pagination
                   currentPage={currentPage}
@@ -1606,6 +2073,94 @@ const AdminAdjustmentsPage = () => {
           </div>
         </div>
       )}
+
+      {/* ── Lightbox phóng to Ảnh hóa đơn / Chứng từ NCC ── */}
+      {invoiceLightbox &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              setInvoiceLightbox(null);
+              setIsLightboxZoomed(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+            >
+              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h4 className="font-bold text-sm sm:text-base truncate flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                    {invoiceLightbox.title}
+                  </h4>
+                  {invoiceLightbox.subtitle && (
+                    <p className="text-xs text-slate-300 truncate mt-0.5">
+                      {invoiceLightbox.subtitle}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsLightboxZoomed((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    {isLightboxZoomed ? (
+                      <>
+                        <ZoomOut className="w-3.5 h-3.5" />
+                        <span>Thu gọn</span>
+                      </>
+                    ) : (
+                      <>
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span>Phóng to</span>
+                      </>
+                    )}
+                  </button>
+                  <a
+                    href={invoiceLightbox.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Mở ảnh gốc</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInvoiceLightbox(null);
+                      setIsLightboxZoomed(false);
+                    }}
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                    aria-label="Đóng ảnh hóa đơn"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-auto bg-slate-950/95 p-4 flex items-center justify-center">
+                <img
+                  src={invoiceLightbox.url}
+                  alt={invoiceLightbox.title}
+                  onClick={() => setIsLightboxZoomed((prev) => !prev)}
+                  title={isLightboxZoomed ? 'Bấm để thu gọn' : 'Bấm để phóng to'}
+                  className={`rounded-lg shadow-lg transition-transform duration-200 ${
+                    isLightboxZoomed
+                      ? 'w-auto max-w-none scale-125 sm:scale-150 origin-top cursor-zoom-out my-8'
+                      : 'max-w-full max-h-[75vh] object-contain cursor-zoom-in'
+                  }`}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

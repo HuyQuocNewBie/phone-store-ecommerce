@@ -1,6 +1,9 @@
 const { pool } = require('../../../config/db');
 const { pushNotification } = require('../../utils/notificationHelper');
 
+const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
+const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
+
 /**
  * Helper tạo nhãn hiển thị biến thể SKU dễ đọc cho thông báo & phản hồi API
  */
@@ -708,13 +711,14 @@ const createAdjustRequest = async (req, res, next) => {
 
 /**
  * 3. GET /api/v1/warehouse/inventory/import-receipts
- * Lấy danh sách phiếu nhập kho kèm chi tiết các biến thể SKU
+ * Lấy danh sách phiếu nhập kho kèm chi tiết các biến thể SKU (và thông tin đối chiếu PO nếu liên kết)
  */
 const getImportReceipts = async (req, res, next) => {
   try {
     const [receipts] = await pool.query(
       `SELECT
          p.MaPhieuNhap,
+         p.MaDonDatHang,
          p.MaNhaSanXuat,
          nsx.TenNhaSanXuat,
          p.MaNguoiDung,
@@ -727,11 +731,15 @@ const getImportReceipts = async (req, res, next) => {
          p.MaNguoiDung_Admin,
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
-         p.NgayDuyet
+         p.NgayDuyet,
+         po.TrangThai AS TrangThaiPO,
+         po.SoHoaDonNCC,
+         po.AnhHoaDonNCC
        FROM phieunhapkho p
        LEFT JOIN nhasanxuat nsx ON p.MaNhaSanXuat = nsx.MaNhaSanXuat
        LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
+       LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
        ORDER BY p.NgayNhap DESC, p.MaPhieuNhap DESC`
     );
 
@@ -744,6 +752,14 @@ const getImportReceipts = async (req, res, next) => {
     }
 
     const importIds = receipts.map((r) => r.MaPhieuNhap);
+    const poIds = Array.from(
+      new Set(
+        receipts
+          .map((r) => Number(r.MaDonDatHang))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      )
+    );
+
     const [details] = await pool.query(
       `SELECT
          ct.MaChiTietNhap,
@@ -770,6 +786,35 @@ const getImportReceipts = async (req, res, next) => {
       [importIds]
     );
 
+    const poDetailsByKey = new Map();
+    if (poIds.length > 0) {
+      const [poDetailRows] = await pool.query(
+        `SELECT
+           MaDonDatHang,
+           MaBienThe,
+           SoLuongDat,
+           DonGiaNhap,
+           SoLuongThucNhan,
+           SoLuongDatYeuCau,
+           SoLuongLoi
+         FROM chitiet_dondathang_ncc
+         WHERE MaDonDatHang IN (?)`,
+        [poIds]
+      );
+      for (const pd of poDetailRows) {
+        poDetailsByKey.set(`${pd.MaDonDatHang}_${pd.MaBienThe}`, {
+          SoLuongDat: Number(pd.SoLuongDat) || 0,
+          SoLuongThucNhan: Number(pd.SoLuongThucNhan) || 0,
+          SoLuongDatYeuCau: Number(pd.SoLuongDatYeuCau) || 0,
+          SoLuongLoi: Number(pd.SoLuongLoi) || 0
+        });
+      }
+    }
+
+    const receiptPoMap = new Map(
+      receipts.map((r) => [r.MaPhieuNhap, r.MaDonDatHang ? Number(r.MaDonDatHang) : null])
+    );
+
     const detailsByImportId = new Map();
     for (const d of details) {
       if (!detailsByImportId.has(d.MaPhieuNhap)) {
@@ -780,6 +825,12 @@ const getImportReceipts = async (req, res, next) => {
         d.AnhBienThe && String(d.AnhBienThe).trim() !== ''
           ? String(d.AnhBienThe).trim()
           : d.AnhSanPham || null;
+      const linkedPoId = receiptPoMap.get(d.MaPhieuNhap);
+      const qcInfo =
+        linkedPoId && d.MaBienThe
+          ? poDetailsByKey.get(`${linkedPoId}_${d.MaBienThe}`) || null
+          : null;
+
       detailsByImportId.get(d.MaPhieuNhap).push({
         MaChiTietNhap: d.MaChiTietNhap,
         MaSanPham: d.MaSanPham,
@@ -796,12 +847,21 @@ const getImportReceipts = async (req, res, next) => {
         TonKhoHienTai: Number(d.TonKhoHienTai) || 0,
         SoLuongNhap: Number(d.SoLuongNhap),
         DonGiaNhap: Number(d.DonGiaNhap),
-        ThanhTien: Number(d.ThanhTien)
+        ThanhTien: Number(d.ThanhTien),
+        SoLuongDat: qcInfo ? qcInfo.SoLuongDat : null,
+        SoLuongThucNhan: qcInfo ? qcInfo.SoLuongThucNhan : null,
+        SoLuongDatYeuCau: qcInfo ? qcInfo.SoLuongDatYeuCau : null,
+        SoLuongLoi: qcInfo ? qcInfo.SoLuongLoi : null
       });
     }
 
     const data = receipts.map((r) => ({
       MaPhieuNhap: r.MaPhieuNhap,
+      MaDonDatHang: r.MaDonDatHang || null,
+      MaPO: r.MaDonDatHang ? formatPOCode(r.MaDonDatHang) : null,
+      TrangThaiPO: r.TrangThaiPO || null,
+      SoHoaDonNCC: r.SoHoaDonNCC || null,
+      AnhHoaDonNCC: r.AnhHoaDonNCC || null,
       MaNhaSanXuat: r.MaNhaSanXuat,
       TenNhaSanXuat: r.TenNhaSanXuat || null,
       MaNguoiDung: r.MaNguoiDung,
@@ -828,11 +888,608 @@ const getImportReceipts = async (req, res, next) => {
   }
 };
 
+/**
+ * 4. GET /api/v1/warehouse/inventory/incoming-purchase-orders
+ * Lấy danh sách đơn đặt hàng từ NCC (dondathang_ncc) đang ở trạng thái 'NCCDaGiaoKho'
+ * để Nhân viên Kho tiếp nhận, xem ảnh hóa đơn NCC, kiểm đếm & lập phiếu nhập kho
+ */
+const getIncomingPurchaseOrders = async (req, res, next) => {
+  try {
+    const rawStatus = String(req.query?.status || 'NCCDaGiaoKho').trim();
+    const allowedStatuses = ['NCCDaGiaoKho', 'DaNhapKho', 'ALL'];
+    const effectiveStatus = allowedStatuses.includes(rawStatus) ? rawStatus : 'NCCDaGiaoKho';
+
+    const whereSql =
+      effectiveStatus === 'ALL'
+        ? "WHERE po.TrangThai IN ('NCCDaGiaoKho', 'DaNhapKho')"
+        : 'WHERE po.TrangThai = ?';
+    const params = effectiveStatus === 'ALL' ? [] : [effectiveStatus];
+
+    const [poRows] = await pool.query(
+      `SELECT
+         po.MaDonDatHang,
+         po.MaNhaCungCap,
+         po.MaAdminTao,
+         po.TrangThai,
+         po.SoHoaDonNCC,
+         po.AnhHoaDonNCC,
+         po.GhiChuNCC,
+         po.GhiChuAdmin,
+         po.NgayTao,
+         nsx.TenNhaSanXuat AS TenNhaCungCap,
+         nsx.SoDienThoai AS SoDienThoaiNCC,
+         nsx.Email AS EmailNCC,
+         nsx.DiaChi AS DiaChiNCC,
+         nd.TaiKhoan AS TenAdminTao,
+         nd.Email AS EmailAdminTao
+       FROM dondathang_ncc po
+       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       LEFT JOIN nguoidung nd ON po.MaAdminTao = nd.MaNguoiDung
+       ${whereSql}
+       ORDER BY po.NgayTao DESC, po.MaDonDatHang DESC`,
+      params
+    );
+
+    if (poRows.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'Lấy danh sách đơn hàng chờ về từ NCC thành công',
+        summary: {
+          total: 0,
+          readyToInspect: 0,
+          pendingApproval: 0
+        },
+        data: []
+      });
+    }
+
+    const poIds = poRows.map((r) => r.MaDonDatHang);
+
+    const [[detailRows], [linkedReceipts]] = await Promise.all([
+      pool.query(
+        `SELECT
+           ct.MaCT,
+           ct.MaDonDatHang,
+           ct.MaBienThe,
+           ct.SoLuongDat,
+           ct.DonGiaNhap,
+           ct.SoLuongThucNhan,
+           ct.SoLuongDatYeuCau,
+           ct.SoLuongLoi,
+           bt.MaSanPham,
+           bt.MaSKU,
+           bt.MauSac,
+           bt.DungLuong,
+           bt.AnhBienThe,
+           bt.TonKho AS TonKhoHienTai,
+           bt.GiaBan,
+           bt.GiaNhapGanNhat,
+           sp.TenSanPham,
+           sp.Anh AS AnhSanPham
+         FROM chitiet_dondathang_ncc ct
+         INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+         WHERE ct.MaDonDatHang IN (?)
+         ORDER BY ct.MaCT ASC`,
+        [poIds]
+      ),
+      pool.query(
+        `SELECT
+           p.MaPhieuNhap,
+           p.MaDonDatHang,
+           p.TrangThai,
+           p.NgayNhap,
+           p.TongTienNhap,
+           p.GhiChu,
+           p.NgayDuyet,
+           uk.TaiKhoan AS TaiKhoanKho,
+           ua.TaiKhoan AS TaiKhoanAdmin
+         FROM phieunhapkho p
+         LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
+         LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
+         WHERE p.MaDonDatHang IN (?)
+         ORDER BY p.MaPhieuNhap DESC`,
+        [poIds]
+      )
+    ]);
+
+    const itemsByPoId = new Map();
+    for (const item of detailRows) {
+      const soLuongDat = Number(item.SoLuongDat) || 0;
+      const donGiaNhap = Number(item.DonGiaNhap) || 0;
+      const anhBienThe =
+        item.AnhBienThe && String(item.AnhBienThe).trim() !== ''
+          ? String(item.AnhBienThe).trim()
+          : item.AnhSanPham || null;
+
+      const formatted = {
+        MaCT: item.MaCT,
+        MaDonDatHang: item.MaDonDatHang,
+        MaBienThe: item.MaBienThe,
+        MaSanPham: item.MaSanPham,
+        TenSanPham: item.TenSanPham,
+        MaSKU: item.MaSKU,
+        MauSac: item.MauSac || null,
+        DungLuong: item.DungLuong || null,
+        Anh: anhBienThe,
+        AnhBienThe: anhBienThe,
+        SoLuongDat: soLuongDat,
+        DonGiaNhap: donGiaNhap,
+        ThanhTien: soLuongDat * donGiaNhap,
+        SoLuongThucNhan: Number(item.SoLuongThucNhan) || 0,
+        SoLuongDatYeuCau: Number(item.SoLuongDatYeuCau) || 0,
+        SoLuongLoi: Number(item.SoLuongLoi) || 0,
+        TonKhoHienTai: Number(item.TonKhoHienTai) || 0,
+        GiaBan: Number(item.GiaBan) || 0,
+        GiaNhapGanNhat: Number(item.GiaNhapGanNhat) || 0
+      };
+
+      if (!itemsByPoId.has(item.MaDonDatHang)) {
+        itemsByPoId.set(item.MaDonDatHang, []);
+      }
+      itemsByPoId.get(item.MaDonDatHang).push(formatted);
+    }
+
+    const receiptsByPoId = new Map();
+    for (const r of linkedReceipts) {
+      if (!receiptsByPoId.has(r.MaDonDatHang)) {
+        receiptsByPoId.set(r.MaDonDatHang, []);
+      }
+      receiptsByPoId.get(r.MaDonDatHang).push({
+        MaPhieuNhap: r.MaPhieuNhap,
+        MaPhieuNhapCode: formatReceiptCode(r.MaPhieuNhap),
+        TrangThai: r.TrangThai,
+        NgayNhap: r.NgayNhap,
+        TongTienNhap: Number(r.TongTienNhap) || 0,
+        GhiChu: r.GhiChu || null,
+        NgayDuyet: r.NgayDuyet || null,
+        TaiKhoanKho: r.TaiKhoanKho || null,
+        TaiKhoanAdmin: r.TaiKhoanAdmin || null
+      });
+    }
+
+    const data = poRows.map((row) => {
+      const chiTiet = itemsByPoId.get(row.MaDonDatHang) || [];
+      const receipts = receiptsByPoId.get(row.MaDonDatHang) || [];
+      const latestReceipt = receipts[0] || null;
+      const pendingReceipt = receipts.find((r) => r.TrangThai === 'ChoDuyet') || null;
+      const approvedReceipt = receipts.find((r) => r.TrangThai === 'DaDuyet') || null;
+
+      const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
+      const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
+
+      return {
+        MaDonDatHang: row.MaDonDatHang,
+        MaPO: formatPOCode(row.MaDonDatHang),
+        MaNhaCungCap: row.MaNhaCungCap,
+        TenNhaCungCap: row.TenNhaCungCap,
+        SoDienThoaiNCC: row.SoDienThoaiNCC || null,
+        EmailNCC: row.EmailNCC || null,
+        DiaChiNCC: row.DiaChiNCC || null,
+        MaAdminTao: row.MaAdminTao || null,
+        TenAdminTao: row.TenAdminTao || 'SmartZone Admin',
+        EmailAdminTao: row.EmailAdminTao || null,
+        TrangThai: row.TrangThai,
+        SoHoaDonNCC: row.SoHoaDonNCC || null,
+        AnhHoaDonNCC: row.AnhHoaDonNCC || null,
+        GhiChuNCC: row.GhiChuNCC || null,
+        GhiChuAdmin: row.GhiChuAdmin || null,
+        NgayTao: row.NgayTao,
+        SoMatHang: chiTiet.length,
+        TongSoLuongDat: tongSoLuongDat,
+        TongGiaTri: tongGiaTri,
+        HasPendingReceipt: Boolean(pendingReceipt),
+        HasApprovedReceipt: Boolean(approvedReceipt),
+        PhieuNhapLienKet: pendingReceipt || approvedReceipt || latestReceipt,
+        ChiTiet: chiTiet
+      };
+    });
+
+    const readyToInspect = data.filter(
+      (po) => po.TrangThai === 'NCCDaGiaoKho' && !po.HasPendingReceipt && !po.HasApprovedReceipt
+    ).length;
+    const pendingApproval = data.filter((po) => po.HasPendingReceipt).length;
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách đơn hàng chờ về từ NCC thành công',
+      summary: {
+        total: data.length,
+        readyToInspect,
+        pendingApproval
+      },
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 5. POST /api/v1/warehouse/inventory/purchase-orders/:id/receive
+ * Nhân viên Kho kiểm đếm & lập phiếu nhập kho từ đơn đặt hàng NCC (dondathang_ncc ở trạng thái NCCDaGiaoKho):
+ * - Nhận từng biến thể: SoLuongThucNhan, SoLuongDatYeuCau, SoLuongLoi
+ * - Cập nhật kết quả kiểm đếm vào chitiet_dondathang_ncc
+ * - Lưu phiếu nhập kho vào phieunhapkho (liên kết MaDonDatHang) ở trạng thái ChoDuyet
+ * - Lưu chitietphieunhap với SoLuongNhap = SoLuongDatYeuCau (chỉ các biến thể có SL đạt > 0)
+ * - Bắn thông báo cho Admin (VaiTroNhan = 1)
+ */
+const receivePurchaseOrder = async (req, res, next) => {
+  let connection;
+  try {
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đơn đặt hàng NCC không hợp lệ'
+      });
+    }
+
+    const userId = req.user ? (req.user.MaNguoiDung || req.user.id) : null;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Không tìm thấy thông tin nhân viên kho thực hiện'
+      });
+    }
+
+    const body = req.body || {};
+    const rawItems =
+      body.items ?? body.ChiTiet ?? body.chiTiet ?? body.ChiTietKiemDem ?? body.details;
+    const rawGhiChu = body.GhiChu ?? body.ghiChu ?? '';
+    const ghiChu = String(rawGhiChu || '').trim() || null;
+
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập kết quả kiểm đếm cho các biến thể trong đơn đặt hàng'
+      });
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    // 1. Khóa dòng đơn đặt hàng NCC
+    const [poRows] = await connection.query(
+      `SELECT
+         po.MaDonDatHang,
+         po.MaNhaCungCap,
+         po.TrangThai,
+         po.SoHoaDonNCC,
+         po.AnhHoaDonNCC,
+         nsx.TenNhaSanXuat AS TenNhaCungCap
+       FROM dondathang_ncc po
+       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       WHERE po.MaDonDatHang = ?
+       FOR UPDATE`,
+      [orderId]
+    );
+
+    if (poRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: `Đơn đặt hàng #${orderId} không tồn tại`
+      });
+    }
+
+    const po = poRows[0];
+    const poCode = formatPOCode(orderId);
+
+    if (po.TrangThai !== 'NCCDaGiaoKho') {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể kiểm đếm & lập phiếu nhập cho đơn ở trạng thái 'NCCDaGiaoKho' (trạng thái hiện tại của ${poCode}: ${po.TrangThai})`
+      });
+    }
+
+    // 2. Chống lập trùng phiếu nhập kho nếu đơn đã có phiếu ChoDuyet hoặc DaDuyet
+    const [existingReceipts] = await connection.query(
+      `SELECT MaPhieuNhap, TrangThai
+       FROM phieunhapkho
+       WHERE MaDonDatHang = ? AND TrangThai IN ('ChoDuyet', 'DaDuyet')
+       FOR UPDATE`,
+      [orderId]
+    );
+
+    if (existingReceipts.length > 0) {
+      await connection.rollback();
+      const dup = existingReceipts[0];
+      const dupCode = formatReceiptCode(dup.MaPhieuNhap);
+      const stateLabel = dup.TrangThai === 'DaDuyet' ? 'đã được phê duyệt' : 'đang chờ Admin phê duyệt';
+      return res.status(400).json({
+        success: false,
+        message: `Đơn đặt hàng ${poCode} đã có phiếu nhập ${dupCode} (${stateLabel}), không thể lập thêm phiếu trùng lặp`
+      });
+    }
+
+    // 3. Tải toàn bộ biến thể gốc của đơn đặt hàng NCC
+    const [poDetails] = await connection.query(
+      `SELECT
+         ct.MaCT,
+         ct.MaDonDatHang,
+         ct.MaBienThe,
+         ct.SoLuongDat,
+         ct.DonGiaNhap,
+         bt.MaSanPham,
+         bt.MaSKU,
+         bt.MauSac,
+         bt.DungLuong,
+         bt.TonKho,
+         bt.AnhBienThe,
+         sp.TenSanPham,
+         sp.Anh AS AnhSanPham
+       FROM chitiet_dondathang_ncc ct
+       INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+       INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+       WHERE ct.MaDonDatHang = ?
+       ORDER BY ct.MaCT ASC
+       FOR UPDATE`,
+      [orderId]
+    );
+
+    if (poDetails.length === 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Đơn đặt hàng ${poCode} không có chi tiết biến thể nào`
+      });
+    }
+
+    const detailByMaCT = new Map(poDetails.map((d) => [Number(d.MaCT), d]));
+    const detailByMaBienThe = new Map(poDetails.map((d) => [Number(d.MaBienThe), d]));
+    const matchedMaCTs = new Set();
+    const validatedLines = [];
+
+    for (let idx = 0; idx < rawItems.length; idx += 1) {
+      const row = rawItems[idx] || {};
+      const maCT = row.MaCT !== undefined && row.MaCT !== null ? Number(row.MaCT) : null;
+      const maBienThe =
+        row.MaBienThe !== undefined && row.MaBienThe !== null
+          ? Number(row.MaBienThe)
+          : row.maBienThe !== undefined && row.maBienThe !== null
+          ? Number(row.maBienThe)
+          : null;
+
+      const poLine =
+        (maCT && detailByMaCT.get(maCT)) ||
+        (maBienThe && detailByMaBienThe.get(maBienThe)) ||
+        null;
+
+      if (!poLine) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Dòng #${idx + 1}: Không tìm thấy biến thể tương ứng trong đơn đặt hàng ${poCode}`
+        });
+      }
+
+      if (matchedMaCTs.has(Number(poLine.MaCT))) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Biến thể ${poLine.MaSKU} bị trùng lặp trong dữ liệu kiểm đếm`
+        });
+      }
+      matchedMaCTs.add(Number(poLine.MaCT));
+
+      const label = formatVariantDisplayName(
+        poLine.TenSanPham,
+        poLine.MauSac,
+        poLine.DungLuong,
+        poLine.MaSKU
+      );
+
+      const soLuongThucNhan = Number(row.SoLuongThucNhan ?? row.soLuongThucNhan);
+      const soLuongDatYeuCau = Number(row.SoLuongDatYeuCau ?? row.soLuongDatYeuCau);
+      const rawSoLuongLoi = row.SoLuongLoi ?? row.soLuongLoi;
+
+      if (!Number.isInteger(soLuongThucNhan) || soLuongThucNhan < 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `${label}: Số lượng thực nhận phải là số nguyên không âm (≥ 0)`
+        });
+      }
+
+      if (!Number.isInteger(soLuongDatYeuCau) || soLuongDatYeuCau < 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `${label}: Số lượng đạt yêu cầu phải là số nguyên không âm (≥ 0)`
+        });
+      }
+
+      if (soLuongDatYeuCau > soLuongThucNhan) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `${label}: Số lượng đạt yêu cầu (${soLuongDatYeuCau}) không được lớn hơn số lượng thực nhận (${soLuongThucNhan})`
+        });
+      }
+
+      const soLuongLoi =
+        rawSoLuongLoi !== undefined && rawSoLuongLoi !== null && String(rawSoLuongLoi).trim() !== ''
+          ? Number(rawSoLuongLoi)
+          : soLuongThucNhan - soLuongDatYeuCau;
+
+      if (!Number.isInteger(soLuongLoi) || soLuongLoi < 0) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `${label}: Số lượng lỗi phải là số nguyên không âm (≥ 0)`
+        });
+      }
+
+      if (soLuongDatYeuCau + soLuongLoi !== soLuongThucNhan) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `${label}: Tổng SL đạt yêu cầu (${soLuongDatYeuCau}) + SL lỗi (${soLuongLoi}) phải bằng SL thực nhận (${soLuongThucNhan})`
+        });
+      }
+
+      validatedLines.push({
+        poLine,
+        soLuongDat: Number(poLine.SoLuongDat) || 0,
+        donGiaNhap: Number(poLine.DonGiaNhap) || 0,
+        soLuongThucNhan,
+        soLuongDatYeuCau,
+        soLuongLoi
+      });
+    }
+
+    if (matchedMaCTs.size !== poDetails.length) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Vui lòng nhập đầy đủ kết quả kiểm đếm cho toàn bộ ${poDetails.length} biến thể của đơn ${poCode}`
+      });
+    }
+
+    const tongSoLuongDat = validatedLines.reduce((sum, l) => sum + l.soLuongDat, 0);
+    const tongSoLuongThucNhan = validatedLines.reduce((sum, l) => sum + l.soLuongThucNhan, 0);
+    const tongSoLuongDatYeuCau = validatedLines.reduce((sum, l) => sum + l.soLuongDatYeuCau, 0);
+    const tongSoLuongLoi = validatedLines.reduce((sum, l) => sum + l.soLuongLoi, 0);
+
+    if (tongSoLuongDatYeuCau <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message:
+          'Phải có ít nhất 1 sản phẩm đạt yêu cầu (SoLuongDatYeuCau > 0) để lập phiếu nhập kho'
+      });
+    }
+
+    // Tổng tiền nhập thực tế chỉ tính theo số lượng đạt chuẩn QC được phép nhập kho
+    const tongTienNhap = validatedLines.reduce(
+      (sum, l) => sum + l.soLuongDatYeuCau * l.donGiaNhap,
+      0
+    );
+
+    // 4. Lưu kết quả kiểm đếm vào chitiet_dondathang_ncc cho tất cả biến thể của PO
+    for (const line of validatedLines) {
+      await connection.query(
+        `UPDATE chitiet_dondathang_ncc
+         SET SoLuongThucNhan = ?,
+             SoLuongDatYeuCau = ?,
+             SoLuongLoi = ?
+         WHERE MaCT = ? AND MaDonDatHang = ?`,
+        [
+          line.soLuongThucNhan,
+          line.soLuongDatYeuCau,
+          line.soLuongLoi,
+          line.poLine.MaCT,
+          orderId
+        ]
+      );
+    }
+
+    // 5. Tạo phiếu nhập kho liên kết MaDonDatHang ở trạng thái ChoDuyet
+    const autoSummaryNote = ghiChu
+      ? ghiChu
+      : `Kiểm đếm tiếp nhận đơn ${poCode} (HĐ NCC: ${po.SoHoaDonNCC || 'N/A'}) — Nhận ${tongSoLuongThucNhan}/${tongSoLuongDat}, Đạt ${tongSoLuongDatYeuCau}, Lỗi ${tongSoLuongLoi}`;
+
+    const [phieuResult] = await connection.query(
+      `INSERT INTO phieunhapkho (MaDonDatHang, MaNhaSanXuat, MaNguoiDung, TongTienNhap, GhiChu, TrangThai)
+       VALUES (?, ?, ?, ?, ?, 'ChoDuyet')`,
+      [orderId, po.MaNhaCungCap, userId, tongTienNhap, autoSummaryNote]
+    );
+
+    const maPhieuNhap = phieuResult.insertId;
+    const receiptCode = formatReceiptCode(maPhieuNhap);
+    const insertedDetails = [];
+
+    // 6. Chèn chi tiết phiếu nhập kho cho các biến thể có SoLuongDatYeuCau > 0
+    for (const line of validatedLines) {
+      if (line.soLuongDatYeuCau > 0) {
+        const [detailRes] = await connection.query(
+          `INSERT INTO chitietphieunhap (MaPhieuNhap, MaSanPham, MaBienThe, SoLuongNhap, DonGiaNhap)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            maPhieuNhap,
+            line.poLine.MaSanPham,
+            line.poLine.MaBienThe,
+            line.soLuongDatYeuCau,
+            line.donGiaNhap
+          ]
+        );
+
+        insertedDetails.push({
+          MaChiTietNhap: detailRes.insertId,
+          MaCT: line.poLine.MaCT,
+          MaBienThe: line.poLine.MaBienThe,
+          MaSanPham: line.poLine.MaSanPham,
+          MaSKU: line.poLine.MaSKU,
+          TenSanPham: line.poLine.TenSanPham,
+          MauSac: line.poLine.MauSac || null,
+          DungLuong: line.poLine.DungLuong || null,
+          SoLuongDat: line.soLuongDat,
+          SoLuongThucNhan: line.soLuongThucNhan,
+          SoLuongDatYeuCau: line.soLuongDatYeuCau,
+          SoLuongLoi: line.soLuongLoi,
+          SoLuongNhap: line.soLuongDatYeuCau,
+          DonGiaNhap: line.donGiaNhap,
+          ThanhTien: line.soLuongDatYeuCau * line.donGiaNhap
+        });
+      }
+    }
+
+    await connection.commit();
+
+    // 7. Bắn thông báo cho Admin (VaiTroNhan = 1) để đối chiếu 3 bên & phê duyệt
+    const defectNote =
+      tongSoLuongLoi > 0 ? `, loại trừ ${tongSoLuongLoi} máy lỗi` : '';
+    await pushNotification({
+      vaiTroNhan: 1,
+      tieuDe: `Phiếu nhập ${receiptCode} (${poCode}) chờ đối chiếu & phê duyệt`,
+      noiDung: `Kho đã kiểm đếm xong đơn ${poCode} từ ${po.TenNhaCungCap} (HĐ: ${po.SoHoaDonNCC || 'N/A'}): Đặt ${tongSoLuongDat} · Thực nhận ${tongSoLuongThucNhan} · Đạt chuẩn ${tongSoLuongDatYeuCau}${defectNote}. Giá trị nhập: ${Math.round(tongTienNhap).toLocaleString('vi-VN')}đ. Vui lòng đối chiếu 3 bên và phê duyệt.`,
+      loaiThongBao: 'KhoVan',
+      lienKet: '/admin/inventory/adjustments'
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Đã kiểm đếm và lập phiếu nhập kho ${receiptCode} cho đơn ${poCode} thành công. Phiếu đang chờ Admin đối chiếu và phê duyệt.`,
+      data: {
+        MaPhieuNhap: maPhieuNhap,
+        MaPhieuNhapCode: receiptCode,
+        MaDonDatHang: orderId,
+        MaPO: poCode,
+        MaNhaSanXuat: po.MaNhaCungCap,
+        TenNhaSanXuat: po.TenNhaCungCap,
+        SoHoaDonNCC: po.SoHoaDonNCC || null,
+        AnhHoaDonNCC: po.AnhHoaDonNCC || null,
+        TongTienNhap: tongTienNhap,
+        TongSoLuongDat: tongSoLuongDat,
+        TongSoLuongThucNhan: tongSoLuongThucNhan,
+        TongSoLuongDatYeuCau: tongSoLuongDatYeuCau,
+        TongSoLuongLoi: tongSoLuongLoi,
+        GhiChu: autoSummaryNote,
+        TrangThai: 'ChoDuyet',
+        ChiTietPhieuNhap: insertedDetails
+      }
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+    next(error);
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
 module.exports = {
   getWarehouseVariants,
   getWarehouseStockList,
   getAdjustRequests,
   importInventory,
   createAdjustRequest,
-  getImportReceipts
+  getImportReceipts,
+  getIncomingPurchaseOrders,
+  receivePurchaseOrder
 };

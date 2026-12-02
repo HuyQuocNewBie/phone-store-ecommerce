@@ -18,6 +18,12 @@ router.get('/adjust-requests', warehouseInventoryController.getAdjustRequests);
 // GET /api/v1/warehouse/inventory/import-receipts - Lấy danh sách phiếu nhập kho
 router.get('/import-receipts', warehouseInventoryController.getImportReceipts);
 
+// GET /api/v1/warehouse/inventory/incoming-purchase-orders - Lấy danh sách đơn PO chờ về từ NCC (NCCDaGiaoKho)
+router.get('/incoming-purchase-orders', warehouseInventoryController.getIncomingPurchaseOrders);
+
+// POST /api/v1/warehouse/inventory/purchase-orders/:id/receive - Kiểm đếm & lập phiếu nhập kho từ đơn PO
+router.post('/purchase-orders/:id/receive', warehouseInventoryController.receivePurchaseOrder);
+
 // POST /api/v1/warehouse/inventory/import - Nhập kho theo biến thể (tạo phiếu chờ duyệt)
 router.post('/import', warehouseInventoryController.importInventory);
 

@@ -3,6 +3,8 @@ const { formatOrderCode } = require('../../utils/formatters');
 const { pushNotification } = require('../../utils/notificationHelper');
 
 const VALID_APPROVAL_ACTIONS = ['Approve', 'Reject'];
+const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
+const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
 
 /**
  * Helper tạo nhãn hiển thị biến thể SKU cho log lịch sử kho & thông báo
@@ -986,16 +988,17 @@ const getReturnRefunds = async (req, res, next) => {
  * 3. PUT /api/v1/admin/inventory/imports/:id/approve
  * Admin phê duyệt hoặc từ chối phiếu nhập kho theo từng biến thể SKU (`MaBienThe`):
  * - Nhận Body: { hanhDong: 'Approve' | 'Reject' } hoặc { action: 'Approve' | 'Reject' }.
- * - NẾU Approve:
- *   + Duyệt từng dòng trong `chitietphieunhap`:
- *     * Cộng `TonKho` của đúng `MaBienThe` trong `sanpham_bienthe`.
- *     * Cập nhật `GiaNhapGanNhat = DonGiaNhap` cho đúng `MaBienThe`.
- *     * Đồng bộ tổng `TonKho` lên bảng `sanpham`.
- *     * Ghi `lichsutonkho` theo `MaBienThe` với `LoaiBienDong = 'NhapKho'`.
+ * - NẾU phiếu nhập liên kết đơn đặt hàng NCC (`MaDonDatHang` NOT NULL) và Approve:
+ *   + Duyệt theo `chitiet_dondathang_ncc`: CHỈ cộng `SoLuongDatYeuCau` (hàng kiểm định đạt chuẩn)
+ *     vào `sanpham_bienthe.TonKho`, cập nhật `GiaNhapGanNhat = DonGiaNhap`, đồng bộ `sanpham.TonKho`,
+ *     ghi `lichsutonkho` (`LoaiBienDong = 'NhapKho'`).
+ *   + Chuyển `dondathang_ncc.TrangThai` sang `'DaNhapKho'`.
  *   + Cập nhật `phieunhapkho` SET `TrangThai = 'DaDuyet'`.
- *   + Gọi `pushNotification` báo cho Kho (`VaiTroNhan = 3`).
+ *   + Bắn thông báo cho Nhân viên Kho (`VaiTroNhan = 3`) và Nhà cung cấp (`VaiTroNhan = 4`).
+ * - NẾU phiếu nhập thủ công (không gắn PO) và Approve: giữ nguyên luồng cộng `SoLuongNhap`.
  * - NẾU Reject:
- *   + Cập nhật `phieunhapkho` SET `TrangThai = 'TuChoi'` và gọi `pushNotification` báo cho Kho (`VaiTroNhan = 3`).
+ *   + Cập nhật `phieunhapkho` SET `TrangThai = 'TuChoi'` (giữ PO ở `NCCDaGiaoKho` để Kho kiểm đếm lại nếu cần)
+ *     và gọi `pushNotification` báo cho Kho (`VaiTroNhan = 3`).
  */
 const approveInventoryImport = async (req, res, next) => {
   let connection;
@@ -1037,6 +1040,7 @@ const approveInventoryImport = async (req, res, next) => {
     const [importRows] = await connection.query(
       `SELECT
          MaPhieuNhap,
+         MaDonDatHang,
          MaNhaSanXuat,
          MaNguoiDung,
          NgayNhap,
@@ -1069,6 +1073,44 @@ const approveInventoryImport = async (req, res, next) => {
       });
     }
 
+    const linkedPoId = receipt.MaDonDatHang ? Number(receipt.MaDonDatHang) : null;
+    let linkedPo = null;
+
+    if (linkedPoId) {
+      const [poRows] = await connection.query(
+        `SELECT
+           po.MaDonDatHang,
+           po.MaNhaCungCap,
+           po.TrangThai,
+           po.SoHoaDonNCC,
+           po.AnhHoaDonNCC,
+           nsx.TenNhaSanXuat AS TenNhaCungCap
+         FROM dondathang_ncc po
+         LEFT JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+         WHERE po.MaDonDatHang = ?
+         FOR UPDATE`,
+        [linkedPoId]
+      );
+
+      if (poRows.length === 0) {
+        await connection.rollback();
+        return res.status(404).json({
+          success: false,
+          message: `Đơn đặt hàng NCC #${linkedPoId} liên kết với phiếu nhập không tồn tại`
+        });
+      }
+
+      linkedPo = poRows[0];
+
+      if (hanhDong === 'Approve' && linkedPo.TrangThai === 'DaNhapKho') {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Đơn đặt hàng ${formatPOCode(linkedPoId)} đã ở trạng thái Đã nhập kho trước đó`
+        });
+      }
+    }
+
     // Lấy chi tiết các biến thể trong phiếu nhập kho
     const [detailRows] = await connection.query(
       `SELECT
@@ -1083,7 +1125,7 @@ const approveInventoryImport = async (req, res, next) => {
       [importId]
     );
 
-    if (detailRows.length === 0) {
+    if (detailRows.length === 0 && !linkedPoId) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -1093,108 +1135,269 @@ const approveInventoryImport = async (req, res, next) => {
 
     const updatedProductDetails = [];
     const affectedParentProductIds = new Set();
+    let totalPassedApproved = 0;
+    let totalDefectiveExcluded = 0;
 
     if (hanhDong === 'Approve') {
-      for (const item of detailRows) {
-        const soLuongNhap = Number(item.SoLuongNhap);
-        const donGiaNhap = Number(item.DonGiaNhap);
-
-        const variant = await lockVariantForApproval(
-          connection,
-          item.MaBienThe,
-          item.MaSanPham
+      if (linkedPoId) {
+        // LUỒNG ĐỐI CHIẾU 3 BÊN (PO -> NCC -> KHO):
+        // CHỈ cộng SoLuongDatYeuCau vào sanpham_bienthe.TonKho
+        const [poDetails] = await connection.query(
+          `SELECT
+             ct.MaCT,
+             ct.MaDonDatHang,
+             ct.MaBienThe,
+             ct.SoLuongDat,
+             ct.DonGiaNhap,
+             ct.SoLuongThucNhan,
+             ct.SoLuongDatYeuCau,
+             ct.SoLuongLoi,
+             bt.MaSanPham
+           FROM chitiet_dondathang_ncc ct
+           INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+           WHERE ct.MaDonDatHang = ?
+           ORDER BY ct.MaCT ASC
+           FOR UPDATE`,
+          [linkedPoId]
         );
 
-        if (!variant) {
+        if (poDetails.length === 0) {
           await connection.rollback();
-          return res.status(404).json({
+          return res.status(400).json({
             success: false,
-            message: `Biến thể sản phẩm (MaBienThe: ${item.MaBienThe || 'N/A'}) trong phiếu nhập #${importId} không tồn tại`
+            message: `Đơn đặt hàng ${formatPOCode(linkedPoId)} không có dòng chi tiết kiểm đếm nào`
           });
         }
 
-        const tonKhoTruoc = Number(variant.TonKho) || 0;
-        const tonKhoMoi = tonKhoTruoc + soLuongNhap;
+        const poCode = formatPOCode(linkedPoId);
 
-        let nextVariantStatus = variant.TrangThai;
-        if (nextVariantStatus === 'HetHang' && tonKhoMoi > 0) {
-          nextVariantStatus = 'DangBan';
-        }
+        for (const poItem of poDetails) {
+          const soLuongDat = Number(poItem.SoLuongDat) || 0;
+          const soLuongThucNhan = Number(poItem.SoLuongThucNhan) || 0;
+          const soLuongDatYeuCau = Number(poItem.SoLuongDatYeuCau) || 0;
+          const soLuongLoi = Number(poItem.SoLuongLoi) || 0;
+          const donGiaNhap = Number(poItem.DonGiaNhap) || 0;
 
-        // 1. Cộng TonKho của đúng MaBienThe và cập nhật GiaNhapGanNhat = DonGiaNhap
-        await connection.query(
-          `UPDATE sanpham_bienthe
-           SET TonKho = ?,
-               GiaNhapGanNhat = ?,
-               TrangThai = ?
-           WHERE MaBienThe = ?`,
-          [tonKhoMoi, donGiaNhap, nextVariantStatus, variant.MaBienThe]
-        );
+          totalDefectiveExcluded += soLuongLoi;
 
-        // Đảm bảo dòng chi tiết cũ (nếu thiếu MaBienThe) được ánh xạ chuẩn
-        if (!item.MaBienThe) {
-          await connection.query(
-            `UPDATE chitietphieunhap SET MaBienThe = ? WHERE MaChiTietNhap = ?`,
-            [variant.MaBienThe, item.MaChiTietNhap]
+          if (soLuongDatYeuCau <= 0) {
+            // Không cộng tồn kho cho biến thể không có máy đạt yêu cầu
+            continue;
+          }
+
+          const variant = await lockVariantForApproval(
+            connection,
+            poItem.MaBienThe,
+            poItem.MaSanPham
           );
+
+          if (!variant) {
+            await connection.rollback();
+            return res.status(404).json({
+              success: false,
+              message: `Biến thể sản phẩm (MaBienThe: ${poItem.MaBienThe}) trong đơn ${poCode} không tồn tại`
+            });
+          }
+
+          const tonKhoTruoc = Number(variant.TonKho) || 0;
+          const tonKhoMoi = tonKhoTruoc + soLuongDatYeuCau;
+
+          let nextVariantStatus = variant.TrangThai;
+          if (nextVariantStatus === 'HetHang' && tonKhoMoi > 0) {
+            nextVariantStatus = 'DangBan';
+          }
+
+          // 1. CHỈ cộng SoLuongDatYeuCau vào TonKho và cập nhật GiaNhapGanNhat = DonGiaNhap
+          await connection.query(
+            `UPDATE sanpham_bienthe
+             SET TonKho = ?,
+                 GiaNhapGanNhat = ?,
+                 TrangThai = ?
+             WHERE MaBienThe = ?`,
+            [tonKhoMoi, donGiaNhap, nextVariantStatus, variant.MaBienThe]
+          );
+
+          affectedParentProductIds.add(Number(variant.MaSanPham));
+          totalPassedApproved += soLuongDatYeuCau;
+
+          // 2. Ghi nhật ký lịch sử tồn kho với LoaiBienDong = 'NhapKho'
+          const variantLabel = formatVariantLabel(
+            variant.TenSanPham,
+            variant.MauSac,
+            variant.DungLuong,
+            variant.MaSKU
+          );
+          const qcDetailNote = `Đặt ${soLuongDat} / Thực nhận ${soLuongThucNhan} / Đạt chuẩn ${soLuongDatYeuCau} / Lỗi ${soLuongLoi}`;
+          const invoicePart = linkedPo?.SoHoaDonNCC ? ` - HĐ NCC: ${linkedPo.SoHoaDonNCC}` : '';
+          const logNote = `Admin duyệt nhập kho ${formatReceiptCode(importId)} từ ${poCode}${invoicePart} (${variantLabel} — ${qcDetailNote})`;
+
+          await connection.query(
+            `INSERT INTO lichsutonkho
+               (MaSanPham, MaBienThe, LoaiBienDong, SoLuongThayDoi, TonThucTeSauDoi, MaThamChieu, NgayThucHien, GhiChu)
+             VALUES (?, ?, 'NhapKho', ?, ?, ?, NOW(), ?)`,
+            [
+              variant.MaSanPham,
+              variant.MaBienThe,
+              soLuongDatYeuCau,
+              tonKhoMoi,
+              importId,
+              logNote
+            ]
+          );
+
+          updatedProductDetails.push({
+            MaBienThe: variant.MaBienThe,
+            MaSKU: variant.MaSKU,
+            MaSanPham: variant.MaSanPham,
+            TenSanPham: variant.TenSanPham,
+            MauSac: variant.MauSac || null,
+            DungLuong: variant.DungLuong || null,
+            SoLuongDat: soLuongDat,
+            SoLuongThucNhan: soLuongThucNhan,
+            SoLuongDatYeuCau: soLuongDatYeuCau,
+            SoLuongLoi: soLuongLoi,
+            SoLuongNhap: soLuongDatYeuCau,
+            DonGiaNhap: donGiaNhap,
+            GiaNhapGanNhat: donGiaNhap,
+            TonKhoTruoc: tonKhoTruoc,
+            TonKhoMoi: tonKhoMoi
+          });
         }
 
-        affectedParentProductIds.add(Number(variant.MaSanPham));
+        if (totalPassedApproved <= 0) {
+          await connection.rollback();
+          return res.status(400).json({
+            success: false,
+            message: `Không có sản phẩm đạt yêu cầu (SoLuongDatYeuCau > 0) trong đơn ${poCode} để cộng tồn kho`
+          });
+        }
 
-        // 2. Ghi nhật ký vào bảng lichsutonkho theo MaBienThe với LoaiBienDong = 'NhapKho'
-        const variantLabel = formatVariantLabel(
-          variant.TenSanPham,
-          variant.MauSac,
-          variant.DungLuong,
-          variant.MaSKU
-        );
-        const logNote = receipt.GhiChu
-          ? `Admin duyệt phiếu nhập kho #${importId} (${variantLabel}): ${receipt.GhiChu}`
-          : `Admin duyệt phiếu nhập kho #${importId} (${variantLabel})`;
+        // Đồng bộ tổng TonKho lên bảng sanpham cha
+        for (const parentId of affectedParentProductIds) {
+          await syncParentProductStock(connection, parentId);
+        }
 
+        // 3. Cập nhật phieunhapkho -> DaDuyet
         await connection.query(
-          `INSERT INTO lichsutonkho
-             (MaSanPham, MaBienThe, LoaiBienDong, SoLuongThayDoi, TonThucTeSauDoi, MaThamChieu, NgayThucHien, GhiChu)
-           VALUES (?, ?, 'NhapKho', ?, ?, ?, NOW(), ?)`,
-          [
-            variant.MaSanPham,
-            variant.MaBienThe,
-            soLuongNhap,
-            tonKhoMoi,
-            importId,
-            logNote
-          ]
+          `UPDATE phieunhapkho
+           SET TrangThai = 'DaDuyet',
+               MaNguoiDung_Admin = ?,
+               NgayDuyet = NOW()
+           WHERE MaPhieuNhap = ?`,
+          [adminId, importId]
         );
 
-        updatedProductDetails.push({
-          MaBienThe: variant.MaBienThe,
-          MaSKU: variant.MaSKU,
-          MaSanPham: variant.MaSanPham,
-          TenSanPham: variant.TenSanPham,
-          MauSac: variant.MauSac || null,
-          DungLuong: variant.DungLuong || null,
-          SoLuongNhap: soLuongNhap,
-          DonGiaNhap: donGiaNhap,
-          GiaNhapGanNhat: donGiaNhap,
-          TonKhoTruoc: tonKhoTruoc,
-          TonKhoMoi: tonKhoMoi
-        });
-      }
+        // 4. Chuyển trạng thái dondathang_ncc -> DaNhapKho
+        await connection.query(
+          `UPDATE dondathang_ncc
+           SET TrangThai = 'DaNhapKho'
+           WHERE MaDonDatHang = ?`,
+          [linkedPoId]
+        );
+      } else {
+        // LUỒNG PHIẾU NHẬP KHO THỦ CÔNG (không liên kết PO)
+        for (const item of detailRows) {
+          const soLuongNhap = Number(item.SoLuongNhap);
+          const donGiaNhap = Number(item.DonGiaNhap);
 
-      // Đồng bộ tổng TonKho lên bảng sanpham cha cho tất cả sản phẩm liên quan
-      for (const parentId of affectedParentProductIds) {
-        await syncParentProductStock(connection, parentId);
-      }
+          const variant = await lockVariantForApproval(
+            connection,
+            item.MaBienThe,
+            item.MaSanPham
+          );
 
-      // 3. UPDATE phieunhapkho SET TrangThai = 'DaDuyet', MaNguoiDung_Admin, NgayDuyet = NOW()
-      await connection.query(
-        `UPDATE phieunhapkho
-         SET TrangThai = 'DaDuyet',
-             MaNguoiDung_Admin = ?,
-             NgayDuyet = NOW()
-         WHERE MaPhieuNhap = ?`,
-        [adminId, importId]
-      );
+          if (!variant) {
+            await connection.rollback();
+            return res.status(404).json({
+              success: false,
+              message: `Biến thể sản phẩm (MaBienThe: ${item.MaBienThe || 'N/A'}) trong phiếu nhập #${importId} không tồn tại`
+            });
+          }
+
+          const tonKhoTruoc = Number(variant.TonKho) || 0;
+          const tonKhoMoi = tonKhoTruoc + soLuongNhap;
+
+          let nextVariantStatus = variant.TrangThai;
+          if (nextVariantStatus === 'HetHang' && tonKhoMoi > 0) {
+            nextVariantStatus = 'DangBan';
+          }
+
+          // 1. Cộng TonKho của đúng MaBienThe và cập nhật GiaNhapGanNhat = DonGiaNhap
+          await connection.query(
+            `UPDATE sanpham_bienthe
+             SET TonKho = ?,
+                 GiaNhapGanNhat = ?,
+                 TrangThai = ?
+             WHERE MaBienThe = ?`,
+            [tonKhoMoi, donGiaNhap, nextVariantStatus, variant.MaBienThe]
+          );
+
+          // Đảm bảo dòng chi tiết cũ (nếu thiếu MaBienThe) được ánh xạ chuẩn
+          if (!item.MaBienThe) {
+            await connection.query(
+              `UPDATE chitietphieunhap SET MaBienThe = ? WHERE MaChiTietNhap = ?`,
+              [variant.MaBienThe, item.MaChiTietNhap]
+            );
+          }
+
+          affectedParentProductIds.add(Number(variant.MaSanPham));
+          totalPassedApproved += soLuongNhap;
+
+          // 2. Ghi nhật ký vào bảng lichsutonkho theo MaBienThe với LoaiBienDong = 'NhapKho'
+          const variantLabel = formatVariantLabel(
+            variant.TenSanPham,
+            variant.MauSac,
+            variant.DungLuong,
+            variant.MaSKU
+          );
+          const logNote = receipt.GhiChu
+            ? `Admin duyệt phiếu nhập kho #${importId} (${variantLabel}): ${receipt.GhiChu}`
+            : `Admin duyệt phiếu nhập kho #${importId} (${variantLabel})`;
+
+          await connection.query(
+            `INSERT INTO lichsutonkho
+               (MaSanPham, MaBienThe, LoaiBienDong, SoLuongThayDoi, TonThucTeSauDoi, MaThamChieu, NgayThucHien, GhiChu)
+             VALUES (?, ?, 'NhapKho', ?, ?, ?, NOW(), ?)`,
+            [
+              variant.MaSanPham,
+              variant.MaBienThe,
+              soLuongNhap,
+              tonKhoMoi,
+              importId,
+              logNote
+            ]
+          );
+
+          updatedProductDetails.push({
+            MaBienThe: variant.MaBienThe,
+            MaSKU: variant.MaSKU,
+            MaSanPham: variant.MaSanPham,
+            TenSanPham: variant.TenSanPham,
+            MauSac: variant.MauSac || null,
+            DungLuong: variant.DungLuong || null,
+            SoLuongNhap: soLuongNhap,
+            DonGiaNhap: donGiaNhap,
+            GiaNhapGanNhat: donGiaNhap,
+            TonKhoTruoc: tonKhoTruoc,
+            TonKhoMoi: tonKhoMoi
+          });
+        }
+
+        // Đồng bộ tổng TonKho lên bảng sanpham cha cho tất cả sản phẩm liên quan
+        for (const parentId of affectedParentProductIds) {
+          await syncParentProductStock(connection, parentId);
+        }
+
+        // 3. UPDATE phieunhapkho SET TrangThai = 'DaDuyet', MaNguoiDung_Admin, NgayDuyet = NOW()
+        await connection.query(
+          `UPDATE phieunhapkho
+           SET TrangThai = 'DaDuyet',
+               MaNguoiDung_Admin = ?,
+               NgayDuyet = NOW()
+           WHERE MaPhieuNhap = ?`,
+          [adminId, importId]
+        );
+      }
     } else {
       await connection.query(
         `UPDATE phieunhapkho
@@ -1208,7 +1411,10 @@ const approveInventoryImport = async (req, res, next) => {
 
     await connection.commit();
 
-    // Gửi thông báo nội bộ cho Nhân viên Kho (VaiTroNhan = 3)
+    const receiptCode = formatReceiptCode(importId);
+    const poCode = linkedPoId ? formatPOCode(linkedPoId) : null;
+
+    // Gửi thông báo nội bộ cho Nhân viên Kho (VaiTroNhan = 3) và Nhà cung cấp (VaiTroNhan = 4) nếu gắn PO
     if (hanhDong === 'Approve') {
       const summaryText =
         updatedProductDetails.length === 1
@@ -1218,20 +1424,38 @@ const approveInventoryImport = async (req, res, next) => {
               updatedProductDetails[0].DungLuong,
               updatedProductDetails[0].MaSKU
             )} (+${updatedProductDetails[0].SoLuongNhap})`
-          : `${updatedProductDetails.length} biến thể SKU`;
+          : `${updatedProductDetails.length} biến thể SKU (+${totalPassedApproved} máy đạt chuẩn)`;
 
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: 'Phiếu nhập kho đã được phê duyệt',
-        noiDung: `Admin đã phê duyệt phiếu nhập kho (${summaryText}). Tồn kho và giá nhập gần nhất của biến thể đã được cập nhật.`,
+        tieuDe: poCode
+          ? `Phiếu nhập ${receiptCode} (${poCode}) đã được phê duyệt`
+          : `Phiếu nhập kho ${receiptCode} đã được phê duyệt`,
+        noiDung: poCode
+          ? `Admin đã đối chiếu 3 bên và phê duyệt phiếu ${receiptCode} từ đơn ${poCode}: cộng ${totalPassedApproved} máy đạt chuẩn vào tồn kho${totalDefectiveExcluded > 0 ? ` (loại trừ ${totalDefectiveExcluded} máy lỗi)` : ''}. Trạng thái đơn PO đã chuyển sang Đã nhập kho.`
+          : `Admin đã phê duyệt phiếu nhập kho ${receiptCode} (${summaryText}). Tồn kho và giá nhập gần nhất của biến thể đã được cập nhật.`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
+
+      if (poCode) {
+        await pushNotification({
+          vaiTroNhan: 4,
+          tieuDe: `Đơn hàng ${poCode} đã hoàn tất nhập kho SmartZone`,
+          noiDung: `SmartZone đã kiểm đếm và phê duyệt nhập kho cho đơn ${poCode}${linkedPo?.SoHoaDonNCC ? ` (HĐ: ${linkedPo.SoHoaDonNCC})` : ''}: ghi nhận ${totalPassedApproved} máy đạt chuẩn${totalDefectiveExcluded > 0 ? ` và ${totalDefectiveExcluded} máy lỗi không đạt chuẩn` : ''}.`,
+          loaiThongBao: 'KhoVan',
+          lienKet: '/supplier/orders'
+        });
+      }
     } else {
       await pushNotification({
         vaiTroNhan: 3,
-        tieuDe: 'Phiếu nhập kho bị từ chối',
-        noiDung: 'Admin đã từ chối phiếu nhập kho. Vui lòng kiểm tra lại thông tin phiếu nhập.',
+        tieuDe: poCode
+          ? `Phiếu nhập ${receiptCode} (${poCode}) bị từ chối`
+          : `Phiếu nhập kho ${receiptCode} bị từ chối`,
+        noiDung: poCode
+          ? `Admin đã từ chối phiếu nhập kho ${receiptCode} của đơn ${poCode}. Vui lòng kiểm đếm lại hàng hóa trên tab "Đơn hàng chờ về từ NCC" và lập lại phiếu nhập.`
+          : `Admin đã từ chối phiếu nhập kho ${receiptCode}. Vui lòng kiểm tra lại thông tin phiếu nhập.`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
@@ -1241,6 +1465,7 @@ const approveInventoryImport = async (req, res, next) => {
     const [resultRows] = await pool.query(
       `SELECT
          p.MaPhieuNhap,
+         p.MaDonDatHang,
          p.MaNhaSanXuat,
          nsx.TenNhaSanXuat,
          p.MaNguoiDung,
@@ -1253,26 +1478,35 @@ const approveInventoryImport = async (req, res, next) => {
          p.MaNguoiDung_Admin,
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
-         p.NgayDuyet
+         p.NgayDuyet,
+         po.TrangThai AS TrangThaiPO,
+         po.SoHoaDonNCC,
+         po.AnhHoaDonNCC
        FROM phieunhapkho p
        LEFT JOIN nhasanxuat nsx ON p.MaNhaSanXuat = nsx.MaNhaSanXuat
        LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
+       LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
        WHERE p.MaPhieuNhap = ?`,
       [importId]
     );
 
     const updatedRecord = resultRows[0] || {};
     updatedRecord.TongTienNhap = Number(updatedRecord.TongTienNhap) || 0;
+    updatedRecord.MaPO = updatedRecord.MaDonDatHang ? formatPOCode(updatedRecord.MaDonDatHang) : null;
     if (hanhDong === 'Approve') {
       updatedRecord.ChiTietCapNhat = updatedProductDetails;
+      updatedRecord.TongSoLuongDatYeuCau = totalPassedApproved;
+      updatedRecord.TongSoLuongLoi = totalDefectiveExcluded;
     }
 
     return res.status(200).json({
       success: true,
       message:
         hanhDong === 'Approve'
-          ? 'Phê duyệt phiếu nhập kho, cập nhật tồn kho và giá nhập gần nhất theo biến thể thành công'
+          ? poCode
+            ? `Phê duyệt ${receiptCode} thành công — Đã cộng đúng ${totalPassedApproved} máy đạt yêu cầu vào tồn kho và chuyển ${poCode} sang Đã nhập kho`
+            : 'Phê duyệt phiếu nhập kho, cập nhật tồn kho và giá nhập gần nhất theo biến thể thành công'
           : 'Từ chối phiếu nhập kho thành công',
       data: updatedRecord
     });
@@ -1290,13 +1524,15 @@ const approveInventoryImport = async (req, res, next) => {
 
 /**
  * 4. GET /api/v1/admin/inventory/imports
- * Admin lấy danh sách phiếu nhập kho kèm chi tiết biến thể SKU
+ * Admin lấy danh sách phiếu nhập kho kèm chi tiết biến thể SKU và đầy đủ dữ liệu ĐỐI CHIẾU 3 BÊN
+ * (Đơn đặt hàng PO của Admin <-> Chứng từ giao hàng NCC <-> Biên bản kiểm đếm của Kho)
  */
 const getImportReceipts = async (req, res, next) => {
   try {
     const [receipts] = await pool.query(
       `SELECT
          p.MaPhieuNhap,
+         p.MaDonDatHang,
          p.MaNhaSanXuat,
          nsx.TenNhaSanXuat,
          p.MaNguoiDung,
@@ -1309,11 +1545,25 @@ const getImportReceipts = async (req, res, next) => {
          p.MaNguoiDung_Admin,
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
-         p.NgayDuyet
+         p.NgayDuyet,
+         po.MaNhaCungCap AS PO_MaNhaCungCap,
+         po.TrangThai AS PO_TrangThai,
+         po.SoHoaDonNCC AS PO_SoHoaDonNCC,
+         po.AnhHoaDonNCC AS PO_AnhHoaDonNCC,
+         po.GhiChuNCC AS PO_GhiChuNCC,
+         po.GhiChuAdmin AS PO_GhiChuAdmin,
+         po.NgayTao AS PO_NgayTao,
+         u_po.TaiKhoan AS PO_TenAdminTao,
+         nsx_po.TenNhaSanXuat AS PO_TenNhaCungCap,
+         nsx_po.SoDienThoai AS PO_SoDienThoaiNCC,
+         nsx_po.Email AS PO_EmailNCC
        FROM phieunhapkho p
        LEFT JOIN nhasanxuat nsx ON p.MaNhaSanXuat = nsx.MaNhaSanXuat
        LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
+       LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
+       LEFT JOIN nguoidung u_po ON po.MaAdminTao = u_po.MaNguoiDung
+       LEFT JOIN nhasanxuat nsx_po ON po.MaNhaCungCap = nsx_po.MaNhaSanXuat
        ORDER BY p.NgayNhap DESC, p.MaPhieuNhap DESC`
     );
 
@@ -1326,6 +1576,14 @@ const getImportReceipts = async (req, res, next) => {
     }
 
     const importIds = receipts.map((r) => r.MaPhieuNhap);
+    const poIds = Array.from(
+      new Set(
+        receipts
+          .map((r) => Number(r.MaDonDatHang))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      )
+    );
+
     const [details] = await pool.query(
       `SELECT
          ct.MaChiTietNhap,
@@ -1335,6 +1593,7 @@ const getImportReceipts = async (req, res, next) => {
          bt.MaSKU,
          sp.TenSanPham,
          sp.Anh,
+         bt.AnhBienThe,
          COALESCE(bt.DungLuong, sp.DungLuong) AS DungLuong,
          COALESCE(bt.MauSac, sp.MauSac) AS MauSac,
          COALESCE(bt.GiaBan, sp.Gia, 0) AS GiaBan,
@@ -1351,19 +1610,107 @@ const getImportReceipts = async (req, res, next) => {
       [importIds]
     );
 
+    // Tải toàn bộ chi tiết đối chiếu PO <-> Kiểm đếm Kho cho các phiếu có liên kết MaDonDatHang
+    const poItemsByPoId = new Map();
+    const poItemByPoAndVariant = new Map();
+
+    if (poIds.length > 0) {
+      const [poDetailRows] = await pool.query(
+        `SELECT
+           ct.MaCT,
+           ct.MaDonDatHang,
+           ct.MaBienThe,
+           ct.SoLuongDat,
+           ct.DonGiaNhap,
+           ct.SoLuongThucNhan,
+           ct.SoLuongDatYeuCau,
+           ct.SoLuongLoi,
+           bt.MaSanPham,
+           bt.MaSKU,
+           bt.MauSac,
+           bt.DungLuong,
+           bt.AnhBienThe,
+           COALESCE(bt.GiaBan, sp.Gia, 0) AS GiaBan,
+           COALESCE(bt.GiaNhapGanNhat, 0) AS GiaNhapGanNhat,
+           COALESCE(bt.TonKho, sp.TonKho, 0) AS TonKhoHienTai,
+           sp.TenSanPham,
+           sp.Anh AS AnhSanPham
+         FROM chitiet_dondathang_ncc ct
+         INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+         WHERE ct.MaDonDatHang IN (?)
+         ORDER BY ct.MaCT ASC`,
+        [poIds]
+      );
+
+      for (const pd of poDetailRows) {
+        const soLuongDat = Number(pd.SoLuongDat) || 0;
+        const donGiaNhap = Number(pd.DonGiaNhap) || 0;
+        const soLuongThucNhan = Number(pd.SoLuongThucNhan) || 0;
+        const soLuongDatYeuCau = Number(pd.SoLuongDatYeuCau) || 0;
+        const soLuongLoi = Number(pd.SoLuongLoi) || 0;
+        const anh =
+          pd.AnhBienThe && String(pd.AnhBienThe).trim() !== ''
+            ? String(pd.AnhBienThe).trim()
+            : pd.AnhSanPham || null;
+
+        const formattedPoItem = {
+          MaCT: pd.MaCT,
+          MaDonDatHang: pd.MaDonDatHang,
+          MaBienThe: pd.MaBienThe,
+          MaSanPham: pd.MaSanPham,
+          MaSKU: pd.MaSKU,
+          TenSanPham: pd.TenSanPham,
+          Anh: anh,
+          MauSac: pd.MauSac || null,
+          DungLuong: pd.DungLuong || null,
+          GiaBan: Number(pd.GiaBan) || 0,
+          GiaNhapGanNhat: Number(pd.GiaNhapGanNhat) || 0,
+          TonKhoHienTai: Number(pd.TonKhoHienTai) || 0,
+          SoLuongDat: soLuongDat,
+          DonGiaNhap: donGiaNhap,
+          ThanhTienDat: soLuongDat * donGiaNhap,
+          SoLuongThucNhan: soLuongThucNhan,
+          SoLuongDatYeuCau: soLuongDatYeuCau,
+          SoLuongLoi: soLuongLoi,
+          ThanhTienDatYeuCau: soLuongDatYeuCau * donGiaNhap
+        };
+
+        if (!poItemsByPoId.has(pd.MaDonDatHang)) {
+          poItemsByPoId.set(pd.MaDonDatHang, []);
+        }
+        poItemsByPoId.get(pd.MaDonDatHang).push(formattedPoItem);
+        poItemByPoAndVariant.set(`${pd.MaDonDatHang}_${pd.MaBienThe}`, formattedPoItem);
+      }
+    }
+
+    const receiptPoMap = new Map(
+      receipts.map((r) => [r.MaPhieuNhap, r.MaDonDatHang ? Number(r.MaDonDatHang) : null])
+    );
+
     const detailsByImportId = new Map();
     for (const d of details) {
       if (!detailsByImportId.has(d.MaPhieuNhap)) {
         detailsByImportId.set(d.MaPhieuNhap, []);
       }
       const giaBan = Number(d.GiaBan) || 0;
+      const anh =
+        d.AnhBienThe && String(d.AnhBienThe).trim() !== ''
+          ? String(d.AnhBienThe).trim()
+          : d.Anh || null;
+      const linkedPoId = receiptPoMap.get(d.MaPhieuNhap);
+      const poMatch =
+        linkedPoId && d.MaBienThe
+          ? poItemByPoAndVariant.get(`${linkedPoId}_${d.MaBienThe}`) || null
+          : null;
+
       detailsByImportId.get(d.MaPhieuNhap).push({
         MaChiTietNhap: d.MaChiTietNhap,
         MaSanPham: d.MaSanPham,
         MaBienThe: d.MaBienThe || null,
         MaSKU: d.MaSKU || null,
         TenSanPham: d.TenSanPham || `Sản phẩm #${d.MaSanPham}`,
-        Anh: d.Anh || null,
+        Anh: anh,
         DungLuong: d.DungLuong || null,
         MauSac: d.MauSac || null,
         GiaBan: giaBan,
@@ -1372,27 +1719,75 @@ const getImportReceipts = async (req, res, next) => {
         TonKhoHienTai: Number(d.TonKhoHienTai) || 0,
         SoLuongNhap: Number(d.SoLuongNhap),
         DonGiaNhap: Number(d.DonGiaNhap),
-        ThanhTien: Number(d.ThanhTien)
+        ThanhTien: Number(d.ThanhTien),
+        SoLuongDat: poMatch ? poMatch.SoLuongDat : null,
+        SoLuongThucNhan: poMatch ? poMatch.SoLuongThucNhan : null,
+        SoLuongDatYeuCau: poMatch ? poMatch.SoLuongDatYeuCau : null,
+        SoLuongLoi: poMatch ? poMatch.SoLuongLoi : null
       });
     }
 
-    const data = receipts.map((r) => ({
-      MaPhieuNhap: r.MaPhieuNhap,
-      MaNhaSanXuat: r.MaNhaSanXuat,
-      TenNhaSanXuat: r.TenNhaSanXuat || null,
-      MaNguoiDung: r.MaNguoiDung,
-      TaiKhoanKho: r.TaiKhoanKho || null,
-      EmailKho: r.EmailKho || null,
-      NgayNhap: r.NgayNhap,
-      TongTienNhap: Number(r.TongTienNhap) || 0,
-      GhiChu: r.GhiChu || null,
-      TrangThai: r.TrangThai || 'ChoDuyet',
-      MaNguoiDung_Admin: r.MaNguoiDung_Admin,
-      TaiKhoanAdmin: r.TaiKhoanAdmin || null,
-      EmailAdmin: r.EmailAdmin || null,
-      NgayDuyet: r.NgayDuyet,
-      ChiTiet: detailsByImportId.get(r.MaPhieuNhap) || []
-    }));
+    const data = receipts.map((r) => {
+      const maDonDatHang = r.MaDonDatHang ? Number(r.MaDonDatHang) : null;
+      const poChiTiet = maDonDatHang ? poItemsByPoId.get(maDonDatHang) || [] : [];
+
+      let donDatHang = null;
+      if (maDonDatHang) {
+        const tongSoLuongDat = poChiTiet.reduce((s, i) => s + i.SoLuongDat, 0);
+        const tongSoLuongThucNhan = poChiTiet.reduce((s, i) => s + i.SoLuongThucNhan, 0);
+        const tongSoLuongDatYeuCau = poChiTiet.reduce((s, i) => s + i.SoLuongDatYeuCau, 0);
+        const tongSoLuongLoi = poChiTiet.reduce((s, i) => s + i.SoLuongLoi, 0);
+        const tongTienDat = poChiTiet.reduce((s, i) => s + i.ThanhTienDat, 0);
+        const tongTienDatYeuCau = poChiTiet.reduce((s, i) => s + i.ThanhTienDatYeuCau, 0);
+
+        donDatHang = {
+          MaDonDatHang: maDonDatHang,
+          MaPO: formatPOCode(maDonDatHang),
+          MaNhaCungCap: r.PO_MaNhaCungCap || r.MaNhaSanXuat,
+          TenNhaCungCap: r.PO_TenNhaCungCap || r.TenNhaSanXuat || null,
+          SoDienThoaiNCC: r.PO_SoDienThoaiNCC || null,
+          EmailNCC: r.PO_EmailNCC || null,
+          TrangThai: r.PO_TrangThai || null,
+          SoHoaDonNCC: r.PO_SoHoaDonNCC || null,
+          AnhHoaDonNCC: r.PO_AnhHoaDonNCC || null,
+          GhiChuNCC: r.PO_GhiChuNCC || null,
+          GhiChuAdmin: r.PO_GhiChuAdmin || null,
+          NgayTao: r.PO_NgayTao || null,
+          TenAdminTao: r.PO_TenAdminTao || 'Admin',
+          TongSoLuongDat: tongSoLuongDat,
+          TongSoLuongThucNhan: tongSoLuongThucNhan,
+          TongSoLuongDatYeuCau: tongSoLuongDatYeuCau,
+          TongSoLuongLoi: tongSoLuongLoi,
+          TongTienDat: tongTienDat,
+          TongTienDatYeuCau: tongTienDatYeuCau,
+          ChiTietDoiChieu: poChiTiet
+        };
+      }
+
+      return {
+        MaPhieuNhap: r.MaPhieuNhap,
+        MaDonDatHang: maDonDatHang,
+        MaPO: maDonDatHang ? formatPOCode(maDonDatHang) : null,
+        TrangThaiPO: r.PO_TrangThai || null,
+        SoHoaDonNCC: r.PO_SoHoaDonNCC || null,
+        AnhHoaDonNCC: r.PO_AnhHoaDonNCC || null,
+        MaNhaSanXuat: r.MaNhaSanXuat,
+        TenNhaSanXuat: r.TenNhaSanXuat || r.PO_TenNhaCungCap || null,
+        MaNguoiDung: r.MaNguoiDung,
+        TaiKhoanKho: r.TaiKhoanKho || null,
+        EmailKho: r.EmailKho || null,
+        NgayNhap: r.NgayNhap,
+        TongTienNhap: Number(r.TongTienNhap) || 0,
+        GhiChu: r.GhiChu || null,
+        TrangThai: r.TrangThai || 'ChoDuyet',
+        MaNguoiDung_Admin: r.MaNguoiDung_Admin,
+        TaiKhoanAdmin: r.TaiKhoanAdmin || null,
+        EmailAdmin: r.EmailAdmin || null,
+        NgayDuyet: r.NgayDuyet,
+        DonDatHang: donDatHang,
+        ChiTiet: detailsByImportId.get(r.MaPhieuNhap) || []
+      };
+    });
 
     return res.status(200).json({
       success: true,
