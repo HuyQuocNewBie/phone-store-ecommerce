@@ -81,11 +81,14 @@ CREATE TABLE `nguoidung` (
   `SoDienThoai` varchar(20) DEFAULT NULL,
   `DiaChi` varchar(255) DEFAULT NULL,
   `MaVaiTro` int(11) NOT NULL,
+  `MaNhaCungCap` int(11) DEFAULT NULL COMMENT 'Liên kết nhà cung cấp (nhasanxuat.MaNhaSanXuat) cho tài khoản Supplier',
   `NgayCapNhatMatKhau` datetime DEFAULT NULL,
   PRIMARY KEY (`MaNguoiDung`),
   UNIQUE KEY `Email` (`Email`),
   KEY `MaVaiTro` (`MaVaiTro`),
-  CONSTRAINT `NguoiDung_ibfk_1` FOREIGN KEY (`MaVaiTro`) REFERENCES `vaitro` (`MaVaiTro`) ON DELETE CASCADE ON UPDATE CASCADE
+  KEY `idx_nguoidung_nhacungcap` (`MaNhaCungCap`),
+  CONSTRAINT `NguoiDung_ibfk_1` FOREIGN KEY (`MaVaiTro`) REFERENCES `vaitro` (`MaVaiTro`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_nguoidung_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2.2 Bảng Sổ Địa Chỉ
@@ -241,11 +244,15 @@ CREATE TABLE `donhang` (
   `TongTien` decimal(18,2) NOT NULL,
   `PhiShip` decimal(10,2) NOT NULL DEFAULT 0.00,
   `SoTienGiam` decimal(18,2) DEFAULT 0.00,
+  `MaShipper` int(11) DEFAULT NULL COMMENT 'Nhân viên giao hàng phụ trách đơn (nguoidung.MaNguoiDung)',
+  `AnhBangChungGiao` varchar(255) DEFAULT NULL COMMENT 'Ảnh bằng chứng giao hàng do Shipper tải lên',
   PRIMARY KEY (`MaDonHang`),
   KEY `MaNguoiDung` (`MaNguoiDung`),
   KEY `fk_donhang_voucher` (`MaVoucher`),
+  KEY `idx_donhang_shipper` (`MaShipper`),
   CONSTRAINT `DonHang_ibfk_1` FOREIGN KEY (`MaNguoiDung`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_donhang_voucher` FOREIGN KEY (`MaVoucher`) REFERENCES `voucher` (`MaVoucher`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_donhang_voucher` FOREIGN KEY (`MaVoucher`) REFERENCES `voucher` (`MaVoucher`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_donhang_shipper` FOREIGN KEY (`MaShipper`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4.4 Bảng Chi Tiết Đơn Hàng
@@ -340,9 +347,46 @@ CREATE TABLE `lichsu_dung_voucher` (
 -- 5. BẢNG QUẢN LÝ KHO (TẠO MỚI)
 -- ============================================================================
 
+-- 5.0a Bảng Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp (Purchase Order - PO)
+CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
+  `MaDonDatHang` int(11) NOT NULL AUTO_INCREMENT,
+  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhasanxuat.MaNhaSanXuat',
+  `MaAdminTao` int(11) DEFAULT NULL COMMENT 'FK -> nguoidung.MaNguoiDung',
+  `TrangThai` enum('ChoNCCXacNhan','NCCDaXacNhan','NCCDangGiao','NCCDaGiaoKho','DaNhapKho','TuChoi') NOT NULL DEFAULT 'ChoNCCXacNhan',
+  `SoHoaDonNCC` varchar(100) DEFAULT NULL,
+  `AnhHoaDonNCC` varchar(255) DEFAULT NULL,
+  `GhiChuNCC` text DEFAULT NULL,
+  `GhiChuAdmin` text DEFAULT NULL,
+  `NgayTao` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`MaDonDatHang`),
+  KEY `idx_dondathang_ncc_ncc` (`MaNhaCungCap`),
+  KEY `idx_dondathang_ncc_admin` (`MaAdminTao`),
+  KEY `idx_dondathang_ncc_trangthai` (`TrangThai`),
+  CONSTRAINT `fk_dondathang_ncc_nhasanxuat` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_dondathang_ncc_admin` FOREIGN KEY (`MaAdminTao`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5.0b Bảng Chi Tiết Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp
+CREATE TABLE IF NOT EXISTS `chitiet_dondathang_ncc` (
+  `MaCT` int(11) NOT NULL AUTO_INCREMENT,
+  `MaDonDatHang` int(11) NOT NULL,
+  `MaBienThe` int(11) NOT NULL,
+  `SoLuongDat` int(11) NOT NULL,
+  `DonGiaNhap` decimal(15,2) NOT NULL,
+  `SoLuongThucNhan` int(11) NOT NULL DEFAULT 0,
+  `SoLuongDatYeuCau` int(11) NOT NULL DEFAULT 0,
+  `SoLuongLoi` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`MaCT`),
+  KEY `idx_ct_ddh_ncc_don` (`MaDonDatHang`),
+  KEY `idx_ct_ddh_ncc_bienthe` (`MaBienThe`),
+  CONSTRAINT `fk_ct_ddh_ncc_don` FOREIGN KEY (`MaDonDatHang`) REFERENCES `dondathang_ncc` (`MaDonDatHang`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ct_ddh_ncc_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 5.1 Bảng Phiếu Nhập Kho
 CREATE TABLE `phieunhapkho` (
   `MaPhieuNhap` int(11) NOT NULL AUTO_INCREMENT,
+  `MaDonDatHang` int(11) DEFAULT NULL COMMENT 'Liên kết Đơn đặt hàng nhập (PO) từ Nhà cung cấp',
   `MaNhaSanXuat` int(11) DEFAULT NULL,
   `MaNguoiDung` int(11) DEFAULT NULL,
   `NgayNhap` datetime DEFAULT current_timestamp(),
@@ -352,9 +396,11 @@ CREATE TABLE `phieunhapkho` (
   `MaNguoiDung_Admin` int(11) DEFAULT NULL,
   `NgayDuyet` datetime DEFAULT NULL,
   PRIMARY KEY (`MaPhieuNhap`),
+  KEY `idx_phieunhapkho_dondathang` (`MaDonDatHang`),
   KEY `MaNhaSanXuat` (`MaNhaSanXuat`),
   KEY `MaNguoiDung` (`MaNguoiDung`),
   KEY `MaNguoiDung_Admin` (`MaNguoiDung_Admin`),
+  CONSTRAINT `fk_phieunhapkho_dondathang` FOREIGN KEY (`MaDonDatHang`) REFERENCES `dondathang_ncc` (`MaDonDatHang`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_1` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_2` FOREIGN KEY (`MaNguoiDung`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_3` FOREIGN KEY (`MaNguoiDung_Admin`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -423,13 +469,14 @@ CREATE TABLE IF NOT EXISTS `phieudieuchinhkho` (
 -- 6. BẢNG ĐỔI TRẢ & DỮ LIỆU VAI TRÒ BỔ SUNG
 -- ============================================================================
 
--- 6.1 Bảng Phiếu Đổi Trả (Quản lý yêu cầu đổi trả)
+-- 6.1 Bảng Phiếu Đổi Trả / Yêu Cầu Hoàn Tiền
 CREATE TABLE IF NOT EXISTS `phieudoitra` (
   `MaPhieuDoiTra` int(11) NOT NULL AUTO_INCREMENT,
   `MaDonHang` int(11) NOT NULL,
   `MaSanPham` int(11) NOT NULL,
   `MaBienThe` int(11) DEFAULT NULL,
   `MaNguoiDung_User` int(11) NOT NULL,
+  `LoaiYeuCau` enum('DoiTraSauGiao','HuyDonOnline') NOT NULL DEFAULT 'DoiTraSauGiao' COMMENT 'Phân loại yêu cầu hoàn tiền: đổi trả sau giao hoặc hủy đơn thanh toán online (VNPay/ZaloPay)',
   `LyDo` text NOT NULL,
   `HinhAnhProof` text DEFAULT NULL,
   `AnhQRHoanTien` varchar(255) DEFAULT NULL,
@@ -472,10 +519,10 @@ CREATE TABLE IF NOT EXISTS `banner` (
   KEY `idx_banner_trangthai_thutu` (`TrangThai`, `ThuTuHienThi`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 7.2 Bảng Thông Báo Nội Bộ (Admin & Kho)
+-- 7.2 Bảng Thông Báo Nội Bộ (Admin, Kho, Nhà cung cấp, Shipper)
 CREATE TABLE IF NOT EXISTS `thongbao` (
   `MaThongBao` int(11) NOT NULL AUTO_INCREMENT,
-  `VaiTroNhan` int(11) NOT NULL COMMENT '1: Admin, 3: Warehouse',
+  `VaiTroNhan` int(11) NOT NULL COMMENT '1: Admin, 3: Warehouse Staff, 4: Supplier, 5: Shipper',
   `TieuDe` varchar(255) NOT NULL,
   `NoiDung` text DEFAULT NULL,
   `LoaiThongBao` enum('DonHang','KhoVan','DoiTra','DanhGia') NOT NULL,
@@ -486,8 +533,27 @@ CREATE TABLE IF NOT EXISTS `thongbao` (
   KEY `idx_thongbao_vaitro_dadoc` (`VaiTroNhan`, `DaDoc`, `NgayTao`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Lưu ý: Các migration trước (phieunhapkho.TrangThai, phieudoitra.AnhQRHoanTien)
+-- ============================================================================
+-- 8. DỮ LIỆU KHỞI TẠO VAI TRÒ (5 VAI TRÒ TIẾNG ANH) & TÀI KHOẢN KIỂM THỬ
+-- ============================================================================
+
+INSERT INTO `vaitro` (`MaVaiTro`, `TenVaiTro`) VALUES
+  (1, 'Admin'),
+  (2, 'Customer'),
+  (3, 'Warehouse Staff'),
+  (4, 'Supplier'),
+  (5, 'Shipper')
+ON DUPLICATE KEY UPDATE `TenVaiTro` = VALUES(`TenVaiTro`);
+
+-- Tài khoản mẫu kiểm thử (mật khẩu đều là: 123456 - bcrypt cost 10)
+INSERT IGNORE INTO `nguoidung` (`TaiKhoan`, `MatKhau`, `Email`, `SoDienThoai`, `DiaChi`, `MaVaiTro`, `MaNhaCungCap`) VALUES
+  ('supplier', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier@smartzone.vn', '0901000004', '129 Samsung-ro, Yeongtong-gu, Suwon-si', 4, 1),
+  ('shipper', '$2b$10$VqSCacXxWj9oHS2PDEuSVeAE/te2IfF5HCyVREQLAsNTB.HPiMG5C', 'shipper@smartzone.vn', '0901000005', 'TP. Hồ Chí Minh', 5, NULL);
+
+-- Lưu ý: Các migration trước (phieunhapkho.TrangThai, phieudoitra.AnhQRHoanTien, V2, V3)
 -- đã được tích hợp trực tiếp vào CREATE TABLE ở trên.
--- Xem script nâng cấp cơ sở dữ liệu hiện có tại: backend/src/models/migration_v2.sql
+-- Xem script nâng cấp cơ sở dữ liệu hiện có tại:
+--   - backend/src/models/migration_v2.sql
+--   - backend/src/models/migration_v3.sql
 
 SET FOREIGN_KEY_CHECKS = 1;
