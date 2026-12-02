@@ -2,7 +2,7 @@ const jwt = require('jsonwebtoken');
 
 /**
  * Ánh xạ tên vai trò chuẩn sang MaVaiTro
- * 1: Admin, 2: Customer, 3: Warehouse Staff (Nhân viên Kho)
+ * 1: Admin, 2: Customer, 3: Warehouse Staff (Nhân viên Kho), 4: Supplier (Nhà cung cấp), 5: Shipper
  */
 const ROLE_NAME_TO_ID = {
   admin: 1,
@@ -13,7 +13,12 @@ const ROLE_NAME_TO_ID = {
   warehouse: 3,
   'nhân viên kho': 3,
   'nhan vien kho': 3,
-  kho: 3
+  kho: 3,
+  supplier: 4,
+  'nhà cung cấp': 4,
+  'nha cung cap': 4,
+  ncc: 4,
+  shipper: 5
 };
 
 /**
@@ -151,9 +156,23 @@ const verifyAdmin = (req, res, next) => {
   next();
 };
 
+/**
+ * Middleware kiểm tra quyền Nhà cung cấp (verifySupplier: MaVaiTro === 4)
+ */
+const verifySupplier = (req, res, next) => {
+  if (!req.user || Number(req.user.MaVaiTro) !== 4) {
+    return res.status(403).json({
+      success: false,
+      message: 'Chỉ tài khoản Nhà cung cấp mới có quyền truy cập tài nguyên này!'
+    });
+  }
+  next();
+};
+
 module.exports = {
   verifyToken,
   verifyRole,
-  verifyAdmin
+  verifyAdmin,
+  verifySupplier
 };
 

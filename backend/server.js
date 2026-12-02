@@ -36,6 +36,7 @@ const userRoutes = require('./src/routes/user/userRoutes');
 const warehouseOrderRoutes = require('./src/routes/warehouse/warehouseOrderRoutes');
 const warehouseInventoryRoutes = require('./src/routes/warehouse/warehouseInventoryRoutes');
 const warehouseRoutes = require('./src/routes/warehouse/warehouseRoutes');
+const supplierRoutes = require('./src/routes/supplier/supplierRoutes');
 const notificationRoutes = require('./src/routes/common/notificationRoutes');
 const bannerController = require('./src/controllers/admin/bannerController');
 const { verifyToken, verifyRole } = require('./src/middlewares/authMiddleware');
@@ -70,6 +71,7 @@ app.use('/api/v1/user', userRoutes);
 app.use('/api/v1/warehouse/orders', warehouseOrderRoutes);
 app.use('/api/v1/warehouse/inventory', warehouseInventoryRoutes);
 app.use('/api/v1/warehouse', warehouseRoutes);
+app.use('/api/v1/supplier', supplierRoutes);
 app.use('/api/v1/notifications', verifyToken, verifyRole([1, 3, 4, 5]), notificationRoutes);
 // POST /api/v1/upload/avatar – upload ảnh đại diện (yêu cầu JWT)
 app.post('/api/v1/upload/avatar', verifyToken, ...uploadAvatar);

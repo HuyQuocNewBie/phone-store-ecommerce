@@ -1,12 +1,14 @@
 import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import AdminRoute from '../components/AdminRoute';
 import WarehouseRoute from '../components/common/WarehouseRoute';
+import SupplierRoute from '../components/common/SupplierRoute';
 import UserProtectedRoute from '../components/user/UserProtectedRoute';
 import { useAuth } from '../context/AuthContext';
 import { Package, LogOut, LayoutDashboard } from 'lucide-react';
 import AdminLayout from '../layouts/AdminLayout';
 import MainLayout from '../layouts/MainLayout';
 import WarehouseLayout from '../layouts/WarehouseLayout';
+import SupplierLayout from '../layouts/SupplierLayout';
 import LoginPage from '../pages/user/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import DashboardPage from '../pages/admin/dashboard/DashboardPage';
@@ -50,6 +52,7 @@ import ZaloCallbackPage from '../pages/user/ZaloCallbackPage';
 import WarehouseFulfillmentPage from '../pages/warehouse/WarehouseFulfillmentPage';
 import WarehouseInventoryPage from '../pages/warehouse/WarehouseInventoryPage';
 import WarehouseReturnsPage from '../pages/warehouse/WarehouseReturnsPage';
+import SupplierOrdersPage from '../pages/supplier/SupplierOrdersPage';
 
 /**
  * Placeholder tạm thời cho các màn hình kho trước khi module Warehouse UI được hoàn thiện.
@@ -201,6 +204,21 @@ const AppRoutes = () => {
           path="*"
           element={<WarehousePlaceholder title="Cổng Quản lý Kho SmartZone" />}
         />
+      </Route>
+
+      {/* ── Supplier Routes (Protected: MaVaiTro === 4) ── */}
+      <Route
+        path="/supplier"
+        element={
+          <SupplierRoute>
+            <SupplierLayout />
+          </SupplierRoute>
+        }
+      >
+        <Route index element={<Navigate to="orders" replace />} />
+        <Route path="orders" element={<SupplierOrdersPage />} />
+        <Route path="purchase-orders" element={<Navigate to="/supplier/orders" replace />} />
+        <Route path="*" element={<Navigate to="/supplier/orders" replace />} />
       </Route>
 
       {/* ── Fallback Routes ── */}

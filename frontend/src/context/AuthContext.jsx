@@ -415,6 +415,11 @@ export const AuthProvider = ({ children }) => {
     (tokenRole === null || tokenRole === 3 || tokenRole === 1) &&
     (userRole === null || userRole === 3 || userRole === 1);
 
+  const isSupplier =
+    (tokenRole === 4 || userRole === 4) &&
+    (tokenRole === null || tokenRole === 4) &&
+    (userRole === null || userRole === 4);
+
   const value = {
     user,
     setUser,
@@ -432,6 +437,7 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated: !!token && !!user,
     isAdmin,
     isWarehouse,
+    isSupplier,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

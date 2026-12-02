@@ -501,7 +501,7 @@ const createPurchaseOrder = async (req, res, next) => {
       tieuDe: `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaSanXuat}`,
       noiDung: notificationContent,
       loaiThongBao: 'KhoVan',
-      lienKet: '/supplier/purchase-orders'
+      lienKet: '/supplier/orders'
     });
 
     const variantMap = new Map(existingVariants.map((v) => [Number(v.MaBienThe), v]));
