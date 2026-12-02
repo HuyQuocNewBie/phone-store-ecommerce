@@ -550,10 +550,6 @@ INSERT IGNORE INTO `nguoidung` (`TaiKhoan`, `MatKhau`, `Email`, `SoDienThoai`, `
   ('supplier', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier@smartzone.vn', '0901000004', '129 Samsung-ro, Yeongtong-gu, Suwon-si', 4, 1),
   ('shipper', '$2b$10$VqSCacXxWj9oHS2PDEuSVeAE/te2IfF5HCyVREQLAsNTB.HPiMG5C', 'shipper@smartzone.vn', '0901000005', 'TP. Hồ Chí Minh', 5, NULL);
 
--- Lưu ý: Các migration trước (phieunhapkho.TrangThai, phieudoitra.AnhQRHoanTien, V2, V3)
--- đã được tích hợp trực tiếp vào CREATE TABLE ở trên.
--- Xem script nâng cấp cơ sở dữ liệu hiện có tại:
---   - backend/src/models/migration_v2.sql
---   - backend/src/models/migration_v3.sql
+-- Lưu ý: Toàn bộ cấu trúc nâng cấp (V2, V3) đã được tích hợp trực tiếp vào các lệnh CREATE TABLE ở trên.
 
 SET FOREIGN_KEY_CHECKS = 1;
