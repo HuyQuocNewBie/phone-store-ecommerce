@@ -20,6 +20,9 @@ import {
   FileText,
   User,
   X,
+  CheckCircle2,
+  History,
+  Tag,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND } from '../../utils/formatters';
@@ -33,6 +36,39 @@ const isVariantSuppliedBy = (variant, supplierId) => {
     ? variant.supplierIds.map(Number)
     : [];
   return supplierIds.includes(sid);
+};
+
+const getSupplierQuoteInfo = (variant, supplierId) => {
+  if (!variant || !supplierId) return null;
+  const sid = Number(supplierId);
+  if (!Number.isInteger(sid) || sid <= 0) return null;
+
+  if (variant.supplierQuotes && typeof variant.supplierQuotes === 'object') {
+    const fromMap =
+      variant.supplierQuotes[sid] ?? variant.supplierQuotes[String(sid)];
+    if (fromMap && Number(fromMap.GiaBaoGia) > 0) {
+      return {
+        GiaBaoGia: Number(fromMap.GiaBaoGia),
+        NgayCapNhat: fromMap.NgayCapNhat || null,
+        GhiChu: fromMap.GhiChu || null,
+      };
+    }
+    return null;
+  }
+
+  if (
+    variant.GiaBaoGia !== null &&
+    variant.GiaBaoGia !== undefined &&
+    Number(variant.GiaBaoGia) > 0
+  ) {
+    return {
+      GiaBaoGia: Number(variant.GiaBaoGia),
+      NgayCapNhat: variant.NgayCapNhat || null,
+      GhiChu: variant.GhiChuBaoGia || null,
+    };
+  }
+
+  return null;
 };
 
 const formatImageUrl = (url) => {
@@ -78,21 +114,33 @@ const AdminPurchaseOrderCreatePage = () => {
 
   // ── Helper tạo dòng PO mặc định từ 1 biến thể ──
   const buildDraftItem = useCallback(
-    (variant, threshold = lowStockThreshold) => {
+    (variant, supplierId = null, threshold = lowStockThreshold) => {
       const suggestedQty = Math.max(
         10,
         (variant.TonToiThieu || threshold) * 2 - (variant.TonKho || 0)
       );
-      const suggestedPrice =
-        variant.GiaNhapGanNhat > 0
-          ? variant.GiaNhapGanNhat
-          : variant.GiaBan > 0
-            ? Math.round(variant.GiaBan * 0.8)
-            : '';
+      const quoteInfo = getSupplierQuoteInfo(variant, supplierId);
+      const lastImportPrice =
+        Number(variant.GiaNhapGanNhat) > 0 ? Number(variant.GiaNhapGanNhat) : 0;
+
+      let suggestedPrice = '';
+      let priceSource = 'none';
+
+      if (quoteInfo && quoteInfo.GiaBaoGia > 0) {
+        suggestedPrice = quoteInfo.GiaBaoGia;
+        priceSource = 'quote';
+      } else if (lastImportPrice > 0) {
+        suggestedPrice = lastImportPrice;
+        priceSource = 'last_import';
+      }
+
       return {
         MaBienThe: variant.MaBienThe,
         SoLuongDat: suggestedQty,
         DonGiaNhap: suggestedPrice,
+        priceSource,
+        quotedPrice: quoteInfo ? quoteInfo.GiaBaoGia : null,
+        lastImportPrice: lastImportPrice > 0 ? lastImportPrice : null,
         variant,
       };
     },
@@ -143,7 +191,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
           setFormSupplierId(autoSupplierId);
           setFormNote(`Đặt nhập bổ sung tồn kho cho SKU ${matchedVariant.MaSKU}`);
-          setFormItems([buildDraftItem(matchedVariant, threshold)]);
+          setFormItems([buildDraftItem(matchedVariant, autoSupplierId, threshold)]);
           setOnlySupplierVariants(true);
         } else if (navState.presetSupplierLowStockId) {
           const presetIdNum = Number(navState.presetSupplierLowStockId);
@@ -170,7 +218,9 @@ const AdminPurchaseOrderCreatePage = () => {
           setFormSupplierId(resolvedSupplierId);
           setFormNote('Đặt nhập bổ sung các biến thể dưới mức tồn tối thiểu');
           setFormItems(
-            matchingLowStock.map((v) => buildDraftItem(v, threshold))
+            matchingLowStock.map((v) =>
+              buildDraftItem(v, resolvedSupplierId, threshold)
+            )
           );
           setOnlySupplierVariants(true);
         } else if (loadedSuppliers.length === 1) {
@@ -248,7 +298,12 @@ const AdminPurchaseOrderCreatePage = () => {
 
       setLoadingVariants(true);
       try {
-        const skusRes = await api.get('/admin/purchase-orders/skus');
+        const skusRes = await api.get('/admin/purchase-orders/skus', {
+          params: {
+            maNhaCungCap: nextSupplierId,
+            onlySupplier: false,
+          },
+        });
         const loadedVariants = Array.isArray(skusRes.data?.data)
           ? skusRes.data.data
           : [];
@@ -324,10 +379,15 @@ const AdminPurchaseOrderCreatePage = () => {
         }
         return true;
       })
-      .map((v) => ({
-        ...v,
-        isSelected: selectedIds.has(v.MaBienThe),
-      }));
+      .map((v) => {
+        const activeQuote = getSupplierQuoteInfo(v, selectedSupplierId);
+        return {
+          ...v,
+          isSelected: selectedIds.has(v.MaBienThe),
+          activeQuote,
+          activeGiaBaoGia: activeQuote ? activeQuote.GiaBaoGia : null,
+        };
+      });
   }, [
     variants,
     onlySupplierVariants,
@@ -342,12 +402,14 @@ const AdminPurchaseOrderCreatePage = () => {
       (item) => item.MaBienThe === variant.MaBienThe
     );
 
-    if (!exists && !formSupplierId) {
+    let resolvedSupplierId = formSupplierId;
+    if (!exists && !resolvedSupplierId) {
       const matchingSuppliers = suppliers.filter((s) =>
         isVariantSuppliedBy(variant, s.MaNhaCungCap)
       );
       if (matchingSuppliers.length === 1) {
-        setFormSupplierId(String(matchingSuppliers[0].MaNhaCungCap));
+        resolvedSupplierId = String(matchingSuppliers[0].MaNhaCungCap);
+        setFormSupplierId(resolvedSupplierId);
       }
     }
 
@@ -355,7 +417,7 @@ const AdminPurchaseOrderCreatePage = () => {
       if (prev.some((item) => item.MaBienThe === variant.MaBienThe)) {
         return prev.filter((item) => item.MaBienThe !== variant.MaBienThe);
       }
-      return [...prev, buildDraftItem(variant)];
+      return [...prev, buildDraftItem(variant, resolvedSupplierId)];
     });
   };
 
@@ -379,7 +441,7 @@ const AdminPurchaseOrderCreatePage = () => {
       const existingIds = new Set(prev.map((i) => i.MaBienThe));
       const newItems = candidates
         .filter((v) => !existingIds.has(v.MaBienThe))
-        .map((v) => buildDraftItem(v));
+        .map((v) => buildDraftItem(v, selectedSupplierId));
       if (newItems.length === 0) {
         toast('Tất cả biến thể sắp hết của NCC này đã có trong đơn', {
           icon: 'ℹ️',
@@ -789,7 +851,22 @@ const AdminPurchaseOrderCreatePage = () => {
                           <span>{v.TenNhaSanXuat}</span>
                           {!v.CanhBaoTonThap && <span>• Tồn: {v.TonKho}</span>}
                           {v.GiaNhapGanNhat > 0 && (
-                            <span>• Giá nhập cũ: {formatVND(v.GiaNhapGanNhat)}</span>
+                            <span>
+                              • Giá nhập gần nhất: {formatVND(v.GiaNhapGanNhat)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                          {v.activeGiaBaoGia > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">
+                              <Tag className="w-3 h-3 shrink-0" />
+                              Báo giá NCC: {formatVND(v.activeGiaBaoGia)}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-medium">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              NCC chưa niêm yết giá sỉ
+                            </span>
                           )}
                         </div>
                       </div>
@@ -851,12 +928,36 @@ const AdminPurchaseOrderCreatePage = () => {
                       const lineTotal =
                         (Number(item.SoLuongDat) || 0) *
                         (Number(item.DonGiaNhap) || 0);
+                      const liveQuote = getSupplierQuoteInfo(
+                        item.variant,
+                        selectedSupplierId
+                      );
+                      const quotedPrice =
+                        liveQuote?.GiaBaoGia ?? item.quotedPrice ?? null;
+                      const lastImportPrice =
+                        Number(item.variant?.GiaNhapGanNhat) > 0
+                          ? Number(item.variant.GiaNhapGanNhat)
+                          : item.lastImportPrice ?? null;
+                      const currentPriceNum =
+                        item.DonGiaNhap === '' || item.DonGiaNhap === null
+                          ? null
+                          : Number(item.DonGiaNhap);
+                      const isUnquotedMissing =
+                        !quotedPrice && !lastImportPrice;
+                      const isQuoteMatched =
+                        Boolean(quotedPrice) &&
+                        currentPriceNum === Number(quotedPrice);
+                      const isLastImportMatched =
+                        !quotedPrice &&
+                        Boolean(lastImportPrice) &&
+                        currentPriceNum === Number(lastImportPrice);
+
                       return (
                         <tr
                           key={item.MaBienThe}
                           className="hover:bg-slate-50/70 transition-colors"
                         >
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 align-top">
                             <p className="font-bold text-slate-900 text-sm line-clamp-1">
                               {item.variant?.TenSanPham}
                             </p>
@@ -878,13 +979,13 @@ const AdminPurchaseOrderCreatePage = () => {
                               <strong className="text-slate-600">
                                 {item.variant?.TonKho ?? 0}
                               </strong>
-                              {item.variant?.GiaNhapGanNhat > 0 &&
-                                ` • Giá nhập cũ: ${formatVND(
-                                  item.variant.GiaNhapGanNhat
+                              {lastImportPrice > 0 &&
+                                ` • Giá nhập gần nhất: ${formatVND(
+                                  lastImportPrice
                                 )}`}
                             </p>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 align-top">
                             <input
                               type="number"
                               min={1}
@@ -901,28 +1002,95 @@ const AdminPurchaseOrderCreatePage = () => {
                               className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none"
                             />
                           </td>
-                          <td className="py-3 px-3">
-                            <input
-                              type="number"
-                              min={1000}
-                              step="any"
-                              required
-                              placeholder="Nhập báo giá..."
-                              value={item.DonGiaNhap}
-                              onChange={(e) =>
-                                handleUpdateDraftItem(
-                                  item.MaBienThe,
-                                  'DonGiaNhap',
-                                  e.target.value
+                          <td className="py-3 px-3 align-top">
+                            <div className="space-y-1.5">
+                              <input
+                                type="number"
+                                min={1}
+                                step="any"
+                                required
+                                placeholder="Nhập giá theo báo giá..."
+                                value={item.DonGiaNhap}
+                                onChange={(e) =>
+                                  handleUpdateDraftItem(
+                                    item.MaBienThe,
+                                    'DonGiaNhap',
+                                    e.target.value
+                                  )
+                                }
+                                className={`w-full px-2.5 py-2 rounded-lg border text-sm font-semibold text-slate-900 outline-none transition-colors ${
+                                  isUnquotedMissing && !item.DonGiaNhap
+                                    ? 'border-amber-300 bg-amber-50/40 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20'
+                                    : 'border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                                }`}
+                              />
+
+                              {quotedPrice ? (
+                                isQuoteMatched ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                    Theo báo giá NCC
+                                  </span>
+                                ) : (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium">
+                                      Đã chỉnh tay (Báo giá:{' '}
+                                      {formatVND(quotedPrice)})
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateDraftItem(
+                                          item.MaBienThe,
+                                          'DonGiaNhap',
+                                          quotedPrice
+                                        )
+                                      }
+                                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                                    >
+                                      Dùng báo giá
+                                    </button>
+                                  </div>
                                 )
-                              }
-                              className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none"
-                            />
+                              ) : lastImportPrice > 0 ? (
+                                isLastImportMatched ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-semibold">
+                                    <History className="w-3 h-3 shrink-0" />
+                                    Theo giá nhập gần nhất
+                                  </span>
+                                ) : (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium">
+                                      Đã chỉnh tay (Gần nhất:{' '}
+                                      {formatVND(lastImportPrice)})
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateDraftItem(
+                                          item.MaBienThe,
+                                          'DonGiaNhap',
+                                          lastImportPrice
+                                        )
+                                      }
+                                      className="text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                                    >
+                                      Khôi phục
+                                    </button>
+                                  </div>
+                                )
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                  NCC chưa niêm yết giá sỉ
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="py-3 px-4 text-right font-bold text-sm text-slate-900 whitespace-nowrap">
+                          <td className="py-3 px-4 align-top text-right font-bold text-sm text-slate-900 whitespace-nowrap">
                             {formatVND(lineTotal)}
                           </td>
-                          <td className="py-3 px-2 text-center">
+                          <td className="py-3 px-2 align-top text-center">
                             <button
                               type="button"
                               onClick={() =>
