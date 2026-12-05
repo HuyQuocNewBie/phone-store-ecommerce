@@ -372,6 +372,21 @@ CREATE TABLE `lichsu_dung_voucher` (
 -- 5. BẢNG QUẢN LÝ KHO (TẠO MỚI)
 -- ============================================================================
 
+-- 5.0 Bảng Báo Giá Sỉ Của Nhà Cung Cấp (Đơn giá sỉ từng NCC chào bán cho SmartZone theo biến thể SKU)
+CREATE TABLE IF NOT EXISTS `nhacungcap_banggia` (
+  `MaBaoGia` int(11) NOT NULL AUTO_INCREMENT,
+  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
+  `MaBienThe` int(11) NOT NULL COMMENT 'FK -> sanpham_bienthe.MaBienThe',
+  `GiaBaoGia` decimal(15,2) NOT NULL COMMENT 'Đơn giá sỉ NCC chào bán cho SmartZone',
+  `GhiChu` varchar(255) DEFAULT NULL COMMENT 'VD: Giá áp dụng từ lô 5 máy, bảo hành 12 tháng chính hãng',
+  `NgayCapNhat` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`MaBaoGia`),
+  UNIQUE KEY `uk_ncc_bienthe` (`MaNhaCungCap`, `MaBienThe`),
+  KEY `idx_ncc_banggia_bienthe` (`MaBienThe`),
+  CONSTRAINT `fk_ncc_banggia_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ncc_banggia_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 5.0a Bảng Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp (Purchase Order - PO)
 CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
   `MaDonDatHang` int(11) NOT NULL AUTO_INCREMENT,
