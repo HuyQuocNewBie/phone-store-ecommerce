@@ -231,16 +231,55 @@ const parseMinStockThreshold = (rawThreshold) => {
 };
 
 /**
- * Truy vấn danh sách biến thể SKU JOIN `sanpham`, `nhasanxuat`, `nhacungcap_nhasanxuat` và `nhacungcap`,
- * trả về đầy đủ `supplierIds` (các MaNhaCungCap được phép phân phối), `TenNhaSanXuat`,
- * `TonKho`, `TonToiThieu` và `GiaNhapGanNhat` (ưu tiên SKU sắp hết hàng lên đầu).
+ * Truy vấn danh sách biến thể SKU JOIN `sanpham`, `nhasanxuat`, `nhacungcap_nhasanxuat`,
+ * `nhacungcap`, `nhacungcap_banggia` và lịch sử nhập kho (`phieunhapkho` + `chitietphieunhap`).
+ * - Khi có `maNhaCungCap` (supplierId): JOIN trực tiếp `nhacungcap_banggia` theo
+ *   `(MaNhaCungCap, MaBienThe)` để trả về chính xác `GiaBaoGia`, `NgayCapNhat`, `GhiChuBaoGia`.
+ * - Khi không truyền `maNhaCungCap`: trả thêm map `supplierQuotes` chứa báo giá sỉ thực tế của
+ *   từng Nhà cung cấp đang hoạt động cho từng biến thể SKU (`GiaBaoGia = null` ở cấp gốc).
+ * - Tuyệt đối không tự nhân `0.8 * GiaBan` để suy đoán giá nhập; chỉ trả giá báo giá thực tế
+ *   (`GiaBaoGia`) và giá nhập gần nhất thực tế từ lịch sử nhập kho (`GiaNhapGanNhat`).
  */
 const fetchPurchaseOrderSkus = async ({
   threshold = DEFAULT_MIN_STOCK,
   maNhaCungCap = null,
+  filterBySupplier = true,
   lowStockOnly = false,
   search = ''
 } = {}) => {
+  const hasSupplierId = Number.isInteger(maNhaCungCap) && maNhaCungCap > 0;
+
+  const quoteSelectSql = hasSupplierId
+    ? `bg.MaBaoGia,
+       bg.GiaBaoGia,
+       bg.GhiChu AS GhiChuBaoGia,
+       bg.NgayCapNhat AS NgayCapNhatBaoGia,
+       ncc_bg.TenNhaCungCap AS TenNhaCungCapBaoGia,`
+    : `NULL AS MaBaoGia,
+       NULL AS GiaBaoGia,
+       NULL AS GhiChuBaoGia,
+       NULL AS NgayCapNhatBaoGia,
+       NULL AS TenNhaCungCapBaoGia,`;
+
+  const quoteJoinSql = hasSupplierId
+    ? `LEFT JOIN nhacungcap_banggia bg
+         ON bg.MaBienThe = bt.MaBienThe
+        AND bg.MaNhaCungCap = ?
+       LEFT JOIN nhacungcap ncc_bg
+         ON bg.MaNhaCungCap = ncc_bg.MaNhaCungCap`
+    : '';
+
+  const quoteGroupBySql = hasSupplierId
+    ? `,
+       bg.MaBaoGia,
+       bg.GiaBaoGia,
+       bg.GhiChu,
+       bg.NgayCapNhat,
+       ncc_bg.TenNhaCungCap`
+    : '';
+
+  const queryParams = hasSupplierId ? [maNhaCungCap, threshold] : [threshold];
+
   const [variantRows] = await pool.query(
     `SELECT
        bt.MaBienThe,
@@ -250,19 +289,41 @@ const fetchPurchaseOrderSkus = async ({
        bt.DungLuong,
        bt.AnhBienThe,
        bt.GiaBan,
-       bt.GiaNhapGanNhat,
+       COALESCE(ls_nhap.GiaNhapLichSu, NULLIF(bt.GiaNhapGanNhat, 0), 0) AS GiaNhapGanNhat,
+       ls_nhap.NgayNhapGanNhat,
        bt.TonKho,
        bt.TrangThai,
        sp.TenSanPham,
        sp.Anh AS AnhSanPham,
        sp.MaNhaSanXuat,
        nsx.TenNhaSanXuat,
+       ${quoteSelectSql}
        GROUP_CONCAT(DISTINCT ncc.MaNhaCungCap ORDER BY ncc.MaNhaCungCap ASC SEPARATOR ',') AS SupplierIdsRaw
      FROM sanpham_bienthe bt
      INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
      LEFT JOIN nhasanxuat nsx ON sp.MaNhaSanXuat = nsx.MaNhaSanXuat
      LEFT JOIN nhacungcap_nhasanxuat ncc_nsx ON sp.MaNhaSanXuat = ncc_nsx.MaNhaSanXuat
      LEFT JOIN nhacungcap ncc ON ncc_nsx.MaNhaCungCap = ncc.MaNhaCungCap AND ncc.TrangThai = 1
+     LEFT JOIN (
+       SELECT
+         ct.MaBienThe,
+         ct.DonGiaNhap AS GiaNhapLichSu,
+         COALESCE(pn.NgayDuyet, pn.NgayNhap) AS NgayNhapGanNhat
+       FROM chitietphieunhap ct
+       INNER JOIN phieunhapkho pn ON ct.MaPhieuNhap = pn.MaPhieuNhap
+       WHERE pn.TrangThai = 'DaDuyet'
+         AND ct.MaBienThe IS NOT NULL
+         AND ct.MaChiTietNhap = (
+           SELECT ct2.MaChiTietNhap
+           FROM chitietphieunhap ct2
+           INNER JOIN phieunhapkho pn2 ON ct2.MaPhieuNhap = pn2.MaPhieuNhap
+           WHERE ct2.MaBienThe = ct.MaBienThe
+             AND pn2.TrangThai = 'DaDuyet'
+           ORDER BY COALESCE(pn2.NgayDuyet, pn2.NgayNhap) DESC, ct2.MaChiTietNhap DESC
+           LIMIT 1
+         )
+     ) ls_nhap ON ls_nhap.MaBienThe = bt.MaBienThe
+     ${quoteJoinSql}
      WHERE bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan'
      GROUP BY
        bt.MaBienThe,
@@ -273,21 +334,64 @@ const fetchPurchaseOrderSkus = async ({
        bt.AnhBienThe,
        bt.GiaBan,
        bt.GiaNhapGanNhat,
+       ls_nhap.GiaNhapLichSu,
+       ls_nhap.NgayNhapGanNhat,
        bt.TonKho,
        bt.TrangThai,
        sp.TenSanPham,
        sp.Anh,
        sp.MaNhaSanXuat,
-       nsx.TenNhaSanXuat
+       nsx.TenNhaSanXuat${quoteGroupBySql}
      ORDER BY
        CASE WHEN bt.TonKho <= ? THEN 0 ELSE 1 END ASC,
        bt.TonKho ASC,
        sp.TenSanPham ASC,
        bt.MaBienThe ASC`,
-    [threshold]
+    queryParams
   );
 
+  // Khi không truyền supplierId cụ thể, tải bảng báo giá sỉ thực tế của toàn bộ NCC đang hoạt động
+  // để trang tạo PO có thể tra cứu đúng GiaBaoGia theo từng Nhà cung cấp mà không bịa giá.
+  const quotesByVariantId = new Map();
+  if (!hasSupplierId && variantRows.length > 0) {
+    const variantIds = variantRows.map((v) => Number(v.MaBienThe));
+    const [quoteRows] = await pool.query(
+      `SELECT
+         bg.MaBaoGia,
+         bg.MaNhaCungCap,
+         ncc.TenNhaCungCap,
+         bg.MaBienThe,
+         bg.GiaBaoGia,
+         bg.GhiChu,
+         bg.NgayCapNhat
+       FROM nhacungcap_banggia bg
+       INNER JOIN nhacungcap ncc
+         ON bg.MaNhaCungCap = ncc.MaNhaCungCap
+        AND ncc.TrangThai = 1
+       WHERE bg.MaBienThe IN (?)
+       ORDER BY bg.MaBienThe ASC, bg.MaNhaCungCap ASC`,
+      [variantIds]
+    );
+
+    for (const q of quoteRows) {
+      const variantId = Number(q.MaBienThe);
+      const supId = Number(q.MaNhaCungCap);
+      if (!quotesByVariantId.has(variantId)) {
+        quotesByVariantId.set(variantId, {});
+      }
+      quotesByVariantId.get(variantId)[supId] = {
+        MaBaoGia: Number(q.MaBaoGia),
+        MaNhaCungCap: supId,
+        TenNhaCungCap: q.TenNhaCungCap || null,
+        GiaBaoGia: Number(q.GiaBaoGia),
+        GhiChu: q.GhiChu || null,
+        NgayCapNhat: q.NgayCapNhat || null
+      };
+    }
+  }
+
   let variants = variantRows.map((v) => {
+    const variantId = Number(v.MaBienThe);
     const tonKho = Number(v.TonKho) || 0;
     const canhBaoTonThap = tonKho <= threshold;
     const supplierIds = v.SupplierIdsRaw
@@ -297,8 +401,30 @@ const fetchPurchaseOrderSkus = async ({
           .filter((id) => Number.isInteger(id) && id > 0)
       : [];
 
+    const hasQuote =
+      hasSupplierId && v.GiaBaoGia !== null && v.GiaBaoGia !== undefined;
+    const giaBaoGia = hasQuote ? Number(v.GiaBaoGia) : null;
+    const ngayCapNhat = hasQuote ? v.NgayCapNhatBaoGia || null : null;
+    const ghiChuBaoGia = hasQuote ? v.GhiChuBaoGia || null : null;
+    const maBaoGia = hasQuote && v.MaBaoGia ? Number(v.MaBaoGia) : null;
+
+    const supplierQuotes = hasSupplierId
+      ? hasQuote
+        ? {
+            [maNhaCungCap]: {
+              MaBaoGia: maBaoGia,
+              MaNhaCungCap: maNhaCungCap,
+              TenNhaCungCap: v.TenNhaCungCapBaoGia || null,
+              GiaBaoGia: giaBaoGia,
+              GhiChu: ghiChuBaoGia,
+              NgayCapNhat: ngayCapNhat
+            }
+          }
+        : {}
+      : quotesByVariantId.get(variantId) || {};
+
     return {
-      MaBienThe: Number(v.MaBienThe),
+      MaBienThe: variantId,
       MaSanPham: Number(v.MaSanPham),
       TenSanPham: v.TenSanPham,
       MaSKU: v.MaSKU,
@@ -306,18 +432,25 @@ const fetchPurchaseOrderSkus = async ({
       DungLuong: v.DungLuong || null,
       Anh: v.AnhBienThe || v.AnhSanPham || null,
       GiaBan: Number(v.GiaBan) || 0,
+      MaBaoGia: maBaoGia,
+      GiaBaoGia: giaBaoGia,
+      GhiChuBaoGia: ghiChuBaoGia,
+      NgayCapNhat: ngayCapNhat,
+      DaBaoGia: hasQuote,
       GiaNhapGanNhat: Number(v.GiaNhapGanNhat) || 0,
+      NgayNhapGanNhat: v.NgayNhapGanNhat || null,
       TonKho: tonKho,
       TonToiThieu: threshold,
       CanhBaoTonThap: canhBaoTonThap,
       TrangThai: v.TrangThai,
       MaNhaSanXuat: v.MaNhaSanXuat ? Number(v.MaNhaSanXuat) : null,
       TenNhaSanXuat: v.TenNhaSanXuat || null,
-      supplierIds
+      supplierIds,
+      supplierQuotes
     };
   });
 
-  if (Number.isInteger(maNhaCungCap) && maNhaCungCap > 0) {
+  if (hasSupplierId && filterBySupplier) {
     variants = variants.filter((v) => v.supplierIds.includes(maNhaCungCap));
   }
 
@@ -342,8 +475,9 @@ const fetchPurchaseOrderSkus = async ({
 
 /**
  * 2a. GET /api/v1/admin/purchase-orders/skus
- * Lấy danh sách biến thể SKU phục vụ màn hình tạo đơn đặt hàng NCC
- * (kèm supplierIds được phép phân phối, TenNhaSanXuat, TonKho, TonToiThieu, GiaNhapGanNhat)
+ * Lấy danh sách biến thể SKU phục vụ màn hình tạo đơn đặt hàng NCC (/admin/purchase-orders/new)
+ * (kèm GiaBaoGia & NgayCapNhat từ `nhacungcap_banggia`, GiaNhapGanNhat từ lịch sử nhập kho,
+ * supplierIds được phép phân phối, TenNhaSanXuat, TonKho, TonToiThieu)
  */
 const getPurchaseOrderSkus = async (req, res, next) => {
   try {
@@ -351,6 +485,13 @@ const getPurchaseOrderSkus = async (req, res, next) => {
     const rawSupplierId = Number(req.query?.maNhaCungCap ?? req.query?.supplierId);
     const maNhaCungCap =
       Number.isInteger(rawSupplierId) && rawSupplierId > 0 ? rawSupplierId : null;
+    const rawOnlySupplier = String(
+      req.query?.onlySupplier ?? req.query?.onlySupplierVariants ?? ''
+    )
+      .trim()
+      .toLowerCase();
+    const filterBySupplier =
+      rawOnlySupplier === 'false' || rawOnlySupplier === '0' ? false : true;
     const rawLowStock = String(req.query?.lowStockOnly ?? req.query?.lowStock ?? '')
       .trim()
       .toLowerCase();
@@ -360,16 +501,20 @@ const getPurchaseOrderSkus = async (req, res, next) => {
     const variants = await fetchPurchaseOrderSkus({
       threshold: tonToiThieu,
       maNhaCungCap,
+      filterBySupplier,
       lowStockOnly,
       search
     });
     const lowStockCount = variants.filter((v) => v.CanhBaoTonThap).length;
+    const quotedCount = variants.filter((v) => v.DaBaoGia).length;
 
     return res.status(200).json({
       success: true,
       message: 'Lấy danh sách biến thể SKU cho đơn đặt hàng NCC thành công',
+      supplierId: maNhaCungCap,
       threshold: tonToiThieu,
       lowStockCount,
+      quotedCount,
       total: variants.length,
       data: variants
     });
@@ -381,25 +526,32 @@ const getPurchaseOrderSkus = async (req, res, next) => {
 /**
  * 2. GET /api/v1/admin/purchase-orders/options
  * Lấy danh sách Nhà cung cấp trực tiếp từ bảng `nhacungcap` và danh sách biến thể SKU
- * kèm mảng `supplierIds` được phép phân phối (ưu tiên sắp xếp SKU tồn kho thấp lên đầu)
+ * kèm báo giá sỉ thực tế từ `nhacungcap_banggia`, `GiaNhapGanNhat` từ lịch sử nhập kho
+ * và mảng `supplierIds` được phép phân phối (ưu tiên sắp xếp SKU tồn kho thấp lên đầu)
  */
 const getPurchaseOrderOptions = async (req, res, next) => {
   try {
     const tonToiThieu = parseMinStockThreshold(req.query?.threshold);
+    const rawSupplierId = Number(req.query?.maNhaCungCap ?? req.query?.supplierId);
+    const maNhaCungCap =
+      Number.isInteger(rawSupplierId) && rawSupplierId > 0 ? rawSupplierId : null;
 
     const [suppliers, variants] = await Promise.all([
       fetchSuppliersFromDb({ statusFilter: 'active', includeAccounts: true }),
-      fetchPurchaseOrderSkus({ threshold: tonToiThieu })
+      fetchPurchaseOrderSkus({ threshold: tonToiThieu, maNhaCungCap })
     ]);
 
     const lowStockCount = variants.filter((v) => v.CanhBaoTonThap).length;
+    const quotedCount = variants.filter((v) => v.DaBaoGia).length;
 
     return res.status(200).json({
       success: true,
       message: 'Lấy dữ liệu tùy chọn tạo đơn đặt hàng NCC thành công',
       data: {
+        supplierId: maNhaCungCap,
         threshold: tonToiThieu,
         lowStockCount,
+        quotedCount,
         suppliers,
         variants
       }
