@@ -24,24 +24,15 @@ import {
 import api from '../../services/api';
 import { formatVND } from '../../utils/formatters';
 
-const isVariantSuppliedBy = (variant, supplierId, supplierObj = null) => {
-  if (!supplierId) return true;
+const isVariantSuppliedBy = (variant, supplierId) => {
+  if (!supplierId) return false;
   const sid = Number(supplierId);
-  if (!Number.isInteger(sid) || sid <= 0) return true;
+  if (!Number.isInteger(sid) || sid <= 0) return false;
 
-  if (Array.isArray(variant?.supplierIds)) {
-    return variant.supplierIds.some((id) => Number(id) === sid);
-  }
-  if (
-    supplierObj &&
-    Array.isArray(supplierObj.brandIds) &&
-    variant?.MaNhaSanXuat
-  ) {
-    return supplierObj.brandIds.some(
-      (bid) => Number(bid) === Number(variant.MaNhaSanXuat)
-    );
-  }
-  return false;
+  const supplierIds = Array.isArray(variant?.supplierIds)
+    ? variant.supplierIds.map(Number)
+    : [];
+  return supplierIds.includes(sid);
 };
 
 const formatImageUrl = (url) => {
@@ -143,7 +134,7 @@ const AdminPurchaseOrderCreatePage = () => {
             ) || navState.presetVariant;
 
           const matchingSuppliers = loadedSuppliers.filter((s) =>
-            isVariantSuppliedBy(matchedVariant, s.MaNhaCungCap, s)
+            isVariantSuppliedBy(matchedVariant, s.MaNhaCungCap)
           );
           const autoSupplierId =
             matchingSuppliers.length === 1
@@ -153,7 +144,7 @@ const AdminPurchaseOrderCreatePage = () => {
           setFormSupplierId(autoSupplierId);
           setFormNote(`Đặt nhập bổ sung tồn kho cho SKU ${matchedVariant.MaSKU}`);
           setFormItems([buildDraftItem(matchedVariant, threshold)]);
-          setOnlySupplierVariants(Boolean(autoSupplierId));
+          setOnlySupplierVariants(true);
         } else if (navState.presetSupplierLowStockId) {
           const presetIdNum = Number(navState.presetSupplierLowStockId);
           const matchedSupplier =
@@ -172,7 +163,7 @@ const AdminPurchaseOrderCreatePage = () => {
             (v) =>
               v.CanhBaoTonThap &&
               (resolvedSupplierId
-                ? isVariantSuppliedBy(v, resolvedSupplierId, matchedSupplier)
+                ? isVariantSuppliedBy(v, resolvedSupplierId)
                 : Number(v.MaNhaSanXuat) === presetIdNum)
           );
 
@@ -181,7 +172,7 @@ const AdminPurchaseOrderCreatePage = () => {
           setFormItems(
             matchingLowStock.map((v) => buildDraftItem(v, threshold))
           );
-          setOnlySupplierVariants(Boolean(resolvedSupplierId));
+          setOnlySupplierVariants(true);
         } else if (loadedSuppliers.length === 1) {
           setFormSupplierId(String(loadedSuppliers[0].MaNhaCungCap));
         }
@@ -201,12 +192,14 @@ const AdminPurchaseOrderCreatePage = () => {
   }, [fetchOptions]);
 
   // ── NCC đang được chọn ──
+  const selectedSupplierId = formSupplierId;
+
   const selectedSupplierObj = useMemo(
     () =>
       suppliers.find(
-        (s) => String(s.MaNhaCungCap) === String(formSupplierId)
+        (s) => String(s.MaNhaCungCap) === String(selectedSupplierId)
       ) || null,
-    [suppliers, formSupplierId]
+    [suppliers, selectedSupplierId]
   );
 
   const pendingSupplierObj = useMemo(
@@ -239,9 +232,18 @@ const AdminPurchaseOrderCreatePage = () => {
         ) || null;
 
       setFormSupplierId(nextSupplierId);
-      setOnlySupplierVariants(Boolean(nextSupplierId));
+      setOnlySupplierVariants(true);
       if (clearCart) {
         setFormItems([]);
+      }
+
+      if (!nextSupplierId) {
+        setVariantSearch('');
+        setOnlyLowStock(false);
+        if (clearCart) {
+          toast.success('Đã bỏ chọn Nhà cung cấp và làm mới giỏ PO');
+        }
+        return;
       }
 
       setLoadingVariants(true);
@@ -257,11 +259,9 @@ const AdminPurchaseOrderCreatePage = () => {
         setVariants(loadedVariants);
         setLowStockThreshold(threshold);
 
-        if (clearCart) {
+        if (clearCart && targetSupplier) {
           toast.success(
-            targetSupplier
-              ? `Đã chuyển sang ${targetSupplier.TenNhaCungCap} và làm mới danh sách biến thể`
-              : 'Đã bỏ chọn Nhà cung cấp và làm mới giỏ PO'
+            `Đã chuyển sang ${targetSupplier.TenNhaCungCap} và làm mới danh sách biến thể`
           );
         }
       } catch (err) {
@@ -296,24 +296,30 @@ const AdminPurchaseOrderCreatePage = () => {
 
   // ── Danh sách biến thể gợi ý ở cột trái ──
   const candidateVariants = useMemo(() => {
+    if (!selectedSupplierId) return [];
+
+    const supplierIdNum = Number(selectedSupplierId);
     const q = variantSearch.trim().toLowerCase();
     const selectedIds = new Set(formItems.map((i) => i.MaBienThe));
 
     return variants
-      .filter((v) => {
-        if (onlySupplierVariants && formSupplierId) {
-          if (!isVariantSuppliedBy(v, formSupplierId, selectedSupplierObj)) {
+      .filter((sku) => {
+        if (onlySupplierVariants) {
+          const skuSupplierIds = Array.isArray(sku.supplierIds)
+            ? sku.supplierIds.map(Number)
+            : [];
+          if (!skuSupplierIds.includes(supplierIdNum)) {
             return false;
           }
         }
-        if (onlyLowStock && !v.CanhBaoTonThap) return false;
+        if (onlyLowStock && !sku.CanhBaoTonThap) return false;
         if (q) {
           const match =
-            (v.TenSanPham || '').toLowerCase().includes(q) ||
-            (v.MaSKU || '').toLowerCase().includes(q) ||
-            (v.MauSac || '').toLowerCase().includes(q) ||
-            (v.DungLuong || '').toLowerCase().includes(q) ||
-            (v.TenNhaSanXuat || '').toLowerCase().includes(q);
+            (sku.TenSanPham || '').toLowerCase().includes(q) ||
+            (sku.MaSKU || '').toLowerCase().includes(q) ||
+            (sku.MauSac || '').toLowerCase().includes(q) ||
+            (sku.DungLuong || '').toLowerCase().includes(q) ||
+            (sku.TenNhaSanXuat || '').toLowerCase().includes(q);
           if (!match) return false;
         }
         return true;
@@ -325,8 +331,7 @@ const AdminPurchaseOrderCreatePage = () => {
   }, [
     variants,
     onlySupplierVariants,
-    formSupplierId,
-    selectedSupplierObj,
+    selectedSupplierId,
     onlyLowStock,
     variantSearch,
     formItems,
@@ -339,7 +344,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
     if (!exists && !formSupplierId) {
       const matchingSuppliers = suppliers.filter((s) =>
-        isVariantSuppliedBy(variant, s.MaNhaCungCap, s)
+        isVariantSuppliedBy(variant, s.MaNhaCungCap)
       );
       if (matchingSuppliers.length === 1) {
         setFormSupplierId(String(matchingSuppliers[0].MaNhaCungCap));
@@ -355,14 +360,14 @@ const AdminPurchaseOrderCreatePage = () => {
   };
 
   const handleAddAllLowStockOfSelectedSupplier = () => {
-    if (!formSupplierId) {
+    if (!selectedSupplierId) {
       toast.error('Vui lòng chọn Nhà cung cấp trước');
       return;
     }
     const candidates = variants.filter(
       (v) =>
         v.CanhBaoTonThap &&
-        isVariantSuppliedBy(v, formSupplierId, selectedSupplierObj)
+        isVariantSuppliedBy(v, selectedSupplierId)
     );
     if (candidates.length === 0) {
       toast('Nhà cung cấp này hiện không có biến thể nào dưới mức tồn tối thiểu', {
@@ -652,12 +657,14 @@ const AdminPurchaseOrderCreatePage = () => {
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
                     2. Chọn biến thể SKU
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
-                    {candidateVariants.length} SKU
-                  </span>
+                  {selectedSupplierId && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
+                      {candidateVariants.length} SKU
+                    </span>
+                  )}
                 </div>
 
-                {formSupplierId && (
+                {selectedSupplierId && (
                   <button
                     type="button"
                     onClick={handleAddAllLowStockOfSelectedSupplier}
@@ -669,41 +676,54 @@ const AdminPurchaseOrderCreatePage = () => {
                 )}
               </div>
 
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={variantSearch}
-                  onChange={(e) => setVariantSearch(e.target.value)}
-                  placeholder="Tìm sản phẩm, SKU, màu sắc, dung lượng..."
-                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 outline-none transition-all"
-                />
-              </div>
+              {selectedSupplierId && (
+                <>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={variantSearch}
+                      onChange={(e) => setVariantSearch(e.target.value)}
+                      placeholder="Tìm sản phẩm, SKU, màu sắc, dung lượng..."
+                      className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 outline-none transition-all"
+                    />
+                  </div>
 
-              <div className="flex items-center gap-4 flex-wrap text-xs">
-                <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={onlySupplierVariants}
-                    onChange={(e) => setOnlySupplierVariants(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  Chỉ SKU của NCC này
-                </label>
-                <label className="inline-flex items-center gap-2 text-rose-700 font-medium cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={onlyLowStock}
-                    onChange={(e) => setOnlyLowStock(e.target.checked)}
-                    className="rounded border-rose-300 text-rose-600 focus:ring-rose-500"
-                  />
-                  Chỉ SKU sắp hết (≤ {lowStockThreshold})
-                </label>
-              </div>
+                  <div className="flex items-center gap-4 flex-wrap text-xs">
+                    <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={onlySupplierVariants}
+                        onChange={(e) => setOnlySupplierVariants(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      Chỉ SKU của NCC này
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-rose-700 font-medium cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={onlyLowStock}
+                        onChange={(e) => setOnlyLowStock(e.target.checked)}
+                        className="rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                      />
+                      Chỉ SKU sắp hết (≤ {lowStockThreshold})
+                    </label>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="p-3 sm:p-4 space-y-2">
-              {loadingOptions || loadingVariants ? (
+              {!selectedSupplierId ? (
+                <div className="py-12 px-5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-center">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-3">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-medium text-slate-600 leading-relaxed">
+                    Vui lòng chọn Nhà cung cấp ở Bước 1 để hiển thị danh sách sản phẩm phân phối
+                  </p>
+                </div>
+              ) : loadingOptions || loadingVariants ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-sm">
                   <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
                   Đang tải danh sách biến thể SKU...
