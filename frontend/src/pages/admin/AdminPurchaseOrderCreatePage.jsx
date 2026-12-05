@@ -17,9 +17,32 @@ import {
   UserCheck,
   AlertCircle,
   RefreshCw,
+  FileText,
+  User,
+  X,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND } from '../../utils/formatters';
+
+const isVariantSuppliedBy = (variant, supplierId, supplierObj = null) => {
+  if (!supplierId) return true;
+  const sid = Number(supplierId);
+  if (!Number.isInteger(sid) || sid <= 0) return true;
+
+  if (Array.isArray(variant?.supplierIds)) {
+    return variant.supplierIds.some((id) => Number(id) === sid);
+  }
+  if (
+    supplierObj &&
+    Array.isArray(supplierObj.brandIds) &&
+    variant?.MaNhaSanXuat
+  ) {
+    return supplierObj.brandIds.some(
+      (bid) => Number(bid) === Number(variant.MaNhaSanXuat)
+    );
+  }
+  return false;
+};
 
 const formatImageUrl = (url) => {
   if (!url) return '';
@@ -50,9 +73,11 @@ const AdminPurchaseOrderCreatePage = () => {
   const [variants, setVariants] = useState([]);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
   const [loadingOptions, setLoadingOptions] = useState(true);
+  const [loadingVariants, setLoadingVariants] = useState(false);
 
   // ── State biểu mẫu tạo PO ──
   const [formSupplierId, setFormSupplierId] = useState('');
+  const [pendingSupplierId, setPendingSupplierId] = useState(null);
   const [formNote, setFormNote] = useState('');
   const [formItems, setFormItems] = useState([]); // [{ MaBienThe, SoLuongDat, DonGiaNhap, variant }]
   const [onlySupplierVariants, setOnlySupplierVariants] = useState(true);
@@ -86,12 +111,21 @@ const AdminPurchaseOrderCreatePage = () => {
   const fetchOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
-      const res = await api.get('/admin/purchase-orders/options');
-      const payload = res.data?.data || {};
-      const loadedSuppliers = payload.suppliers || [];
-      const loadedVariants = payload.variants || [];
+      const [suppliersRes, skusRes] = await Promise.all([
+        api.get('/suppliers/active'),
+        api.get('/admin/purchase-orders/skus'),
+      ]);
+
+      const loadedSuppliers = Array.isArray(suppliersRes.data?.data)
+        ? suppliersRes.data.data
+        : [];
+      const loadedVariants = Array.isArray(skusRes.data?.data)
+        ? skusRes.data.data
+        : [];
       const threshold =
-        payload.threshold !== undefined ? Number(payload.threshold) : 5;
+        skusRes.data?.threshold !== undefined
+          ? Number(skusRes.data.threshold)
+          : 5;
 
       setSuppliers(loadedSuppliers);
       setVariants(loadedVariants);
@@ -108,25 +142,48 @@ const AdminPurchaseOrderCreatePage = () => {
               (v) => v.MaBienThe === navState.presetVariant.MaBienThe
             ) || navState.presetVariant;
 
-          setFormSupplierId(
-            matchedVariant.MaNhaSanXuat ? String(matchedVariant.MaNhaSanXuat) : ''
+          const matchingSuppliers = loadedSuppliers.filter((s) =>
+            isVariantSuppliedBy(matchedVariant, s.MaNhaCungCap, s)
           );
+          const autoSupplierId =
+            matchingSuppliers.length === 1
+              ? String(matchingSuppliers[0].MaNhaCungCap)
+              : '';
+
+          setFormSupplierId(autoSupplierId);
           setFormNote(`Đặt nhập bổ sung tồn kho cho SKU ${matchedVariant.MaSKU}`);
           setFormItems([buildDraftItem(matchedVariant, threshold)]);
-          setOnlySupplierVariants(Boolean(matchedVariant.MaNhaSanXuat));
+          setOnlySupplierVariants(Boolean(autoSupplierId));
         } else if (navState.presetSupplierLowStockId) {
-          const supplierIdStr = String(navState.presetSupplierLowStockId);
+          const presetIdNum = Number(navState.presetSupplierLowStockId);
+          const matchedSupplier =
+            loadedSuppliers.find(
+              (s) => Number(s.MaNhaCungCap) === presetIdNum
+            ) ||
+            loadedSuppliers.find(
+              (s) =>
+                Array.isArray(s.brandIds) &&
+                s.brandIds.some((bid) => Number(bid) === presetIdNum)
+            );
+          const resolvedSupplierId = matchedSupplier
+            ? String(matchedSupplier.MaNhaCungCap)
+            : '';
           const matchingLowStock = loadedVariants.filter(
-            (v) => v.CanhBaoTonThap && String(v.MaNhaSanXuat) === supplierIdStr
+            (v) =>
+              v.CanhBaoTonThap &&
+              (resolvedSupplierId
+                ? isVariantSuppliedBy(v, resolvedSupplierId, matchedSupplier)
+                : Number(v.MaNhaSanXuat) === presetIdNum)
           );
-          setFormSupplierId(supplierIdStr);
+
+          setFormSupplierId(resolvedSupplierId);
           setFormNote('Đặt nhập bổ sung các biến thể dưới mức tồn tối thiểu');
           setFormItems(
             matchingLowStock.map((v) => buildDraftItem(v, threshold))
           );
-          setOnlySupplierVariants(true);
+          setOnlySupplierVariants(Boolean(resolvedSupplierId));
         } else if (loadedSuppliers.length === 1) {
-          setFormSupplierId(String(loadedSuppliers[0].MaNhaSanXuat));
+          setFormSupplierId(String(loadedSuppliers[0].MaNhaCungCap));
         }
       }
     } catch (err) {
@@ -147,10 +204,95 @@ const AdminPurchaseOrderCreatePage = () => {
   const selectedSupplierObj = useMemo(
     () =>
       suppliers.find(
-        (s) => String(s.MaNhaSanXuat) === String(formSupplierId)
+        (s) => String(s.MaNhaCungCap) === String(formSupplierId)
       ) || null,
     [suppliers, formSupplierId]
   );
+
+  const pendingSupplierObj = useMemo(
+    () =>
+      pendingSupplierId !== null
+        ? suppliers.find(
+            (s) => String(s.MaNhaCungCap) === String(pendingSupplierId)
+          ) || null
+        : null,
+    [suppliers, pendingSupplierId]
+  );
+
+  // ── Đóng modal xác nhận đổi NCC khi nhấn Escape ──
+  useEffect(() => {
+    if (pendingSupplierId === null) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPendingSupplierId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingSupplierId]);
+
+  const applySupplierChange = useCallback(
+    async (nextSupplierId, { clearCart = false } = {}) => {
+      const targetSupplier =
+        suppliers.find(
+          (s) => String(s.MaNhaCungCap) === String(nextSupplierId)
+        ) || null;
+
+      setFormSupplierId(nextSupplierId);
+      setOnlySupplierVariants(Boolean(nextSupplierId));
+      if (clearCart) {
+        setFormItems([]);
+      }
+
+      setLoadingVariants(true);
+      try {
+        const skusRes = await api.get('/admin/purchase-orders/skus');
+        const loadedVariants = Array.isArray(skusRes.data?.data)
+          ? skusRes.data.data
+          : [];
+        const threshold =
+          skusRes.data?.threshold !== undefined
+            ? Number(skusRes.data.threshold)
+            : lowStockThreshold;
+        setVariants(loadedVariants);
+        setLowStockThreshold(threshold);
+
+        if (clearCart) {
+          toast.success(
+            targetSupplier
+              ? `Đã chuyển sang ${targetSupplier.TenNhaCungCap} và làm mới danh sách biến thể`
+              : 'Đã bỏ chọn Nhà cung cấp và làm mới giỏ PO'
+          );
+        }
+      } catch (err) {
+        toast.error(
+          err.response?.data?.message ||
+            'Không thể làm mới danh sách biến thể theo Nhà cung cấp'
+        );
+      } finally {
+        setLoadingVariants(false);
+      }
+    },
+    [suppliers, lowStockThreshold]
+  );
+
+  const handleSupplierSelectChange = (nextSupplierId) => {
+    if (String(nextSupplierId) === String(formSupplierId)) return;
+
+    if (formItems.length > 0) {
+      setPendingSupplierId(nextSupplierId);
+      return;
+    }
+
+    applySupplierChange(nextSupplierId);
+  };
+
+  const handleConfirmSupplierSwitch = async () => {
+    if (pendingSupplierId === null) return;
+    const targetId = pendingSupplierId;
+    setPendingSupplierId(null);
+    await applySupplierChange(targetId, { clearCart: true });
+  };
 
   // ── Danh sách biến thể gợi ý ở cột trái ──
   const candidateVariants = useMemo(() => {
@@ -160,7 +302,9 @@ const AdminPurchaseOrderCreatePage = () => {
     return variants
       .filter((v) => {
         if (onlySupplierVariants && formSupplierId) {
-          if (String(v.MaNhaSanXuat) !== String(formSupplierId)) return false;
+          if (!isVariantSuppliedBy(v, formSupplierId, selectedSupplierObj)) {
+            return false;
+          }
         }
         if (onlyLowStock && !v.CanhBaoTonThap) return false;
         if (q) {
@@ -182,19 +326,29 @@ const AdminPurchaseOrderCreatePage = () => {
     variants,
     onlySupplierVariants,
     formSupplierId,
+    selectedSupplierObj,
     onlyLowStock,
     variantSearch,
     formItems,
   ]);
 
   const handleToggleVariantInDraft = (variant) => {
-    setFormItems((prev) => {
-      const exists = prev.some((item) => item.MaBienThe === variant.MaBienThe);
-      if (exists) {
-        return prev.filter((item) => item.MaBienThe !== variant.MaBienThe);
+    const exists = formItems.some(
+      (item) => item.MaBienThe === variant.MaBienThe
+    );
+
+    if (!exists && !formSupplierId) {
+      const matchingSuppliers = suppliers.filter((s) =>
+        isVariantSuppliedBy(variant, s.MaNhaCungCap, s)
+      );
+      if (matchingSuppliers.length === 1) {
+        setFormSupplierId(String(matchingSuppliers[0].MaNhaCungCap));
       }
-      if (!formSupplierId && variant.MaNhaSanXuat) {
-        setFormSupplierId(String(variant.MaNhaSanXuat));
+    }
+
+    setFormItems((prev) => {
+      if (prev.some((item) => item.MaBienThe === variant.MaBienThe)) {
+        return prev.filter((item) => item.MaBienThe !== variant.MaBienThe);
       }
       return [...prev, buildDraftItem(variant)];
     });
@@ -208,7 +362,7 @@ const AdminPurchaseOrderCreatePage = () => {
     const candidates = variants.filter(
       (v) =>
         v.CanhBaoTonThap &&
-        String(v.MaNhaSanXuat) === String(formSupplierId)
+        isVariantSuppliedBy(v, formSupplierId, selectedSupplierObj)
     );
     if (candidates.length === 0) {
       toast('Nhà cung cấp này hiện không có biến thể nào dưới mức tồn tối thiểu', {
@@ -372,18 +526,18 @@ const AdminPurchaseOrderCreatePage = () => {
               <select
                 id="po-supplier-select"
                 value={formSupplierId}
-                onChange={(e) => setFormSupplierId(e.target.value)}
+                onChange={(e) => handleSupplierSelectChange(e.target.value)}
                 required
-                disabled={loadingOptions}
+                disabled={loadingOptions || submitting}
                 className="w-full px-4 py-3 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 font-medium focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all disabled:bg-slate-50"
               >
                 <option value="">-- Chọn Nhà cung cấp --</option>
                 {suppliers.map((s) => (
-                  <option key={s.MaNhaSanXuat} value={s.MaNhaSanXuat}>
-                    {s.TenNhaSanXuat}{' '}
+                  <option key={s.MaNhaCungCap} value={s.MaNhaCungCap}>
+                    {s.TenNhaCungCap}
                     {s.SoTaiKhoanNCC > 0
-                      ? `(Có ${s.SoTaiKhoanNCC} TK cổng NCC)`
-                      : '(Chưa gắn TK NCC)'}
+                      ? ` (Có ${s.SoTaiKhoanNCC} TK cổng NCC)`
+                      : ' (Chưa gắn TK NCC)'}
                   </option>
                 ))}
               </select>
@@ -398,51 +552,88 @@ const AdminPurchaseOrderCreatePage = () => {
                 Thông tin đối tác
               </p>
               {selectedSupplierObj ? (
-                <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5 text-xs text-slate-700">
-                    <p className="font-bold text-slate-900 text-base flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                      {selectedSupplierObj.TenNhaSanXuat}
-                    </p>
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-slate-600">
-                      {selectedSupplierObj.SoDienThoai && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-blue-500" />
-                          {selectedSupplierObj.SoDienThoai}
+                <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                        <span>{selectedSupplierObj.TenNhaCungCap}</span>
+                      </p>
+                      <p className="text-xs text-slate-600 inline-flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>
+                          Mã số thuế:{' '}
+                          <strong className="font-mono text-slate-800">
+                            {selectedSupplierObj.MaSoThue || 'Chưa cập nhật'}
+                          </strong>
                         </span>
-                      )}
-                      {selectedSupplierObj.Email && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Mail className="w-3.5 h-3.5 text-blue-500" />
-                          {selectedSupplierObj.Email}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0">
+                      {selectedSupplierObj.SoTaiKhoanNCC > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          <UserCheck className="w-3.5 h-3.5" />
+                          Sẽ gửi thông báo tới {selectedSupplierObj.SoTaiKhoanNCC} TK NCC
                         </span>
-                      )}
-                      {selectedSupplierObj.DiaChi && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                          {selectedSupplierObj.DiaChi}
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          Chưa có TK riêng (vẫn tạo thông báo NCC)
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="shrink-0">
-                    {selectedSupplierObj.SoTaiKhoanNCC > 0 ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <UserCheck className="w-3.5 h-3.5" />
-                        Sẽ gửi thông báo tới {selectedSupplierObj.SoTaiKhoanNCC} TK NCC
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 pt-2 border-t border-blue-200/70 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                      <span>
+                        SĐT:{' '}
+                        <strong className="text-slate-800">
+                          {selectedSupplierObj.SoDienThoai || 'Chưa cập nhật'}
+                        </strong>
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                        <AlertCircle className="w-3.5 h-3.5" />
-                        Chưa có TK riêng (vẫn tạo thông báo NCC)
+                    </span>
+
+                    {selectedSupplierObj.Email && (
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Mail className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span className="truncate">
+                          Email:{' '}
+                          <strong className="text-slate-800">
+                            {selectedSupplierObj.Email}
+                          </strong>
+                        </span>
+                      </span>
+                    )}
+
+                    <span className="inline-flex items-start gap-1.5 sm:col-span-2">
+                      <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                      <span>
+                        Địa chỉ:{' '}
+                        <strong className="text-slate-800">
+                          {selectedSupplierObj.DiaChi || 'Chưa cập nhật'}
+                        </strong>
+                      </span>
+                    </span>
+
+                    {selectedSupplierObj.NguoiLienHe && (
+                      <span className="inline-flex items-center gap-1.5 sm:col-span-2">
+                        <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>
+                          Người liên hệ:{' '}
+                          <strong className="text-slate-800">
+                            {selectedSupplierObj.NguoiLienHe}
+                          </strong>
+                        </span>
                       </span>
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-sm text-slate-500">
-                  Chọn Nhà cung cấp ở bên trái để xem thông tin liên hệ đối tác (SĐT, Email, Địa chỉ) và lọc nhanh các biến thể SKU thuộc nhà cung cấp đó.
+                  Chọn Nhà cung cấp ở bên trái để xem thông tin đối tác (Tên công ty, Mã số thuế, Số điện thoại, Địa chỉ) và lọc nhanh các biến thể SKU thuộc nhà cung cấp đó.
                 </div>
               )}
             </div>
@@ -512,7 +703,7 @@ const AdminPurchaseOrderCreatePage = () => {
             </div>
 
             <div className="p-3 sm:p-4 space-y-2">
-              {loadingOptions ? (
+              {loadingOptions || loadingVariants ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-sm">
                   <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
                   Đang tải danh sách biến thể SKU...
@@ -801,6 +992,84 @@ const AdminPurchaseOrderCreatePage = () => {
           </section>
         </div>
       </form>
+
+      {/* ── Modal xác nhận đổi Nhà cung cấp khi giỏ PO đang có sản phẩm ── */}
+      {pendingSupplierId !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="switch-supplier-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingSupplierId(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <h3
+                  id="switch-supplier-modal-title"
+                  className="font-bold text-slate-900 text-base"
+                >
+                  Xác nhận đổi Nhà cung cấp
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingSupplierId(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                aria-label="Đóng hộp thoại"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-2 text-sm text-slate-600">
+              <p>
+                Giỏ đơn đặt hàng (PO) hiện đang có{' '}
+                <strong className="text-slate-900">
+                  {formItems.length} biến thể
+                </strong>{' '}
+                đã chọn.
+              </p>
+              <p>
+                {pendingSupplierObj ? (
+                  <>
+                    Nếu chuyển sang{' '}
+                    <strong className="text-blue-700">
+                      {pendingSupplierObj.TenNhaCungCap}
+                    </strong>
+                    , các sản phẩm hiện tại trong giỏ PO sẽ được xóa và danh sách
+                    biến thể sẽ tự động làm mới để khớp với Nhà cung cấp mới.
+                  </>
+                ) : (
+                  'Nếu bỏ chọn Nhà cung cấp hiện tại, các sản phẩm trong giỏ PO sẽ được xóa và danh sách biến thể sẽ được làm mới.'
+                )}
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingSupplierId(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Giữ NCC hiện tại
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSupplierSwitch}
+                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-600/20 transition-colors cursor-pointer"
+              >
+                Xác nhận đổi & làm mới
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
