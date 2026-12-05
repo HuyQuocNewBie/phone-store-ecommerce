@@ -25,7 +25,7 @@ CREATE TABLE `loaisanpham` (
   PRIMARY KEY (`MaLoaiSanPham`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 1.3 Bảng Nhà Sản Xuất
+-- 1.3 Bảng Nhà Sản Xuất (Thương hiệu máy)
 CREATE TABLE `nhasanxuat` (
   `MaNhaSanXuat` int(11) NOT NULL AUTO_INCREMENT,
   `TenNhaSanXuat` varchar(100) NOT NULL,
@@ -33,6 +33,30 @@ CREATE TABLE `nhasanxuat` (
   `SoDienThoai` varchar(20) NOT NULL,
   `Email` varchar(100) NOT NULL,
   PRIMARY KEY (`MaNhaSanXuat`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 1.3b Bảng Nhà Cung Cấp (Đối tác phân phối - tách bạch khỏi Nhà sản xuất)
+CREATE TABLE IF NOT EXISTS `nhacungcap` (
+  `MaNhaCungCap` int(11) NOT NULL AUTO_INCREMENT,
+  `TenNhaCungCap` varchar(150) NOT NULL,
+  `MaSoThue` varchar(50) DEFAULT NULL,
+  `NguoiLienHe` varchar(100) DEFAULT NULL,
+  `SoDienThoai` varchar(20) NOT NULL,
+  `Email` varchar(100) NOT NULL,
+  `DiaChi` varchar(255) NOT NULL,
+  `TrangThai` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1: Đang hợp tác, 0: Ngừng hợp tác',
+  `NgayTao` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`MaNhaCungCap`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 1.3c Bảng Trung Gian Nhà Cung Cấp - Nhà Sản Xuất (Định nghĩa NCC phân phối hãng nào)
+CREATE TABLE IF NOT EXISTS `nhacungcap_nhasanxuat` (
+  `MaNhaCungCap` int(11) NOT NULL,
+  `MaNhaSanXuat` int(11) NOT NULL,
+  PRIMARY KEY (`MaNhaCungCap`, `MaNhaSanXuat`),
+  KEY `idx_ncc_nsx_nhasanxuat` (`MaNhaSanXuat`),
+  CONSTRAINT `fk_ncc_nsx_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ncc_nsx_nhasanxuat` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 1.4 Bảng Phương Thức Thanh Toán
@@ -81,14 +105,14 @@ CREATE TABLE `nguoidung` (
   `SoDienThoai` varchar(20) DEFAULT NULL,
   `DiaChi` varchar(255) DEFAULT NULL,
   `MaVaiTro` int(11) NOT NULL,
-  `MaNhaCungCap` int(11) DEFAULT NULL COMMENT 'Liên kết nhà cung cấp (nhasanxuat.MaNhaSanXuat) cho tài khoản Supplier',
+  `MaNhaCungCap` int(11) DEFAULT NULL COMMENT 'Liên kết nhà cung cấp (nhacungcap.MaNhaCungCap) cho tài khoản Supplier',
   `NgayCapNhatMatKhau` datetime DEFAULT NULL,
   PRIMARY KEY (`MaNguoiDung`),
   UNIQUE KEY `Email` (`Email`),
   KEY `MaVaiTro` (`MaVaiTro`),
   KEY `idx_nguoidung_nhacungcap` (`MaNhaCungCap`),
   CONSTRAINT `NguoiDung_ibfk_1` FOREIGN KEY (`MaVaiTro`) REFERENCES `vaitro` (`MaVaiTro`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_nguoidung_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT `fk_nguoidung_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2.2 Bảng Sổ Địa Chỉ
@@ -351,7 +375,7 @@ CREATE TABLE `lichsu_dung_voucher` (
 -- 5.0a Bảng Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp (Purchase Order - PO)
 CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
   `MaDonDatHang` int(11) NOT NULL AUTO_INCREMENT,
-  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhasanxuat.MaNhaSanXuat',
+  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
   `MaAdminTao` int(11) DEFAULT NULL COMMENT 'FK -> nguoidung.MaNguoiDung',
   `TrangThai` enum('ChoNCCXacNhan','NCCDaXacNhan','NCCDangGiao','NCCDaGiaoKho','DaNhapKho','TuChoi') NOT NULL DEFAULT 'ChoNCCXacNhan',
   `SoHoaDonNCC` varchar(100) DEFAULT NULL,
@@ -363,7 +387,7 @@ CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
   KEY `idx_dondathang_ncc_ncc` (`MaNhaCungCap`),
   KEY `idx_dondathang_ncc_admin` (`MaAdminTao`),
   KEY `idx_dondathang_ncc_trangthai` (`TrangThai`),
-  CONSTRAINT `fk_dondathang_ncc_nhasanxuat` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_dondathang_ncc_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_dondathang_ncc_admin` FOREIGN KEY (`MaAdminTao`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -388,6 +412,7 @@ CREATE TABLE IF NOT EXISTS `chitiet_dondathang_ncc` (
 CREATE TABLE `phieunhapkho` (
   `MaPhieuNhap` int(11) NOT NULL AUTO_INCREMENT,
   `MaDonDatHang` int(11) DEFAULT NULL COMMENT 'Liên kết Đơn đặt hàng nhập (PO) từ Nhà cung cấp',
+  `MaNhaCungCap` int(11) DEFAULT NULL COMMENT 'Liên kết Nhà cung cấp (nhacungcap.MaNhaCungCap)',
   `MaNhaSanXuat` int(11) DEFAULT NULL,
   `MaNguoiDung` int(11) DEFAULT NULL,
   `NgayNhap` datetime DEFAULT current_timestamp(),
@@ -398,10 +423,12 @@ CREATE TABLE `phieunhapkho` (
   `NgayDuyet` datetime DEFAULT NULL,
   PRIMARY KEY (`MaPhieuNhap`),
   KEY `idx_phieunhapkho_dondathang` (`MaDonDatHang`),
+  KEY `idx_phieunhapkho_nhacungcap` (`MaNhaCungCap`),
   KEY `MaNhaSanXuat` (`MaNhaSanXuat`),
   KEY `MaNguoiDung` (`MaNguoiDung`),
   KEY `MaNguoiDung_Admin` (`MaNguoiDung_Admin`),
   CONSTRAINT `fk_phieunhapkho_dondathang` FOREIGN KEY (`MaDonDatHang`) REFERENCES `dondathang_ncc` (`MaDonDatHang`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_phieunhapkho_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_1` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_2` FOREIGN KEY (`MaNguoiDung`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `phieunhapkho_ibfk_3` FOREIGN KEY (`MaNguoiDung_Admin`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -540,7 +567,7 @@ CREATE TABLE IF NOT EXISTS `thongbao` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
--- 8. DỮ LIỆU KHỞI TẠO VAI TRÒ (5 VAI TRÒ TIẾNG ANH) & TÀI KHOẢN KIỂM THỬ
+-- 8. DỮ LIỆU KHỞI TẠO VAI TRÒ, NHÀ SẢN XUẤT, NHÀ CUNG CẤP & TÀI KHOẢN KIỂM THỬ
 -- ============================================================================
 
 INSERT INTO `vaitro` (`MaVaiTro`, `TenVaiTro`) VALUES
@@ -551,9 +578,45 @@ INSERT INTO `vaitro` (`MaVaiTro`, `TenVaiTro`) VALUES
   (5, 'Shipper')
 ON DUPLICATE KEY UPDATE `TenVaiTro` = VALUES(`TenVaiTro`);
 
--- Tài khoản mẫu kiểm thử (mật khẩu đều là: 123456 - bcrypt cost 10)
+-- 8.1 Nhà sản xuất (Thương hiệu máy)
+INSERT INTO `nhasanxuat` (`MaNhaSanXuat`, `TenNhaSanXuat`, `DiaChi`, `SoDienThoai`, `Email`) VALUES
+  (1, 'Samsung Electronics', '129 Samsung-ro, Yeongtong-gu, Suwon-si', '0822225501', 'contact@samsung.com'),
+  (2, 'Apple Inc', 'One Apple Park Way, Cupertino, California', '0980899640', 'contactus@apple.com')
+ON DUPLICATE KEY UPDATE
+  `TenNhaSanXuat` = VALUES(`TenNhaSanXuat`),
+  `DiaChi` = VALUES(`DiaChi`),
+  `SoDienThoai` = VALUES(`SoDienThoai`),
+  `Email` = VALUES(`Email`);
+
+-- 8.2 Nhà cung cấp (Đối tác phân phối thực tế tại Việt Nam)
+INSERT INTO `nhacungcap` (`MaNhaCungCap`, `TenNhaCungCap`, `MaSoThue`, `NguoiLienHe`, `SoDienThoai`, `Email`, `DiaChi`, `TrangThai`) VALUES
+  (1, 'Công ty CP Thế Giới Số (Digiworld)', '0302861742', 'Nguyễn Minh Tuấn', '02839290059', 'kinhdoanh@digiworld.com.vn', '195-197 Nguyễn Thái Bình, Phường Nguyễn Thái Bình, Quận 1, TP. Hồ Chí Minh', 1),
+  (2, 'FPT Synnex Việt Nam', '0101248141', 'Trần Hoàng Nam', '02473006666', 'sales@synnexfpt.com', 'Tòa nhà FPT, Số 10 Phạm Văn Bạch, Quận Cầu Giấy, TP. Hà Nội', 1),
+  (3, 'Công ty TNHH Phân phối Công nghệ Viettel', '0106210772', 'Lê Quốc Bảo', '02462660198', 'phanphoi@viettelimex.vn', 'Số 1 Giang Văn Minh, Phường Kim Mã, Quận Ba Đình, TP. Hà Nội', 1)
+ON DUPLICATE KEY UPDATE
+  `TenNhaCungCap` = VALUES(`TenNhaCungCap`),
+  `MaSoThue` = VALUES(`MaSoThue`),
+  `NguoiLienHe` = VALUES(`NguoiLienHe`),
+  `SoDienThoai` = VALUES(`SoDienThoai`),
+  `Email` = VALUES(`Email`),
+  `DiaChi` = VALUES(`DiaChi`),
+  `TrangThai` = VALUES(`TrangThai`);
+
+-- 8.3 Phân bổ thương hiệu phân phối theo từng Nhà cung cấp (khớp MaNhaSanXuat trong DB)
+--   + Digiworld (1): Apple Inc (2)
+--   + FPT Synnex Việt Nam (2): Samsung Electronics (1), Apple Inc (2)
+--   + Viettel Distribution (3): Samsung Electronics (1)
+INSERT IGNORE INTO `nhacungcap_nhasanxuat` (`MaNhaCungCap`, `MaNhaSanXuat`) VALUES
+  (1, 2),
+  (2, 1),
+  (2, 2),
+  (3, 1);
+
+-- 8.4 Tài khoản mẫu kiểm thử (mật khẩu đều là: 123456 - bcrypt cost 10)
 INSERT IGNORE INTO `nguoidung` (`TaiKhoan`, `MatKhau`, `Email`, `SoDienThoai`, `DiaChi`, `MaVaiTro`, `MaNhaCungCap`) VALUES
-  ('supplier', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier@smartzone.vn', '0901000004', '129 Samsung-ro, Yeongtong-gu, Suwon-si', 4, 1),
+  ('supplier', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier@smartzone.vn', '0901000004', '195-197 Nguyễn Thái Bình, Quận 1, TP. Hồ Chí Minh', 4, 1),
+  ('supplier_fpt', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier.fpt@smartzone.vn', '02473006666', 'Tòa nhà FPT, Số 10 Phạm Văn Bạch, Quận Cầu Giấy, TP. Hà Nội', 4, 2),
+  ('supplier_viettel', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier.viettel@smartzone.vn', '02462660198', 'Số 1 Giang Văn Minh, Quận Ba Đình, TP. Hà Nội', 4, 3),
   ('shipper', '$2b$10$VqSCacXxWj9oHS2PDEuSVeAE/te2IfF5HCyVREQLAsNTB.HPiMG5C', 'shipper@smartzone.vn', '0901000005', 'TP. Hồ Chí Minh', 5, NULL);
 
 -- Lưu ý: Toàn bộ cấu trúc nâng cấp (V2, V3) đã được tích hợp trực tiếp vào các lệnh CREATE TABLE ở trên.
