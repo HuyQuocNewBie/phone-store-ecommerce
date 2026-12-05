@@ -25,9 +25,9 @@ router.get('/:id', orderController.getOrderDetail);
 router.post('/:order_id/reorder', orderController.reorder);
 router.post('/:id/reorder', orderController.reorder);
 
-// 5. POST /api/v1/orders/:id/cancel -> Khách hàng hủy đơn hàng khi Chờ xác nhận
-router.post('/:order_id/cancel', orderController.cancelOrder);
-router.post('/:id/cancel', orderController.cancelOrder);
+// 5. POST /api/v1/orders/:id/cancel -> Khách hàng hủy đơn hàng khi Chờ xác nhận (hỗ trợ upload ảnh VietQR cho đơn Online đã thanh toán)
+router.post('/:order_id/cancel', orderController.handleCancelRefundQrUpload, orderController.cancelOrder);
+router.post('/:id/cancel', orderController.handleCancelRefundQrUpload, orderController.cancelOrder);
 
 module.exports = router;
 

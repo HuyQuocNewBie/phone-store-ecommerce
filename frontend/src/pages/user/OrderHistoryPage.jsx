@@ -56,12 +56,52 @@ const getVisiblePageNumbers = (currentPage, totalPages) => {
   return [1, 'ellipsis-start', currentPage - 1, currentPage, currentPage + 1, 'ellipsis-end', totalPages];
 };
 
+/* ─── Lý Do Hủy Đơn Hàng Online ──────────────────────────────────────────── */
+const CANCEL_ONLINE_REASONS = [
+  'Thay đổi ý định, không còn nhu cầu mua nữa',
+  'Muốn thay đổi phiên bản / màu sắc / dung lượng khác',
+  'Muốn thay đổi địa chỉ hoặc thông tin người nhận',
+  'Muốn áp dụng lại mã giảm giá / phương thức thanh toán khác',
+  'Thời gian giao hàng dự kiến chưa phù hợp',
+  'Lý do khác',
+];
+
+const POPULAR_VIETNAM_BANKS = [
+  'Vietcombank (VCB)',
+  'Techcombank (TCB)',
+  'MB Bank (Quân Đội)',
+  'BIDV',
+  'VietinBank',
+  'ACB (Á Châu)',
+  'VPBank',
+  'TPBank',
+  'Sacombank',
+  'Agribank',
+  'VIB',
+  'HDBank',
+  'SHB',
+  'OCB',
+  'MSB',
+];
+
 /* ─── Status Helpers ─────────────────────────────────────────────────────── */
 const isOrderWaitingPayment = (status) =>
   ['Chờ thanh toán', 'ChoThanhToan'].includes(status);
 
+// CHỈ trạng thái ChoXacNhan mới được phép hiển thị nút Hủy đơn
+// (ChoThanhToan được xử lý bởi cron job tự động hủy sau 30 phút; từ DaXacNhan trở đi khóa hoàn toàn)
 const isOrderCancellable = (status) =>
-  ['Chờ xác nhận', 'ChoXacNhan', 'Chờ thanh toán', 'ChoThanhToan'].includes(status);
+  ['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status);
+
+const isOrderOnlinePaid = (order) => {
+  if (!order) return false;
+  if (typeof order.isOnlinePaid === 'boolean') return order.isOnlinePaid;
+  const method = String(
+    order.PhuongThucThanhToan || order.phuongThucThanhToan || order.paymentMethod || 'COD'
+  ).toUpperCase();
+  const isOnline = method.includes('VNPAY') || method.includes('VN PAY') || method.includes('ZALO');
+  return isOnline && order.TrangThaiThanhToan === 'DaThanhToan';
+};
 
 const isOrderDelivered = (status) =>
   ['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status);
@@ -144,7 +184,7 @@ const getTimelineProgress = (status) => {
       step: 1,
       isCancelled: false,
       isCompleted: false,
-      hint: 'Đơn hàng đã được tạo, đang chờ thanh toán',
+      hint: 'Đơn hàng đang chờ thanh toán (tự động hủy sau 30 phút nếu chưa thanh toán)',
     };
   }
   if (['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status)) {
@@ -757,83 +797,550 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
 
 /* ─── CancelOrderConfirmModal ────────────────────────────────────────────── */
 const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelling }) => {
+  const onlinePaid = useMemo(() => isOrderOnlinePaid(order), [order]);
+  const [selectedReason, setSelectedReason] = useState(CANCEL_ONLINE_REASONS[0]);
+  const [customReason, setCustomReason] = useState('');
+  const [tenNganHang, setTenNganHang] = useState('');
+  const [soTaiKhoan, setSoTaiKhoan] = useState('');
+  const [chuTaiKhoan, setChuTaiKhoan] = useState('');
+  const [qrImage, setQrImage] = useState(null); // { file, previewUrl, name, size }
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const qrInputRef = useRef(null);
+  const qrRef = useRef(null);
+
+  useEffect(() => {
+    qrRef.current = qrImage;
+  }, [qrImage]);
+
+  useEffect(() => {
+    return () => {
+      if (qrRef.current?.previewUrl) {
+        URL.revokeObjectURL(qrRef.current.previewUrl);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && order) {
+      setSelectedReason(CANCEL_ONLINE_REASONS[0]);
+      setCustomReason('');
+      setTenNganHang('');
+      setSoTaiKhoan('');
+      setChuTaiKhoan('');
+      setFieldErrors({});
+      if (qrRef.current?.previewUrl) {
+        URL.revokeObjectURL(qrRef.current.previewUrl);
+      }
+      setQrImage(null);
+      if (qrInputRef.current) qrInputRef.current.value = '';
+    }
+  }, [isOpen, order]);
+
   if (!isOpen || !order) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-md animate-fade-in">
+  const orderCode = formatOrderCode(order.MaDonHang, order.NgayMuaHang);
+
+  const handleQrSelected = (file) => {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      toast.error(`File "${file.name}" không phải định dạng ảnh hợp lệ.`);
+      return;
+    }
+    if (file.size > MAX_RETURN_PROOF_SIZE_BYTES) {
+      toast.error(`Ảnh "${file.name}" vượt quá giới hạn 10MB.`);
+      return;
+    }
+    if (qrImage?.previewUrl) {
+      URL.revokeObjectURL(qrImage.previewUrl);
+    }
+    setQrImage({
+      file,
+      previewUrl: URL.createObjectURL(file),
+      name: file.name,
+      size: file.size,
+    });
+    setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
+    if (qrInputRef.current) qrInputRef.current.value = '';
+  };
+
+  const handleRemoveQr = () => {
+    if (qrImage?.previewUrl) {
+      URL.revokeObjectURL(qrImage.previewUrl);
+    }
+    setQrImage(null);
+    if (qrInputRef.current) qrInputRef.current.value = '';
+  };
+
+  const handleOnlineSubmit = (e) => {
+    e.preventDefault();
+    const errors = {};
+    const trimmedCustom = customReason.trim();
+    const finalReason =
+      selectedReason === 'Lý do khác'
+        ? trimmedCustom
+        : trimmedCustom
+        ? `${selectedReason} — ${trimmedCustom}`
+        : selectedReason;
+
+    if (!finalReason || finalReason.length < 3) {
+      errors.reason = 'Vui lòng nhập lý do hủy đơn hàng (tối thiểu 3 ký tự)';
+    }
+
+    const bank = tenNganHang.trim();
+    const account = soTaiKhoan.trim();
+    const holder = chuTaiKhoan.trim();
+    const hasFullBank = Boolean(bank && account && holder);
+    const hasPartialBank = Boolean(bank || account || holder) && !hasFullBank;
+    const hasQr = Boolean(qrImage?.file);
+
+    if (!hasFullBank && !hasQr) {
+      errors.refundInfo = hasPartialBank
+        ? 'Vui lòng điền đầy đủ cả 3 thông tin: Tên ngân hàng, Số tài khoản và Chủ tài khoản (hoặc tải lên ảnh mã VietQR)'
+        : 'Vui lòng nhập Thông tin ngân hàng (Tên ngân hàng, Số tài khoản, Chủ tài khoản) hoặc tải lên ảnh mã VietQR để nhận tiền hoàn';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      toast.error('Vui lòng hoàn thiện đầy đủ thông tin nhận tiền hoàn và lý do hủy');
+      return;
+    }
+
+    onConfirm(order.MaDonHang, {
+      isOnlinePaid: true,
+      lyDo: finalReason,
+      tenNganHang: bank,
+      soTaiKhoan: account,
+      chuTaiKhoan: holder,
+      qrFile: qrImage?.file || null,
+    });
+  };
+
+  // Trường hợp 1: Đơn COD hoặc chưa thanh toán -> Modal xác nhận hủy ngay (không yêu cầu hoàn tiền)
+  if (!onlinePaid) {
+    return createPortal(
       <div
-        className="relative w-full max-w-md bg-surface-container-lowest border border-surface-container rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-md animate-fade-in"
+        onClick={() => !isCancelling && onClose()}
+      >
+        <div
+          className="relative w-full max-w-md bg-surface-container-lowest border border-surface-container rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header with Icon */}
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-error-container/30 border border-error/20 flex items-center justify-center shrink-0 text-error">
+              <span className="material-symbols-outlined text-2xl leading-none">warning</span>
+            </div>
+            <div className="flex-1">
+              <h3 className="font-title-card text-title-card font-bold text-on-surface">Xác nhận hủy đơn hàng</h3>
+              <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
+                Bạn có chắc chắn muốn hủy đơn hàng <strong className="text-on-surface font-mono">#{orderCode}</strong> không?
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isCancelling}
+              className="p-1.5 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <span className="material-symbols-outlined text-lg leading-none">close</span>
+            </button>
+          </div>
+
+          {/* Order Brief Info */}
+          <div className="mt-5 p-4 rounded-2xl bg-surface-container-low text-body-sm space-y-2">
+            <div className="flex justify-between text-on-surface-variant">
+              <span>Mã đơn hàng:</span>
+              <span className="font-bold text-on-surface font-mono">#{orderCode}</span>
+            </div>
+            <div className="flex justify-between text-on-surface-variant">
+              <span>Thanh toán:</span>
+              <span className="font-semibold text-on-surface">{order.PhuongThucThanhToan || 'COD'}</span>
+            </div>
+            <div className="flex justify-between text-on-surface-variant">
+              <span>Ngày đặt:</span>
+              <span className="text-on-surface">{formatDateTime(order.NgayMuaHang)}</span>
+            </div>
+            <div className="flex justify-between text-on-surface-variant">
+              <span>Tổng thanh toán:</span>
+              <span className="font-bold text-primary">{formatVND(order.TongTien)}</span>
+            </div>
+          </div>
+
+          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 text-xs flex items-center gap-2">
+            <span className="material-symbols-outlined text-base leading-none text-amber-600 shrink-0">inventory_2</span>
+            <span>Đơn hàng COD sẽ được hủy ngay lập tức. Tồn kho và voucher (nếu có) sẽ được tự động hoàn lại.</span>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="mt-6 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isCancelling}
+              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-50"
+            >
+              Giữ lại đơn
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirm(order.MaDonHang, { isOnlinePaid: false })}
+              disabled={isCancelling}
+              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-error bg-error hover:opacity-90 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50"
+            >
+              {isCancelling ? (
+                <span>Đang xử lý...</span>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-base leading-none">cancel</span>
+                  <span>Xác nhận hủy đơn</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  // Trường hợp 2: Đơn VNPay / ZaloPay ĐÃ THANH TOÁN -> Modal nhập Thông tin nhận tiền hoàn & Lý do hủy
+  const gatewayName = String(order.PhuongThucThanhToan || '').toUpperCase().includes('ZALO')
+    ? 'ZaloPay'
+    : 'VNPay';
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cancel-online-modal-title"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fade-in"
+      onClick={() => !isCancelling && onClose()}
+    >
+      <div
+        className="relative w-full max-w-xl bg-surface-container-lowest border border-surface-container rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header with Icon */}
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-error-container/30 border border-error/20 flex items-center justify-center shrink-0 text-error">
-            <span className="material-symbols-outlined text-2xl leading-none">warning</span>
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-surface-container flex items-center justify-between bg-gradient-to-r from-rose-50 via-surface-container-lowest to-blue-50/40 shrink-0">
+          <div>
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-error bg-error-container/25 border border-error/20 px-2.5 py-0.5 rounded-full">
+                <span className="material-symbols-outlined text-sm leading-none">cancel</span>
+                Đơn hàng #{orderCode}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-blue-500/15 border border-blue-500/25 px-2.5 py-0.5 rounded-full">
+                <span className="material-symbols-outlined text-xs leading-none">verified</span>
+                Đã thanh toán qua {gatewayName}
+              </span>
+            </div>
+            <h3
+              id="cancel-online-modal-title"
+              className="font-title-card text-title-card font-bold text-on-surface"
+            >
+              Hủy đơn &amp; Yêu cầu hoàn tiền Online
+            </h3>
           </div>
-          <div className="flex-1">
-            <h3 className="font-title-card text-title-card font-bold text-on-surface">Xác nhận hủy đơn hàng</h3>
-            <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Bạn có chắc chắn muốn hủy đơn hàng <strong className="text-on-surface font-mono">#{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}</strong> không?
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            disabled={isCancelling}
-            className="p-1.5 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors"
-          >
-            <span className="material-symbols-outlined text-lg leading-none">close</span>
-          </button>
-        </div>
-
-        {/* Order Brief Info */}
-        <div className="mt-5 p-4 rounded-2xl bg-surface-container-low text-body-sm space-y-2">
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Mã đơn hàng:</span>
-            <span className="font-bold text-on-surface font-mono">#{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}</span>
-          </div>
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Ngày đặt:</span>
-            <span className="text-on-surface">{formatDateTime(order.NgayMuaHang)}</span>
-          </div>
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Tổng thanh toán:</span>
-            <span className="font-bold text-primary">{formatVND(order.TongTien)}</span>
-          </div>
-        </div>
-
-        <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs flex items-center gap-2">
-          <span className="material-symbols-outlined text-base leading-none text-amber-600 shrink-0">schedule</span>
-          <span>Số lượng tồn kho và voucher (nếu có) sẽ được tự động hoàn lại ngay lập tức.</span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={isCancelling}
-            className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-50"
+            aria-label="Đóng modal hủy đơn hoàn tiền"
+            className="p-2 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
           >
-            Giữ lại đơn
-          </button>
-          <button
-            type="button"
-            onClick={() => onConfirm(order.MaDonHang)}
-            disabled={isCancelling}
-            className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-error bg-error hover:opacity-90 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50"
-          >
-            {isCancelling ? (
-              <span>Đang xử lý...</span>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-base leading-none">cancel</span>
-                <span>Xác nhận hủy đơn</span>
-              </>
-            )}
+            <span className="material-symbols-outlined text-xl leading-none">close</span>
           </button>
         </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleOnlineSubmit} className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
+            {/* Số tiền hoàn trả */}
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base leading-none text-emerald-600">
+                    account_balance_wallet
+                  </span>
+                  Số tiền sẽ được hoàn trả 100%
+                </p>
+                <p className="text-[11px] text-emerald-700 mt-0.5">
+                  Admin sẽ đối soát và chuyển khoản hoàn trả sau khi bạn xác nhận hủy đơn.
+                </p>
+              </div>
+              <span className="text-lg font-extrabold text-emerald-700 shrink-0">
+                {formatVND(order.TongTien)}
+              </span>
+            </div>
+
+            {/* 1. Lý do hủy đơn */}
+            <div className="space-y-2">
+              <label
+                htmlFor="cancel-online-reason-select"
+                className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
+              >
+                Lý do hủy đơn hàng <span className="text-error">*</span>
+              </label>
+              <select
+                id="cancel-online-reason-select"
+                value={selectedReason}
+                onChange={(e) => {
+                  setSelectedReason(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, reason: '' }));
+                }}
+                disabled={isCancelling}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+              >
+                {CANCEL_ONLINE_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+
+              <textarea
+                rows={2}
+                value={customReason}
+                onChange={(e) => {
+                  setCustomReason(e.target.value.slice(0, 300));
+                  setFieldErrors((prev) => ({ ...prev, reason: '' }));
+                }}
+                disabled={isCancelling}
+                placeholder={
+                  selectedReason === 'Lý do khác'
+                    ? 'Vui lòng nhập lý do hủy đơn cụ thể (bắt buộc)...'
+                    : 'Ghi chú thêm về lý do hủy đơn (không bắt buộc)...'
+                }
+                className={`w-full border rounded-xl p-3 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 transition-all resize-none ${
+                  fieldErrors.reason
+                    ? 'border-error bg-error-container/10 focus:ring-error/30'
+                    : 'border-outline-variant/60 bg-surface-container-low/50 focus:ring-primary/30 focus:bg-surface-container-lowest focus:border-primary'
+                }`}
+              />
+              {fieldErrors.reason && (
+                <p className="text-xs text-error font-medium flex items-center gap-1">
+                  <span className="material-symbols-outlined text-sm leading-none">error</span>
+                  <span>{fieldErrors.reason}</span>
+                </p>
+              )}
+            </div>
+
+            {/* 2. Thông tin nhận tiền hoàn (Ngân hàng HOẶC ảnh mã VietQR) */}
+            <div className="space-y-4 p-4 rounded-2xl bg-blue-50/50 border border-blue-200/80">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base leading-none text-blue-600">
+                    account_balance
+                  </span>
+                  Thông tin nhận tiền hoàn <span className="text-error">*</span>
+                </h4>
+                <p className="text-[11px] text-blue-800/85 mt-0.5">
+                  Vui lòng nhập <strong>Thông tin tài khoản ngân hàng</strong> bên dưới <strong>hoặc tải lên ảnh mã VietQR</strong> (có thể cung cấp cả hai để Admin xử lý nhanh hơn).
+                </p>
+              </div>
+
+              {/* Thông tin ngân hàng */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2 space-y-1">
+                  <label htmlFor="refund-bank-name" className="block text-xs font-semibold text-on-surface">
+                    Tên ngân hàng
+                  </label>
+                  <input
+                    id="refund-bank-name"
+                    list="vietnam-banks-list"
+                    type="text"
+                    value={tenNganHang}
+                    onChange={(e) => {
+                      setTenNganHang(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
+                    }}
+                    disabled={isCancelling}
+                    placeholder="VD: Vietcombank, MB Bank, Techcombank, BIDV..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                  <datalist id="vietnam-banks-list">
+                    {POPULAR_VIETNAM_BANKS.map((bank) => (
+                      <option key={bank} value={bank} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="refund-account-number" className="block text-xs font-semibold text-on-surface">
+                    Số tài khoản
+                  </label>
+                  <input
+                    id="refund-account-number"
+                    type="text"
+                    value={soTaiKhoan}
+                    onChange={(e) => {
+                      setSoTaiKhoan(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
+                    }}
+                    disabled={isCancelling}
+                    placeholder="VD: 0123456789"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-mono text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="refund-account-holder" className="block text-xs font-semibold text-on-surface">
+                    Tên chủ tài khoản
+                  </label>
+                  <input
+                    id="refund-account-holder"
+                    type="text"
+                    value={chuTaiKhoan}
+                    onChange={(e) => {
+                      setChuTaiKhoan(e.target.value.toUpperCase());
+                      setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
+                    }}
+                    disabled={isCancelling}
+                    placeholder="VD: NGUYEN VAN A"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm uppercase text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {/* Divider HOẶC */}
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-blue-200" />
+                <span className="shrink-0 mx-3 text-[11px] font-bold uppercase tracking-wider text-blue-700/80">
+                  Hoặc / Kèm ảnh mã VietQR
+                </span>
+                <div className="flex-grow border-t border-blue-200" />
+              </div>
+
+              {/* Upload VietQR */}
+              {!qrImage ? (
+                <div
+                  onClick={() => !isCancelling && qrInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isCancelling && e.dataTransfer.files?.[0]) {
+                      handleQrSelected(e.dataTransfer.files[0]);
+                    }
+                  }}
+                  className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all group bg-surface-container-lowest/90 ${
+                    fieldErrors.refundInfo
+                      ? 'border-error/70 hover:border-error'
+                      : 'border-blue-300 hover:border-blue-500 hover:bg-blue-50/40'
+                  }`}
+                >
+                  <div className="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <span className="material-symbols-outlined text-2xl leading-none">qr_code_2</span>
+                  </div>
+                  <p className="text-xs font-bold text-on-surface">
+                    Tải lên ảnh mã VietQR nhận tiền hoàn
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant mt-0.5">
+                    PNG, JPG, WEBP (tối đa 10MB) — Admin quét mã để chuyển khoản chính xác
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 p-3 rounded-xl border border-blue-300 bg-surface-container-lowest shadow-xs">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-white shrink-0 border border-surface-container flex items-center justify-center p-1">
+                    <img
+                      src={qrImage.previewUrl}
+                      alt="Ảnh mã VietQR nhận hoàn tiền"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-emerald-600 text-sm leading-none">
+                        check_circle
+                      </span>
+                      <p className="text-xs font-bold text-on-surface truncate">
+                        {qrImage.name || 'Ảnh mã VietQR'}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant mt-0.5">
+                      {qrImage.size ? `${(qrImage.size / (1024 * 1024)).toFixed(2)} MB` : 'Đã chọn'} · Sẵn sàng gửi
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => !isCancelling && qrInputRef.current?.click()}
+                      disabled={isCancelling}
+                      className="px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                    >
+                      Đổi ảnh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveQr}
+                      disabled={isCancelling}
+                      title="Xóa ảnh mã QR"
+                      className="w-7 h-7 rounded-lg text-outline hover:text-error hover:bg-error-container/20 flex items-center justify-center transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-base leading-none">delete</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <input
+                ref={qrInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  if (e.target.files?.[0]) {
+                    handleQrSelected(e.target.files[0]);
+                  }
+                }}
+                disabled={isCancelling}
+                className="hidden"
+              />
+
+              {fieldErrors.refundInfo && (
+                <p className="text-xs text-error font-medium flex items-start gap-1.5 pt-0.5">
+                  <span className="material-symbols-outlined text-sm leading-none shrink-0 mt-0.5">error</span>
+                  <span>{fieldErrors.refundInfo}</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-4 border-t border-surface-container bg-surface-container-low/60 flex items-center justify-end gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isCancelling}
+              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-lowest border border-surface-container hover:bg-surface-container transition-colors disabled:opacity-50"
+            >
+              Giữ lại đơn
+            </button>
+            <button
+              type="submit"
+              disabled={isCancelling}
+              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-error bg-error hover:opacity-90 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-60"
+            >
+              {isCancelling ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  <span>Đang hủy &amp; tạo phiếu hoàn...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-base leading-none">cancel</span>
+                  <span>Xác nhận hủy &amp; Yêu cầu hoàn tiền</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -2083,13 +2590,34 @@ const OrderHistoryPage = () => {
     }
   };
 
-  /* ── 9. Hủy đơn hàng ── */
-  const handleCancelOrder = async (orderId) => {
+  /* ── 9. Hủy đơn hàng (Phân luồng COD vs VNPay/ZaloPay đã thanh toán) ── */
+  const handleCancelOrder = async (orderId, payload = null) => {
     setIsCancelling(true);
     try {
-      const res = await api.post(`/orders/${orderId}/cancel`);
+      let res;
+      if (payload?.isOnlinePaid) {
+        const formData = new FormData();
+        formData.append('lyDo', payload.lyDo || '');
+        if (payload.tenNganHang) formData.append('tenNganHang', payload.tenNganHang);
+        if (payload.soTaiKhoan) formData.append('soTaiKhoan', payload.soTaiKhoan);
+        if (payload.chuTaiKhoan) formData.append('chuTaiKhoan', payload.chuTaiKhoan);
+        if (payload.qrFile) formData.append('anhQRHoanTien', payload.qrFile);
+
+        res = await api.post(`/orders/${orderId}/cancel`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: 30000,
+        });
+      } else {
+        res = await api.post(`/orders/${orderId}/cancel`);
+      }
+
       if (res.data?.success) {
-        toast.success('Hủy đơn hàng thành công!');
+        toast.success(
+          res.data?.message ||
+            (payload?.isOnlinePaid
+              ? 'Đã hủy đơn và gửi yêu cầu hoàn tiền cho Admin!'
+              : 'Hủy đơn hàng thành công!')
+        );
         setCancelTargetOrder(null);
         handleSelectTab('CANCELLED');
         notifyOrderStatusChanged({ orderId, status: 'DaHuy', source: 'user' });
@@ -2328,6 +2856,57 @@ const OrderHistoryPage = () => {
                         ))}
                       </div>
 
+                      {/* Trạng thái hoàn tiền hủy đơn Online (nếu có) */}
+                      {order.refundRequest && (
+                        <div
+                          className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                            order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
+                              ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                              : 'bg-amber-50 border-amber-200 text-amber-900'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="material-symbols-outlined text-base leading-none shrink-0">
+                              {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
+                                ? 'check_circle'
+                                : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
+                                ? 'sync'
+                                : 'account_balance_wallet'}
+                            </span>
+                            <span>
+                              <strong>
+                                {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
+                                  ? 'Đã hoàn tiền hủy đơn Online:'
+                                  : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
+                                  ? 'Admin đang chuyển khoản hoàn tiền:'
+                                  : 'Đang chờ Admin duyệt hoàn tiền hủy đơn Online:'}
+                              </strong>{' '}
+                              <span className="font-bold">
+                                {formatVND(order.refundRequest.SoTienHoan ?? order.TongTien)}
+                              </span>
+                              {order.refundRequest.MaGiaoDichHoanTien && (
+                                <span className="ml-1.5 font-mono text-[11px] opacity-90">
+                                  (Mã GD: {order.refundRequest.MaGiaoDichHoanTien})
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                          {order.refundRequest.AnhBienLaiHoanTien && (
+                            <a
+                              href={order.refundRequest.AnhBienLaiHoanTien}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-700 font-semibold hover:bg-emerald-100/60 transition-colors"
+                            >
+                              <span className="material-symbols-outlined text-sm leading-none">receipt</span>
+                              <span>Xem biên lai hoàn tiền</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+
                       {/* Action Buttons Footer */}
                       <div className="flex flex-wrap items-center justify-between gap-unit-sm pt-unit-sm border-t border-surface-container-low">
                         <div className="flex items-center gap-unit-xs text-on-surface-variant font-body-sm text-body-sm">
@@ -2356,14 +2935,14 @@ const OrderHistoryPage = () => {
                             </span>
                           </button>
 
-                          {/* Thanh toán lại khi đơn đang Chờ thanh toán (ZaloPay / VNPay) */}
+                          {/* Thanh toán ngay khi đơn đang Chờ thanh toán (ZaloPay / VNPay) — KHÔNG có nút Hủy đơn (Cron job tự hủy sau 30 phút) */}
                           {isOrderWaitingPayment(order.TrangThaiDonHang) && (
                             <button
                               type="button"
                               onClick={() => handleRetryPayment(order)}
                               disabled={retryingPaymentOrderId === order.MaDonHang}
                               className="px-unit-md py-unit-xs bg-orange-500 hover:bg-orange-600 text-white font-body-md text-body-md font-bold rounded-xl transition-all flex items-center gap-unit-2xs shadow-sm active:scale-95 disabled:opacity-60"
-                              title="Thanh toán lại đơn hàng trực tuyến"
+                              title="Thanh toán ngay đơn hàng trực tuyến (tự động hủy sau 30 phút nếu chưa thanh toán)"
                             >
                               <span
                                 className={`material-symbols-outlined text-base leading-none ${
@@ -2373,12 +2952,12 @@ const OrderHistoryPage = () => {
                                 {retryingPaymentOrderId === order.MaDonHang ? 'progress_activity' : 'credit_card'}
                               </span>
                               <span>
-                                {retryingPaymentOrderId === order.MaDonHang ? 'Đang kết nối...' : 'Thanh toán lại'}
+                                {retryingPaymentOrderId === order.MaDonHang ? 'Đang kết nối...' : 'Thanh toán ngay'}
                               </span>
                             </button>
                           )}
 
-                          {/* Hủy đơn khi Chờ xác nhận hoặc Chờ thanh toán */}
+                          {/* Hủy đơn — CHỈ hiển thị duy nhất khi đơn ở trạng thái Chờ xác nhận (ChoXacNhan) */}
                           {isOrderCancellable(order.TrangThaiDonHang) && (
                             <button
                               type="button"

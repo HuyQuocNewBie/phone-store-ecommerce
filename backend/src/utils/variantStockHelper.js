@@ -346,6 +346,72 @@ const ensureOrderDeliveryColumns = async (conn) => {
   }
 };
 
+/**
+ * Đảm bảo bảng `phieudoitra` có đủ các cột & giá trị ENUM phục vụ nghiệp vụ hoàn tiền hủy đơn Online (VNPay/ZaloPay):
+ * - LoaiYeuCau: enum('DoiTraSauGiao','HuyDonOnline')
+ * - TrangThaiHoanTien: bao gồm 'ChoDuyetHoanTien'
+ * - TenNganHang, SoTaiKhoan, ChuTaiKhoan, SoTienHoan, AnhQRHoanTien, AnhBienLaiHoanTien
+ */
+let returnRefundColsReady = false;
+const ensureReturnRefundColumns = async (conn) => {
+  if (returnRefundColsReady) return true;
+
+  const [rows] = await conn.query(
+    `SELECT COLUMN_NAME, COLUMN_TYPE
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'phieudoitra'`
+  );
+
+  const colMap = new Map(rows.map((r) => [r.COLUMN_NAME, String(r.COLUMN_TYPE || '')]));
+  const alters = [];
+
+  if (!colMap.has('LoaiYeuCau')) {
+    alters.push(
+      `ADD COLUMN LoaiYeuCau ENUM('DoiTraSauGiao','HuyDonOnline') NOT NULL DEFAULT 'DoiTraSauGiao' COMMENT 'Phân loại yêu cầu hoàn tiền' AFTER MaNguoiDung_User`
+    );
+  }
+  if (!colMap.has('AnhQRHoanTien')) {
+    alters.push(`ADD COLUMN AnhQRHoanTien VARCHAR(255) NULL AFTER HinhAnhProof`);
+  }
+  if (!colMap.has('TenNganHang')) {
+    alters.push(`ADD COLUMN TenNganHang VARCHAR(100) NULL COMMENT 'Tên ngân hàng nhận hoàn tiền' AFTER AnhQRHoanTien`);
+  }
+  if (!colMap.has('SoTaiKhoan')) {
+    alters.push(`ADD COLUMN SoTaiKhoan VARCHAR(50) NULL COMMENT 'Số tài khoản ngân hàng nhận hoàn tiền' AFTER TenNganHang`);
+  }
+  if (!colMap.has('ChuTaiKhoan')) {
+    alters.push(`ADD COLUMN ChuTaiKhoan VARCHAR(100) NULL COMMENT 'Chủ tài khoản nhận hoàn tiền' AFTER SoTaiKhoan`);
+  }
+  if (!colMap.has('SoTienHoan')) {
+    alters.push(`ADD COLUMN SoTienHoan DECIMAL(18,2) NULL COMMENT 'Số tiền hoàn trả cho khách hàng' AFTER ChuTaiKhoan`);
+  }
+  if (!colMap.has('AnhBienLaiHoanTien')) {
+    alters.push(`ADD COLUMN AnhBienLaiHoanTien VARCHAR(255) NULL COMMENT 'Ảnh biên lai chuyển khoản hoàn tiền của Admin' AFTER SoTienHoan`);
+  }
+
+  const statusEnumType = colMap.get('TrangThaiHoanTien') || '';
+  if (statusEnumType && !statusEnumType.includes('ChoDuyetHoanTien')) {
+    alters.push(
+      `MODIFY COLUMN TrangThaiHoanTien ENUM('ChoDuyet','ChoDuyetHoanTien','DangHoanTien','DaHoanTien','TuChoi') NOT NULL DEFAULT 'ChoDuyet'`
+    );
+  }
+
+  if (alters.length === 0) {
+    returnRefundColsReady = true;
+    return true;
+  }
+
+  try {
+    await conn.query(`ALTER TABLE phieudoitra ${alters.join(', ')}`);
+    returnRefundColsReady = true;
+    return true;
+  } catch (err) {
+    console.warn('[variantStockHelper] Không thể tự động bổ sung cột hoàn tiền cho phieudoitra:', err.message);
+    return false;
+  }
+};
+
 module.exports = {
   normalizeAttr,
   formatVariantLabel,
@@ -358,5 +424,6 @@ module.exports = {
   restoreOrderItemStock,
   formatVND,
   ensureReturnVariantColumn,
-  ensureOrderDeliveryColumns
+  ensureOrderDeliveryColumns,
+  ensureReturnRefundColumns
 };

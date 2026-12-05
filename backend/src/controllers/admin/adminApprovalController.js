@@ -1,6 +1,74 @@
+const multer = require('multer');
 const { pool } = require('../../../config/db');
+const { cloudinary } = require('../../../utils/cloudinary');
 const { formatOrderCode } = require('../../utils/formatters');
 const { pushNotification } = require('../../utils/notificationHelper');
+const { ensureReturnRefundColumns } = require('../../utils/variantStockHelper');
+
+const MAX_RECEIPT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
+const receiptUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_RECEIPT_SIZE_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+      return cb(
+        Object.assign(new Error('Chỉ chấp nhận file ảnh (image/*) cho biên lai chuyển khoản hoàn tiền'), {
+          code: 'INVALID_MIME_TYPE'
+        }),
+        false
+      );
+    }
+    cb(null, true);
+  }
+}).single('anhBienLaiHoanTien');
+
+/**
+ * Middleware tùy chọn xử lý upload ảnh biên lai hoàn tiền của Admin ở Giai đoạn 2.
+ * Request JSON vẫn đi qua bình thường.
+ */
+const handleRefundReceiptUpload = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+  receiptUpload(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'Kích thước ảnh biên lai vượt quá giới hạn cho phép (tối đa 10MB)'
+        });
+      }
+      if (err.code === 'INVALID_MIME_TYPE') {
+        return res.status(400).json({
+          success: false,
+          message: err.message
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Lỗi upload ảnh biên lai hoàn tiền: ${err.message}`
+      });
+    }
+    next();
+  });
+};
+
+const uploadReceiptToCloudinary = (buffer, folderName = 'refunds_receipts') => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: folderName,
+        resource_type: 'image'
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(buffer);
+  });
+};
 
 const VALID_APPROVAL_ACTIONS = ['Approve', 'Reject'];
 const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
@@ -155,11 +223,24 @@ const parseProofImages = (rawProof) => {
 };
 
 /**
- * Helper: Xác định kênh hoàn tiền & loại kênh dựa trên phương thức thanh toán của đơn
+ * Helper: Xác định kênh hoàn tiền & loại kênh dựa trên phương thức thanh toán và loại yêu cầu
  */
-const resolveRefundChannel = (paymentMethodName) => {
+const resolveRefundChannel = (paymentMethodName, loaiYeuCau = 'DoiTraSauGiao') => {
   const norm = String(paymentMethodName || '').toUpperCase().trim();
-  if (norm.includes('VNPAY') || norm.includes('VN PAY')) {
+  const isVnpay = norm.includes('VNPAY') || norm.includes('VN PAY');
+  const isZalopay = norm.includes('ZALO');
+
+  if (loaiYeuCau === 'HuyDonOnline') {
+    const gw = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'VNPay/ZaloPay';
+    return {
+      tenKenh: `Hoàn tiền hủy đơn Online (${gw})`,
+      loaiKenh: `HuyDonOnline_${gw}`,
+      isAutoGateway: false,
+      moTa: `Chuyển khoản ngân hàng / VietQR hoàn trả khách hàng do hủy đơn đã thanh toán qua ${gw}`
+    };
+  }
+
+  if (isVnpay) {
     return {
       tenKenh: 'Hoàn tự động về cổng VNPay',
       loaiKenh: 'VNPay',
@@ -167,7 +248,7 @@ const resolveRefundChannel = (paymentMethodName) => {
       moTa: 'Hoàn tự động về tài khoản/thẻ liên kết cổng VNPay của khách hàng'
     };
   }
-  if (norm.includes('ZALO')) {
+  if (isZalopay) {
     return {
       tenKenh: 'Hoàn tự động về cổng ZaloPay',
       loaiKenh: 'ZaloPay',
@@ -184,17 +265,26 @@ const resolveRefundChannel = (paymentMethodName) => {
 };
 
 /**
- * Helper: format 1 bản ghi phiếu đổi trả kèm thông tin đơn hàng, sản phẩm & khách hàng
+ * Helper: format 1 bản ghi phiếu đổi trả / hoàn tiền hủy đơn Online kèm thông tin đơn hàng, sản phẩm & khách hàng
  */
 const formatReturnRecord = (row) => {
   const pttt = row.PhuongThucThanhToan || 'COD';
-  const channelInfo = resolveRefundChannel(pttt);
+  const loaiYeuCau = row.LoaiYeuCau || 'DoiTraSauGiao';
+  const channelInfo = resolveRefundChannel(pttt, loaiYeuCau);
   const kenh = row.PhuongThucHoanTien || channelInfo.tenKenh;
+  const soTienHoan =
+    row.SoTienHoan !== null && row.SoTienHoan !== undefined
+      ? Number(row.SoTienHoan)
+      : row.TongTien !== null && row.TongTien !== undefined
+      ? Number(row.TongTien)
+      : null;
 
   return {
     MaPhieuDoiTra: row.MaPhieuDoiTra,
     MaDonHang: row.MaDonHang,
     CodeDonHang: formatOrderCode(row.MaDonHang, row.NgayMuaHang),
+    LoaiYeuCau: loaiYeuCau,
+    IsCancelOnlineRefund: loaiYeuCau === 'HuyDonOnline',
     MaSanPham: row.MaSanPham,
     MaChiTietDonHang: row.MaChiTietDonHang || null,
     TenSanPham: row.TenSanPham || null,
@@ -224,6 +314,11 @@ const formatReturnRecord = (row) => {
     HinhAnhProof: row.HinhAnhProof,
     HinhAnhProofList: parseProofImages(row.HinhAnhProof),
     AnhQRHoanTien: row.AnhQRHoanTien || null,
+    TenNganHang: row.TenNganHang || null,
+    SoTaiKhoan: row.SoTaiKhoan || null,
+    ChuTaiKhoan: row.ChuTaiKhoan || null,
+    SoTienHoan: soTienHoan,
+    AnhBienLaiHoanTien: row.AnhBienLaiHoanTien || null,
     KetQuaKiemDinh: row.KetQuaKiemDinh,
     GhiChuKho: row.GhiChuKho,
     GhiChu:
@@ -231,9 +326,10 @@ const formatReturnRecord = (row) => {
         ? String(row.GhiChu).trim()
         : null,
     TrangThaiHoanTien: row.TrangThaiHoanTien,
+    TrangThai: row.TrangThaiHoanTien,
     TrangThaiDonHang: row.TrangThaiDonHang,
     TongTien:
-      row.TongTien !== null && row.TongTien !== undefined ? Number(row.TongTien) : null,
+      row.TongTien !== null && row.TongTien !== undefined ? Number(row.TongTien) : soTienHoan,
     PhuongThucThanhToan: pttt,
     PhuongThucHoanTien: kenh,
     KenhHoanTien: kenh,
@@ -555,9 +651,11 @@ const confirmReturnRefund = async (req, res, next) => {
     if (!id || !Number.isInteger(returnId) || returnId <= 0) {
       return res.status(400).json({
         success: false,
-        message: 'Mã phiếu đổi trả không hợp lệ'
+        message: 'Mã phiếu hoàn tiền không hợp lệ'
       });
     }
+
+    await ensureReturnRefundColumns(pool);
 
     const adminId = req.user ? (req.user.MaNguoiDung || req.user.id) : null;
     const body = req.body || {};
@@ -574,6 +672,9 @@ const confirmReturnRefund = async (req, res, next) => {
       body.ghiChu ?? body.GhiChu ?? body.ghiChuHoanTien ?? body.GhiChuHoanTien;
     const ghiChuHoanTien =
       rawGhiChu !== undefined && rawGhiChu !== null ? String(rawGhiChu).trim() : '';
+    const rawReceiptUrl =
+      body.anhBienLaiHoanTien ?? body.AnhBienLaiHoanTien ?? body.receiptUrl ?? '';
+    const receiptFile = req.file || null;
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
@@ -584,9 +685,15 @@ const confirmReturnRefund = async (req, res, next) => {
          p.MaDonHang,
          p.MaSanPham,
          p.MaNguoiDung_User,
+         p.LoaiYeuCau,
          p.LyDo,
          p.HinhAnhProof,
          p.AnhQRHoanTien,
+         p.TenNganHang,
+         p.SoTaiKhoan,
+         p.ChuTaiKhoan,
+         p.SoTienHoan,
+         p.AnhBienLaiHoanTien,
          p.KetQuaKiemDinh,
          p.GhiChuKho,
          p.TrangThaiHoanTien,
@@ -606,13 +713,14 @@ const confirmReturnRefund = async (req, res, next) => {
       await connection.rollback();
       return res.status(404).json({
         success: false,
-        message: 'Phiếu đổi trả không tồn tại'
+        message: 'Phiếu hoàn tiền không tồn tại'
       });
     }
 
     const returnRecord = returnRows[0];
+    const isCancelOnline = returnRecord.LoaiYeuCau === 'HuyDonOnline';
 
-    if (returnRecord.KetQuaKiemDinh !== 'Dat') {
+    if (!isCancelOnline && returnRecord.KetQuaKiemDinh !== 'Dat') {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -630,7 +738,7 @@ const confirmReturnRefund = async (req, res, next) => {
     );
 
     const phuongThucThanhToan = paymentRows[0]?.PhuongThucThanhToan || 'COD';
-    const channelInfo = resolveRefundChannel(phuongThucThanhToan);
+    const channelInfo = resolveRefundChannel(phuongThucThanhToan, returnRecord.LoaiYeuCau || 'DoiTraSauGiao');
     const selectedChannel =
       body.kenhHoanTien || returnRecord.PhuongThucHoanTien || channelInfo.tenKenh;
 
@@ -639,7 +747,12 @@ const confirmReturnRefund = async (req, res, next) => {
       actionLower === 'confirm' ||
       actionLower === 'dahoantien' ||
       actionLower === 'xacnhan' ||
-      Boolean(maGiaoDich);
+      Boolean(maGiaoDich) ||
+      Boolean(receiptFile);
+
+    const isPendingStage1 =
+      returnRecord.TrangThaiHoanTien === 'ChoDuyet' ||
+      returnRecord.TrangThaiHoanTien === 'ChoDuyetHoanTien';
 
     if (!isStage2) {
       if (returnRecord.TrangThaiHoanTien === 'DangHoanTien') {
@@ -647,7 +760,7 @@ const confirmReturnRefund = async (req, res, next) => {
         return res.status(400).json({
           success: false,
           message:
-            "Phiếu đổi trả này đã được duyệt tạo lệnh hoàn tiền ('DangHoanTien'). Vui lòng thực hiện Giai đoạn 2: Nhập mã giao dịch đối soát để chốt hoàn tất."
+            "Phiếu hoàn tiền này đã được duyệt tạo lệnh ('DangHoanTien'). Vui lòng thực hiện Giai đoạn 2: Chuyển khoản, tải ảnh biên lai và nhập mã giao dịch đối soát để chốt hoàn tất."
         });
       }
 
@@ -655,11 +768,11 @@ const confirmReturnRefund = async (req, res, next) => {
         await connection.rollback();
         return res.status(400).json({
           success: false,
-          message: "Phiếu đổi trả đã hoàn tất hoàn tiền trước đó ('DaHoanTien'), không thể duyệt lại"
+          message: "Phiếu đã hoàn tất hoàn tiền trước đó ('DaHoanTien'), không thể duyệt lại"
         });
       }
 
-      if (returnRecord.TrangThaiHoanTien !== 'ChoDuyet') {
+      if (!isPendingStage1) {
         await connection.rollback();
         return res.status(400).json({
           success: false,
@@ -690,8 +803,15 @@ const confirmReturnRefund = async (req, res, next) => {
            ct.SoLuong,
            ct.DonGia,
            p.MaNguoiDung_User,
+           p.LoaiYeuCau,
            p.LyDo,
            p.HinhAnhProof,
+           p.AnhQRHoanTien,
+           p.TenNganHang,
+           p.SoTaiKhoan,
+           p.ChuTaiKhoan,
+           p.SoTienHoan,
+           p.AnhBienLaiHoanTien,
            p.KetQuaKiemDinh,
            p.GhiChuKho,
            p.TrangThaiHoanTien,
@@ -750,7 +870,7 @@ const confirmReturnRefund = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message:
-          "Phiếu đổi trả này đã được xác nhận hoàn tiền hoàn tất ('DaHoanTien'), không thể thao tác lại"
+          "Phiếu hoàn tiền này đã được xác nhận hoàn tất ('DaHoanTien'), không thể thao tác lại"
       });
     }
 
@@ -779,32 +899,44 @@ const confirmReturnRefund = async (req, res, next) => {
       });
     }
 
+    // Upload ảnh biên lai chuyển khoản hoàn tiền lên Cloudinary nếu Admin đính kèm file
+    let anhBienLaiHoanTien = rawReceiptUrl ? String(rawReceiptUrl).trim() : returnRecord.AnhBienLaiHoanTien || null;
+    if (receiptFile) {
+      const uploadRes = await uploadReceiptToCloudinary(receiptFile.buffer, 'refunds_receipts');
+      anhBienLaiHoanTien = uploadRes?.secure_url || anhBienLaiHoanTien;
+    }
+
     await connection.query(
       `UPDATE phieudoitra
        SET TrangThaiHoanTien = 'DaHoanTien',
            PhuongThucHoanTien = COALESCE(PhuongThucHoanTien, ?),
            MaGiaoDichHoanTien = ?,
            GhiChuHoanTien = ?,
+           AnhBienLaiHoanTien = COALESCE(?, AnhBienLaiHoanTien),
            NgayHoanTien = NOW(),
            MaNguoiDung_Admin = ?,
            NgayCapNhat = NOW()
        WHERE MaPhieuDoiTra = ?`,
-      [selectedChannel, maGiaoDich, ghiChuHoanTien || null, adminId, returnId]
+      [selectedChannel, maGiaoDich, ghiChuHoanTien || null, anhBienLaiHoanTien, adminId, returnId]
     );
 
-    await connection.query(
-      `UPDATE donhang
-       SET TrangThaiDonHang = 'DaHoanTien'
-       WHERE MaDonHang = ?`,
-      [returnRecord.MaDonHang]
-    );
+    // Chỉ chuyển donhang sang 'DaHoanTien' đối với phiếu Đổi trả sau giao;
+    // Đơn hủy Online (HuyDonOnline) giữ nguyên trạng thái đơn hàng là 'DaHuy' và ghi nhận hoàn tiền ở phieudoitra.
+    if (!isCancelOnline) {
+      await connection.query(
+        `UPDATE donhang
+         SET TrangThaiDonHang = 'DaHoanTien'
+         WHERE MaDonHang = ?`,
+        [returnRecord.MaDonHang]
+      );
 
-    await connection.query(
-      `UPDATE lichsumuahang
-       SET TrangThai = 'DaHoanTien'
-       WHERE MaDonHang = ?`,
-      [returnRecord.MaDonHang]
-    );
+      await connection.query(
+        `UPDATE lichsumuahang
+         SET TrangThai = 'DaHoanTien'
+         WHERE MaDonHang = ?`,
+        [returnRecord.MaDonHang]
+      );
+    }
 
     await connection.commit();
 
@@ -819,9 +951,15 @@ const confirmReturnRefund = async (req, res, next) => {
          ct.SoLuong,
          ct.DonGia,
          p.MaNguoiDung_User,
+         p.LoaiYeuCau,
          p.LyDo,
          p.HinhAnhProof,
          p.AnhQRHoanTien,
+         p.TenNganHang,
+         p.SoTaiKhoan,
+         p.ChuTaiKhoan,
+         p.SoTienHoan,
+         p.AnhBienLaiHoanTien,
          p.KetQuaKiemDinh,
          p.GhiChuKho,
          p.TrangThaiHoanTien,
@@ -866,7 +1004,9 @@ const confirmReturnRefund = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       stage: 2,
-      message: `Xác nhận đã chuyển tiền thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}). Đơn hàng đã chuyển sang trạng thái Đã hoàn tiền.`,
+      message: isCancelOnline
+        ? `Xác nhận hoàn tiền hủy đơn Online thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}).`
+        : `Xác nhận đã chuyển tiền thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}). Đơn hàng đã chuyển sang trạng thái Đã hoàn tiền.`,
       data: formatReturnRecord(updatedRows[0])
     });
   } catch (error) {
@@ -883,17 +1023,29 @@ const confirmReturnRefund = async (req, res, next) => {
 
 /**
  * GET /api/v1/admin/returns
- * Admin lấy danh sách phiếu đổi trả hoàn tiền (đạt kiểm định kho) kèm phương thức thanh toán & thông tin đối soát
+ * Admin lấy danh sách phiếu hoàn tiền:
+ * - Phiếu đổi trả sau giao đã đạt kiểm định kho (KetQuaKiemDinh = 'Dat')
+ * - Yêu cầu hoàn tiền hủy đơn Online VNPay/ZaloPay (LoaiYeuCau = 'HuyDonOnline')
  */
 const getReturnRefunds = async (req, res, next) => {
   try {
-    const { trangThaiHoanTien, search } = req.query || {};
-    let whereClause = "WHERE p.KetQuaKiemDinh = 'Dat'";
+    await ensureReturnRefundColumns(pool);
+    const { trangThaiHoanTien, loaiYeuCau, search } = req.query || {};
+    let whereClause = "WHERE (p.KetQuaKiemDinh = 'Dat' OR p.LoaiYeuCau = 'HuyDonOnline')";
     const queryParams = [];
 
+    if (loaiYeuCau && loaiYeuCau !== 'ALL') {
+      whereClause += ' AND p.LoaiYeuCau = ?';
+      queryParams.push(loaiYeuCau);
+    }
+
     if (trangThaiHoanTien && trangThaiHoanTien !== 'ALL') {
-      whereClause += ' AND p.TrangThaiHoanTien = ?';
-      queryParams.push(trangThaiHoanTien);
+      if (trangThaiHoanTien === 'ChoDuyet' || trangThaiHoanTien === 'ChoDuyetHoanTien') {
+        whereClause += " AND p.TrangThaiHoanTien IN ('ChoDuyet', 'ChoDuyetHoanTien')";
+      } else {
+        whereClause += ' AND p.TrangThaiHoanTien = ?';
+        queryParams.push(trangThaiHoanTien);
+      }
     }
 
     if (search && String(search).trim() !== '') {
@@ -902,13 +1054,16 @@ const getReturnRefunds = async (req, res, next) => {
         p.MaPhieuDoiTra LIKE ? OR
         p.MaDonHang LIKE ? OR
         p.MaGiaoDichHoanTien LIKE ? OR
+        p.TenNganHang LIKE ? OR
+        p.SoTaiKhoan LIKE ? OR
+        p.ChuTaiKhoan LIKE ? OR
         sp.TenSanPham LIKE ? OR
         u.TaiKhoan LIKE ? OR
         u.Email LIKE ? OR
         d.SoDienThoai LIKE ? OR
         d.TenNguoiNhan LIKE ?
       )`;
-      queryParams.push(kw, kw, kw, kw, kw, kw, kw, kw);
+      queryParams.push(kw, kw, kw, kw, kw, kw, kw, kw, kw, kw, kw);
     }
 
     const [rows] = await pool.query(
@@ -922,9 +1077,15 @@ const getReturnRefunds = async (req, res, next) => {
          ct.SoLuong,
          ct.DonGia,
          p.MaNguoiDung_User,
+         p.LoaiYeuCau,
          p.LyDo,
          p.HinhAnhProof,
          p.AnhQRHoanTien,
+         p.TenNganHang,
+         p.SoTaiKhoan,
+         p.ChuTaiKhoan,
+         p.SoTienHoan,
+         p.AnhBienLaiHoanTien,
          p.KetQuaKiemDinh,
          p.GhiChuKho,
          p.TrangThaiHoanTien,
@@ -976,7 +1137,7 @@ const getReturnRefunds = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Lấy danh sách phiếu đổi trả hoàn tiền thành công',
+      message: 'Lấy danh sách phiếu hoàn tiền thành công',
       data: formattedData
     });
   } catch (error) {
@@ -1801,6 +1962,7 @@ const getImportReceipts = async (req, res, next) => {
 
 module.exports = {
   approveInventoryAdjustment,
+  handleRefundReceiptUpload,
   confirmReturnRefund,
   getReturnRefunds,
   approveInventoryImport,

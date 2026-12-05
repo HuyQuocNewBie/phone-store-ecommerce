@@ -1,4 +1,6 @@
+const multer = require('multer');
 const { pool } = require('../../../config/db');
+const { cloudinary } = require('../../../utils/cloudinary');
 const { sendOrderInvoiceEmail, sendInvoiceEmail } = require('../../utils/mailer');
 const { formatOrderCode } = require('../../utils/formatters');
 const {
@@ -18,7 +20,9 @@ const {
   restoreOrderItemStock,
   formatVariantLabel,
   formatVND,
-  ensureOrderDeliveryColumns
+  ensureOrderDeliveryColumns,
+  ensureReturnVariantColumn,
+  ensureReturnRefundColumns
 } = require('../../utils/variantStockHelper');
 const { evaluateMultiVouchers } = require('./voucherController');
 const {
@@ -28,6 +32,106 @@ const {
   computeShippingFee,
   calculateShipping
 } = require('./shippingController');
+
+const MAX_CANCEL_QR_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
+const cancelQrUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_CANCEL_QR_SIZE_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+      return cb(
+        Object.assign(new Error('Chỉ chấp nhận file ảnh (image/*) cho mã VietQR nhận hoàn tiền'), {
+          code: 'INVALID_MIME_TYPE'
+        }),
+        false
+      );
+    }
+    cb(null, true);
+  }
+}).single('anhQRHoanTien');
+
+/**
+ * Middleware tùy chọn xử lý upload ảnh mã VietQR khi khách hủy đơn Online đã thanh toán.
+ * Vẫn cho phép request JSON thông thường đi qua bình thường (đơn COD / nhập thông tin ngân hàng).
+ */
+const handleCancelRefundQrUpload = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+  cancelQrUpload(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'Kích thước ảnh mã VietQR vượt quá giới hạn cho phép (tối đa 10MB)'
+        });
+      }
+      if (err.code === 'INVALID_MIME_TYPE') {
+        return res.status(400).json({
+          success: false,
+          message: err.message
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Lỗi upload ảnh mã VietQR: ${err.message}`
+      });
+    }
+    next();
+  });
+};
+
+const uploadBufferToCloudinary = (buffer, folderName = 'refunds_qr') => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: folderName,
+        resource_type: 'image'
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(buffer);
+  });
+};
+
+/**
+ * Xác định phương thức thanh toán, trạng thái thanh toán ('DaThanhToan' | 'ChuaThanhToan')
+ * và cờ isOnlinePaid cho đơn hàng.
+ */
+const resolveOrderPaymentInfo = (phuongThucThanhToan, maTrangThaiThanhToan, trangThaiDonHang) => {
+  const pttt = phuongThucThanhToan || 'COD';
+  const ptttUpper = String(pttt).toUpperCase().trim();
+  const isVnpay = ptttUpper.includes('VNPAY') || ptttUpper.includes('VN PAY');
+  const isZalopay = ptttUpper.includes('ZALO');
+  const isOnlineMethod = isVnpay || isZalopay;
+  const isCOD = !isOnlineMethod;
+  const canonicalStatus = normalizeOrderStatus(trangThaiDonHang);
+
+  let trangThaiThanhToan = 'ChuaThanhToan';
+  if (isOnlineMethod) {
+    trangThaiThanhToan = Number(maTrangThaiThanhToan) === 1 ? 'DaThanhToan' : 'ChuaThanhToan';
+  } else if (canonicalStatus === ORDER_STATUS.DA_GIAO) {
+    trangThaiThanhToan = 'DaThanhToan';
+  }
+
+  const isOnlinePaid = isOnlineMethod && trangThaiThanhToan === 'DaThanhToan';
+  const gatewayLabel = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'COD';
+
+  return {
+    pttt,
+    isCOD,
+    isOnlineMethod,
+    isVnpay,
+    isZalopay,
+    gatewayLabel,
+    trangThaiThanhToan,
+    isOnlinePaid
+  };
+};
 
 /**
  * Helper: đọc MaBienThe hợp lệ từ payload item
@@ -760,6 +864,7 @@ const createOrder = async (req, res, next) => {
 const getUserOrders = async (req, res, next) => {
   try {
     await ensureOrderDeliveryColumns(pool);
+    await ensureReturnRefundColumns(pool);
     const { MaNguoiDung } = req.user;
     const rawTab = req.query.tab || 'ALL';
     const tabParam = String(rawTab).toUpperCase().trim();
@@ -800,7 +905,8 @@ const getUserOrders = async (req, res, next) => {
           (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
           (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
           'COD'
-        ) AS PhuongThucThanhToan
+        ) AS PhuongThucThanhToan,
+        (SELECT tt.MaTrangThaiThanhToan FROM thanhtoan tt WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1) AS MaTrangThaiThanhToan
       FROM donhang d
       LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
       WHERE d.MaNguoiDung = ?
@@ -911,9 +1017,60 @@ const getUserOrders = async (req, res, next) => {
       });
     });
 
+    const [refundRows] = await pool.query(
+      `SELECT
+         MaPhieuDoiTra,
+         MaDonHang,
+         LoaiYeuCau,
+         LyDo,
+         AnhQRHoanTien,
+         TenNganHang,
+         SoTaiKhoan,
+         ChuTaiKhoan,
+         SoTienHoan,
+         AnhBienLaiHoanTien,
+         TrangThaiHoanTien,
+         MaGiaoDichHoanTien,
+         PhuongThucHoanTien,
+         GhiChuHoanTien,
+         NgayHoanTien,
+         NgayTao
+       FROM phieudoitra
+       WHERE MaDonHang IN (?) AND LoaiYeuCau = 'HuyDonOnline'
+       ORDER BY MaPhieuDoiTra DESC`,
+      [orderIds]
+    );
+
+    const refundMap = new Map();
+    refundRows.forEach((rf) => {
+      if (!refundMap.has(rf.MaDonHang)) {
+        refundMap.set(rf.MaDonHang, {
+          MaPhieuDoiTra: rf.MaPhieuDoiTra,
+          LoaiYeuCau: rf.LoaiYeuCau,
+          LyDo: rf.LyDo,
+          AnhQRHoanTien: rf.AnhQRHoanTien || null,
+          TenNganHang: rf.TenNganHang || null,
+          SoTaiKhoan: rf.SoTaiKhoan || null,
+          ChuTaiKhoan: rf.ChuTaiKhoan || null,
+          SoTienHoan: rf.SoTienHoan !== null && rf.SoTienHoan !== undefined ? Number(rf.SoTienHoan) : null,
+          AnhBienLaiHoanTien: rf.AnhBienLaiHoanTien || null,
+          TrangThaiHoanTien: rf.TrangThaiHoanTien,
+          TrangThai: rf.TrangThaiHoanTien,
+          MaGiaoDichHoanTien: rf.MaGiaoDichHoanTien || null,
+          PhuongThucHoanTien: rf.PhuongThucHoanTien || null,
+          GhiChuHoanTien: rf.GhiChuHoanTien || null,
+          NgayHoanTien: rf.NgayHoanTien || null,
+          NgayTao: rf.NgayTao
+        });
+      }
+    });
+
     const formattedOrders = orders.map((order) => {
-      const pttt = order.PhuongThucThanhToan || 'COD';
-      const isCOD = !pttt.toUpperCase().includes('VNPAY') && !pttt.toUpperCase().includes('VN PAY') && !pttt.toUpperCase().includes('ZALO');
+      const paymentInfo = resolveOrderPaymentInfo(
+        order.PhuongThucThanhToan,
+        order.MaTrangThaiThanhToan,
+        order.TrangThaiDonHang
+      );
       const appliedList = orderVouchersMap.get(order.MaDonHang) || [];
       const soTienGiamDon = appliedList
         .filter((v) => v.NhomVoucher !== 'FreeShip')
@@ -942,8 +1099,11 @@ const getUserOrders = async (req, res, next) => {
         SoTienGiamShip: soTienGiamShip,
         vouchers: appliedList,
         appliedVouchers: appliedList,
-        PhuongThucThanhToan: pttt,
-        isCOD,
+        PhuongThucThanhToan: paymentInfo.pttt,
+        TrangThaiThanhToan: paymentInfo.trangThaiThanhToan,
+        isCOD: paymentInfo.isCOD,
+        isOnlinePaid: paymentInfo.isOnlinePaid,
+        refundRequest: refundMap.get(order.MaDonHang) || null,
         MaShipper: order.MaShipper || null,
         TenShipper: order.TenShipper || null,
         SoDienThoaiShipper: order.SoDienThoaiShipper || null,
@@ -970,6 +1130,7 @@ const getUserOrders = async (req, res, next) => {
 const getOrderDetail = async (req, res, next) => {
   try {
     await ensureOrderDeliveryColumns(pool);
+    await ensureReturnRefundColumns(pool);
     const { MaNguoiDung } = req.user;
     const rawId = req.params.id || req.params.order_id;
     const orderId = parseInt(rawId, 10);
@@ -1004,7 +1165,8 @@ const getOrderDetail = async (req, res, next) => {
            (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
            (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
            'COD'
-         ) AS PhuongThucThanhToan
+         ) AS PhuongThucThanhToan,
+         (SELECT tt.MaTrangThaiThanhToan FROM thanhtoan tt WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1) AS MaTrangThaiThanhToan
        FROM donhang d
        LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
        WHERE d.MaDonHang = ? AND d.MaNguoiDung = ?
@@ -1103,8 +1265,57 @@ const getOrderDetail = async (req, res, next) => {
       .reduce((sum, v) => sum + v.SoTienGiam, 0);
     const finalSoTienGiam = Math.max(Number(order.SoTienGiam || 0), soTienGiamDon + soTienGiamShip);
 
-    const pttt = order.PhuongThucThanhToan || 'COD';
-    const isCOD = !pttt.toUpperCase().includes('VNPAY') && !pttt.toUpperCase().includes('VN PAY') && !pttt.toUpperCase().includes('ZALO');
+    const paymentInfo = resolveOrderPaymentInfo(
+      order.PhuongThucThanhToan,
+      order.MaTrangThaiThanhToan,
+      order.TrangThaiDonHang
+    );
+
+    const [detailRefundRows] = await pool.query(
+      `SELECT
+         MaPhieuDoiTra,
+         MaDonHang,
+         LoaiYeuCau,
+         LyDo,
+         AnhQRHoanTien,
+         TenNganHang,
+         SoTaiKhoan,
+         ChuTaiKhoan,
+         SoTienHoan,
+         AnhBienLaiHoanTien,
+         TrangThaiHoanTien,
+         MaGiaoDichHoanTien,
+         PhuongThucHoanTien,
+         GhiChuHoanTien,
+         NgayHoanTien,
+         NgayTao
+       FROM phieudoitra
+       WHERE MaDonHang = ? AND LoaiYeuCau = 'HuyDonOnline'
+       ORDER BY MaPhieuDoiTra DESC
+       LIMIT 1`,
+      [orderId]
+    );
+    const rf = detailRefundRows[0];
+    const refundRequest = rf
+      ? {
+          MaPhieuDoiTra: rf.MaPhieuDoiTra,
+          LoaiYeuCau: rf.LoaiYeuCau,
+          LyDo: rf.LyDo,
+          AnhQRHoanTien: rf.AnhQRHoanTien || null,
+          TenNganHang: rf.TenNganHang || null,
+          SoTaiKhoan: rf.SoTaiKhoan || null,
+          ChuTaiKhoan: rf.ChuTaiKhoan || null,
+          SoTienHoan: rf.SoTienHoan !== null && rf.SoTienHoan !== undefined ? Number(rf.SoTienHoan) : null,
+          AnhBienLaiHoanTien: rf.AnhBienLaiHoanTien || null,
+          TrangThaiHoanTien: rf.TrangThaiHoanTien,
+          TrangThai: rf.TrangThaiHoanTien,
+          MaGiaoDichHoanTien: rf.MaGiaoDichHoanTien || null,
+          PhuongThucHoanTien: rf.PhuongThucHoanTien || null,
+          GhiChuHoanTien: rf.GhiChuHoanTien || null,
+          NgayHoanTien: rf.NgayHoanTien || null,
+          NgayTao: rf.NgayTao
+        }
+      : null;
 
     return res.status(200).json({
       success: true,
@@ -1127,8 +1338,11 @@ const getOrderDetail = async (req, res, next) => {
         SoTienGiamShip: soTienGiamShip,
         vouchers: appliedList,
         appliedVouchers: appliedList,
-        PhuongThucThanhToan: pttt,
-        isCOD,
+        PhuongThucThanhToan: paymentInfo.pttt,
+        TrangThaiThanhToan: paymentInfo.trangThaiThanhToan,
+        isCOD: paymentInfo.isCOD,
+        isOnlinePaid: paymentInfo.isOnlinePaid,
+        refundRequest,
         MaShipper: order.MaShipper || null,
         TenShipper: order.TenShipper || null,
         SoDienThoaiShipper: order.SoDienThoaiShipper || null,
@@ -1323,15 +1537,20 @@ const reorder = async (req, res, next) => {
 
 /**
  * 5. POST /api/v1/orders/:id/cancel
- * Khách hàng hủy đơn hàng khi ở trạng thái "Chờ xác nhận"
- * - Cập nhật TrangThaiDonHang thành "Đã hủy"
- * - Hoàn trả số lượng TonKho cho sản phẩm trong DB
- * - Nếu sản phẩm đang ở trạng thái 'HetHang' và TonKho > 0 -> chuyển về 'DangBan'
- * - Ghi log biến động vào lichsutonkho với LoaiBienDong = 'HuyDon'
- * - Hoàn lại số lượng voucher nếu có sử dụng
+ * Khách hàng hủy đơn hàng — CHỈ cho phép khi đơn ở trạng thái 'ChoXacNhan':
+ * - Trạng thái 'ChoThanhToan': CHẶN hủy thủ công (tôn trọng cơ chế cron job tự động hủy sau 30 phút).
+ * - Từ 'DaXacNhan' trở đi ('DaXacNhan', 'DangDongGoi', 'ChoGiaoHang', 'DangGiao', 'DaGiao', ...): CHẶN hoàn toàn.
+ * - Phân luồng khi hủy ở 'ChoXacNhan':
+ *   + Trường hợp 1 — Đơn COD hoặc chưa thanh toán Online:
+ *       Hủy đơn ('DaHuy'), hoàn tồn kho biến thể (`sanpham_bienthe.TonKho`), hoàn voucher, KHÔNG tạo yêu cầu hoàn tiền.
+ *   + Trường hợp 2 — Đơn VNPay/ZaloPay ĐÃ THANH TOÁN (`TrangThaiThanhToan === 'DaThanhToan'`):
+ *       Bắt buộc có lý do hủy + thông tin nhận tiền hoàn (Tên ngân hàng + Số tài khoản + Chủ tài khoản HOẶC Ảnh mã VietQR).
+ *       Chuyển đơn sang 'DaHuy', hoàn tồn kho biến thể + voucher, ĐỒNG THỜI tự động tạo yêu cầu hoàn tiền
+ *       (`LoaiYeuCau = 'HuyDonOnline'`, `TrangThaiHoanTien = 'ChoDuyetHoanTien'`) với số tiền bằng tổng tiền đã thanh toán,
+ *       và gửi thông báo ngay cho Admin.
  */
 const cancelOrder = async (req, res, next) => {
-  const connection = await pool.getConnection();
+  let connection;
 
   try {
     const { MaNguoiDung } = req.user;
@@ -1339,21 +1558,38 @@ const cancelOrder = async (req, res, next) => {
     const orderId = Number(id || order_id);
 
     if (!orderId || isNaN(orderId)) {
-      connection.release();
       return res.status(400).json({
         success: false,
         message: 'Mã đơn hàng không hợp lệ'
       });
     }
 
-    // Bắt đầu Transaction và khóa dòng đơn hàng (FOR UPDATE) tránh race condition
+    // Đảm bảo cấu trúc bảng phieudoitra sẵn sàng trước khi mở Transaction
+    const hasVariantCol = await ensureReturnVariantColumn(pool);
+    await ensureReturnRefundColumns(pool);
+
+    connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    // 1. Kiểm tra đơn hàng có tồn tại và thuộc về người dùng không
+    // 1. Kiểm tra đơn hàng tồn tại, thuộc về khách hàng, kèm phương thức & trạng thái thanh toán
     const [orders] = await connection.query(
-      `SELECT MaDonHang, MaNguoiDung, TrangThaiDonHang, MaVoucher 
-       FROM donhang 
-       WHERE MaDonHang = ? AND MaNguoiDung = ?
+      `SELECT
+         d.MaDonHang,
+         d.MaNguoiDung,
+         d.NgayMuaHang,
+         d.TrangThaiDonHang,
+         d.MaVoucher,
+         d.TongTien,
+         d.TenNguoiNhan,
+         d.SoDienThoai,
+         COALESCE(
+           (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
+           (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
+           'COD'
+         ) AS PhuongThucThanhToan,
+         (SELECT tt.MaTrangThaiThanhToan FROM thanhtoan tt WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1) AS MaTrangThaiThanhToan
+       FROM donhang d
+       WHERE d.MaDonHang = ? AND d.MaNguoiDung = ?
        FOR UPDATE`,
       [orderId, MaNguoiDung]
     );
@@ -1361,6 +1597,7 @@ const cancelOrder = async (req, res, next) => {
     if (orders.length === 0) {
       await connection.rollback();
       connection.release();
+      connection = null;
       return res.status(404).json({
         success: false,
         message: 'Không tìm thấy đơn hàng hoặc bạn không có quyền hủy đơn hàng này'
@@ -1369,40 +1606,104 @@ const cancelOrder = async (req, res, next) => {
 
     const order = orders[0];
     const normalizedStatus = normalizeOrderStatus(order.TrangThaiDonHang);
-    const isCancellable =
-      CANCELLABLE_RAW_STATUSES.includes(order.TrangThaiDonHang) ||
-      normalizedStatus === ORDER_STATUS.CHO_THANH_TOAN ||
-      normalizedStatus === ORDER_STATUS.CHO_XAC_NHAN;
 
-    // 2. Kiểm tra trạng thái đơn hàng (cho phép hủy khi đang ở 'ChoThanhToan' hoặc 'ChoXacNhan')
-    if (!isCancellable) {
+    // 2. Phân quyền chặt theo trạng thái: CHỈ trạng thái 'ChoXacNhan' được phép hủy
+    if (normalizedStatus === ORDER_STATUS.CHO_THANH_TOAN) {
       await connection.rollback();
       connection.release();
+      connection = null;
       return res.status(400).json({
         success: false,
-        message: `Chỉ có thể hủy đơn hàng khi đang ở trạng thái chờ thanh toán (${ORDER_STATUS.CHO_THANH_TOAN}) hoặc chờ xác nhận (${ORDER_STATUS.CHO_XAC_NHAN}). Đơn hàng hiện tại: "${order.TrangThaiDonHang}".`
+        message:
+          'Đơn hàng đang ở trạng thái Chờ thanh toán không thể hủy thủ công. Hệ thống sẽ tự động hủy sau 30 phút nếu chưa thanh toán, hoặc bạn có thể bấm "Thanh toán ngay".'
       });
     }
 
-    // 3. Cập nhật TrangThaiDonHang thành 'DaHuy'
+    const isCancellable =
+      CANCELLABLE_RAW_STATUSES.includes(order.TrangThaiDonHang) ||
+      normalizedStatus === ORDER_STATUS.CHO_XAC_NHAN;
+
+    if (!isCancellable) {
+      await connection.rollback();
+      connection.release();
+      connection = null;
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể hủy đơn hàng khi đang ở trạng thái Chờ xác nhận (${ORDER_STATUS.CHO_XAC_NHAN}). Đơn hàng từ Đã xác nhận trở đi không thể hủy (hiện tại: "${order.TrangThaiDonHang}").`
+      });
+    }
+
+    // 3. Phân luồng COD / chưa thanh toán vs Online (VNPay / ZaloPay) đã thanh toán
+    const paymentInfo = resolveOrderPaymentInfo(
+      order.PhuongThucThanhToan,
+      order.MaTrangThaiThanhToan,
+      order.TrangThaiDonHang
+    );
+
+    const body = req.body || {};
+    const lyDo = String(body.lyDo ?? body.LyDo ?? body.reason ?? '').trim();
+    const tenNganHang = String(body.tenNganHang ?? body.TenNganHang ?? body.bankName ?? '').trim();
+    const soTaiKhoan = String(
+      body.soTaiKhoan ?? body.SoTaiKhoan ?? body.bankAccount ?? body.accountNumber ?? ''
+    ).trim();
+    const chuTaiKhoan = String(
+      body.chuTaiKhoan ?? body.ChuTaiKhoan ?? body.accountHolder ?? ''
+    ).trim();
+    const rawQrUrl = String(body.anhQRHoanTien ?? body.AnhQRHoanTien ?? '').trim();
+    const qrFile = req.file || null;
+
+    if (paymentInfo.isOnlinePaid) {
+      if (!lyDo || lyDo.length < 3) {
+        await connection.rollback();
+        connection.release();
+        connection = null;
+        return res.status(400).json({
+          success: false,
+          message: 'Vui lòng nhập lý do hủy đơn hàng (tối thiểu 3 ký tự)'
+        });
+      }
+
+      const hasFullBankInfo = Boolean(tenNganHang && soTaiKhoan && chuTaiKhoan);
+      const hasAnyBankInfo = Boolean(tenNganHang || soTaiKhoan || chuTaiKhoan);
+      const hasQr = Boolean(qrFile || rawQrUrl);
+
+      if (!hasFullBankInfo && !hasQr) {
+        await connection.rollback();
+        connection.release();
+        connection = null;
+        return res.status(400).json({
+          success: false,
+          message: hasAnyBankInfo
+            ? 'Vui lòng nhập đầy đủ cả Tên ngân hàng, Số tài khoản và Chủ tài khoản (hoặc tải lên ảnh mã VietQR) để nhận tiền hoàn'
+            : 'Đơn hàng thanh toán Online đã trả tiền cần cung cấp Thông tin ngân hàng (Tên ngân hàng, Số tài khoản, Chủ tài khoản) hoặc tải lên ảnh mã VietQR nhận hoàn tiền'
+        });
+      }
+    }
+
+    // Upload ảnh mã VietQR lên Cloudinary (nếu khách có tải file lên) sau khi validate hợp lệ
+    let anhQRHoanTien = rawQrUrl || null;
+    if (paymentInfo.isOnlinePaid && qrFile) {
+      const uploadResult = await uploadBufferToCloudinary(qrFile.buffer, 'refunds_qr');
+      anhQRHoanTien = uploadResult?.secure_url || null;
+    }
+
+    // 4. Cập nhật TrangThaiDonHang thành 'DaHuy' (và đồng bộ lichsumuahang)
     await connection.query(
       `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
       [ORDER_STATUS.DA_HUY, orderId]
     );
 
-    // Cập nhật bảng lichsumuahang nếu tồn tại bản ghi của đơn hàng này
     await connection.query(
       `UPDATE lichsumuahang SET TrangThai = ? WHERE MaDonHang = ?`,
       [ORDER_STATUS.DA_HUY, orderId]
     );
 
-    // 4. Lấy chi tiết các sản phẩm trong đơn hàng để hoàn trả kho
+    // 5. Lấy chi tiết các sản phẩm trong đơn hàng để hoàn trả tồn kho biến thể
     const [items] = await connection.query(
-      `SELECT MaSanPham, MaBienThe, SoLuong, DungLuong, MauSac FROM chitietdonhang WHERE MaDonHang = ?`,
+      `SELECT MaSanPham, MaBienThe, SoLuong, DungLuong, MauSac FROM chitietdonhang WHERE MaDonHang = ? ORDER BY MaChiTietDonHang ASC`,
       [orderId]
     );
 
-    // Cộng lại TonKho cho đúng MaBienThe, đồng bộ sanpham.TonKho và ghi log 'HuyDon'
     for (const item of items) {
       await restoreOrderItemStock(connection, {
         maSanPham: item.MaSanPham,
@@ -1415,7 +1716,7 @@ const cancelOrder = async (req, res, next) => {
       });
     }
 
-    // 5. Khôi phục số lượng cho toàn bộ voucher đã áp dụng trong `donhang_voucher` (hoặc fallback `donhang.MaVoucher`)
+    // 6. Khôi phục số lượng cho toàn bộ voucher đã áp dụng trong `donhang_voucher` (hoặc fallback `donhang.MaVoucher`)
     const [usedVouchers] = await connection.query(
       `SELECT MaVoucher FROM donhang_voucher WHERE MaDonHang = ?`,
       [orderId]
@@ -1434,18 +1735,118 @@ const cancelOrder = async (req, res, next) => {
       );
     }
 
+    // 7. TRƯỜNG HỢP 2: Nếu là đơn VNPay/ZaloPay ĐÃ THANH TOÁN -> Tạo yêu cầu hoàn tiền hủy đơn Online
+    let createdRefund = null;
+    const refundAmount = Number(order.TongTien) || 0;
+    const refundChannelLabel = `Hoàn tiền hủy đơn Online (${paymentInfo.gatewayLabel})`;
+
+    if (paymentInfo.isOnlinePaid) {
+      const firstItem = items[0] || null;
+      let refProductId = firstItem?.MaSanPham || null;
+      let refVariantId = firstItem?.MaBienThe || null;
+
+      if (!refProductId) {
+        const [[fallbackProd]] = await connection.query(
+          `SELECT MaSanPham FROM sanpham ORDER BY MaSanPham ASC LIMIT 1`
+        );
+        refProductId = fallbackProd?.MaSanPham || 1;
+      }
+
+      const cancelRefundNote = `Đơn hàng thanh toán ${paymentInfo.gatewayLabel} bị khách hủy ở trạng thái Chờ xác nhận (chưa xuất kho).`;
+
+      const [refundInsert] = hasVariantCol
+        ? await connection.query(
+            `INSERT INTO phieudoitra
+               (MaDonHang, MaSanPham, MaBienThe, MaNguoiDung_User, LoaiYeuCau, LyDo,
+                AnhQRHoanTien, TenNganHang, SoTaiKhoan, ChuTaiKhoan, SoTienHoan,
+                KetQuaKiemDinh, GhiChuKho, TrangThaiHoanTien, PhuongThucHoanTien)
+             VALUES (?, ?, ?, ?, 'HuyDonOnline', ?, ?, ?, ?, ?, ?, 'Dat', ?, 'ChoDuyetHoanTien', ?)`,
+            [
+              orderId,
+              refProductId,
+              refVariantId,
+              MaNguoiDung,
+              lyDo,
+              anhQRHoanTien,
+              tenNganHang || null,
+              soTaiKhoan || null,
+              chuTaiKhoan || null,
+              refundAmount,
+              cancelRefundNote,
+              refundChannelLabel
+            ]
+          )
+        : await connection.query(
+            `INSERT INTO phieudoitra
+               (MaDonHang, MaSanPham, MaNguoiDung_User, LoaiYeuCau, LyDo,
+                AnhQRHoanTien, TenNganHang, SoTaiKhoan, ChuTaiKhoan, SoTienHoan,
+                KetQuaKiemDinh, GhiChuKho, TrangThaiHoanTien, PhuongThucHoanTien)
+             VALUES (?, ?, ?, 'HuyDonOnline', ?, ?, ?, ?, ?, ?, 'Dat', ?, 'ChoDuyetHoanTien', ?)`,
+            [
+              orderId,
+              refProductId,
+              MaNguoiDung,
+              lyDo,
+              anhQRHoanTien,
+              tenNganHang || null,
+              soTaiKhoan || null,
+              chuTaiKhoan || null,
+              refundAmount,
+              cancelRefundNote,
+              refundChannelLabel
+            ]
+          );
+
+      createdRefund = {
+        MaPhieuDoiTra: refundInsert.insertId,
+        MaDonHang: orderId,
+        LoaiYeuCau: 'HuyDonOnline',
+        TrangThai: 'ChoDuyetHoanTien',
+        TrangThaiHoanTien: 'ChoDuyetHoanTien',
+        SoTienHoan: refundAmount,
+        PhuongThucThanhToan: paymentInfo.gatewayLabel,
+        PhuongThucHoanTien: refundChannelLabel,
+        TenNganHang: tenNganHang || null,
+        SoTaiKhoan: soTaiKhoan || null,
+        ChuTaiKhoan: chuTaiKhoan || null,
+        AnhQRHoanTien: anhQRHoanTien || null,
+        LyDo: lyDo
+      };
+    }
+
     await connection.commit();
     connection.release();
+    connection = null;
+
+    // Gửi thông báo ngay cho Admin khi có yêu cầu hoàn tiền hủy đơn Online
+    if (createdRefund) {
+      const orderCode = formatOrderCode(orderId, order.NgayMuaHang || new Date());
+      const bankSummary = tenNganHang && soTaiKhoan
+        ? `${tenNganHang} - STK ${soTaiKhoan}${chuTaiKhoan ? ` (${chuTaiKhoan})` : ''}`
+        : 'Khách đã đính kèm ảnh mã VietQR';
+      await pushNotification({
+        vaiTroNhan: 1,
+        tieuDe: `Hoàn tiền hủy đơn Online (${paymentInfo.gatewayLabel}) — ${orderCode}`,
+        noiDung: `Khách hàng ${order.TenNguoiNhan || 'Khách hàng'} vừa hủy đơn ${orderCode} đã thanh toán qua ${paymentInfo.gatewayLabel}. Số tiền cần hoàn: ${formatVND(refundAmount)}. Tài khoản nhận: ${bankSummary}. Lý do: ${lyDo.length > 120 ? `${lyDo.slice(0, 120)}...` : lyDo}`,
+        loaiThongBao: 'DoiTra',
+        lienKet: '/admin/returns'
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      message: 'Hủy đơn hàng thành công',
+      message: createdRefund
+        ? 'Đã hủy đơn hàng và tạo yêu cầu hoàn tiền thành công. Admin sẽ kiểm tra và chuyển khoản hoàn trả cho bạn trong thời gian sớm nhất.'
+        : 'Hủy đơn hàng thành công',
       data: {
         MaDonHang: orderId,
-        TrangThaiDonHang: ORDER_STATUS.DA_HUY
+        TrangThaiDonHang: ORDER_STATUS.DA_HUY,
+        PhuongThucThanhToan: paymentInfo.pttt,
+        TrangThaiThanhToan: paymentInfo.trangThaiThanhToan,
+        refundCreated: Boolean(createdRefund),
+        refundRequest: createdRefund
       }
     });
-
   } catch (error) {
     if (connection) {
       await connection.rollback();
@@ -1461,6 +1862,7 @@ module.exports = {
   getUserOrders,
   getOrderDetail,
   reorder,
+  handleCancelRefundQrUpload,
   cancelOrder,
   sendInvoiceEmail
 };

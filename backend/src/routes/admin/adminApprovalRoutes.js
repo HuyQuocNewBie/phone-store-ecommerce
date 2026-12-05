@@ -35,11 +35,12 @@ router.get(
   adminApprovalController.getReturnRefunds
 );
 
-// POST /api/v1/admin/returns/:id/refund - Admin xử lý hoàn tiền 2 giai đoạn (Duyệt lệnh & Xác nhận chuyển tiền)
+// POST /api/v1/admin/returns/:id/refund - Admin xử lý hoàn tiền 2 giai đoạn (hỗ trợ upload ảnh biên lai hoàn tiền)
 router.post(
   '/returns/:id/refund',
   verifyToken,
   verifyRole(1, 'Admin'),
+  adminApprovalController.handleRefundReceiptUpload,
   adminApprovalController.confirmReturnRefund
 );
 

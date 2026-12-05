@@ -3,7 +3,8 @@ const { formatOrderCode } = require('../../utils/formatters');
 const { pushNotification } = require('../../utils/notificationHelper');
 const {
   formatVariantLabel,
-  ensureReturnVariantColumn
+  ensureReturnVariantColumn,
+  ensureReturnRefundColumns
 } = require('../../utils/variantStockHelper');
 
 const VALID_INSPECT_RESULTS = ['Dat', 'Loi_KhongDat'];
@@ -197,7 +198,7 @@ const getReturns = async (req, res, next) => {
     const rawFilter = req.query.ketQua ?? req.query.ketQuaKiemDinh ?? req.query.status;
     const filterValue = rawFilter !== undefined && rawFilter !== null ? String(rawFilter).trim() : '';
 
-    let whereClause = '';
+    let whereClause = "WHERE COALESCE(p.LoaiYeuCau, 'DoiTraSauGiao') = 'DoiTraSauGiao'";
     const queryParams = [];
 
     if (filterValue && filterValue.toLowerCase() !== 'all') {
@@ -207,11 +208,12 @@ const getReturns = async (req, res, next) => {
           message: "Tham số lọc ketQua không hợp lệ. Chỉ chấp nhận 'ChoKiemDinh', 'Dat' hoặc 'Loi_KhongDat'"
         });
       }
-      whereClause = 'WHERE p.KetQuaKiemDinh = ?';
+      whereClause += ' AND p.KetQuaKiemDinh = ?';
       queryParams.push(filterValue);
     }
 
     const hasVariantCol = await ensureReturnVariantColumn(pool);
+    await ensureReturnRefundColumns(pool);
     const sql = buildReturnSelectSql(
       hasVariantCol,
       `${whereClause} ORDER BY p.NgayTao DESC, p.MaPhieuDoiTra DESC`

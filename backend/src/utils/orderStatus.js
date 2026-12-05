@@ -34,8 +34,6 @@ const STANDARD_ORDER_FLOW = [
 ];
 
 const CANCELLABLE_RAW_STATUSES = [
-  ORDER_STATUS.CHO_THANH_TOAN,
-  'Chờ thanh toán',
   ORDER_STATUS.CHO_XAC_NHAN,
   'Chờ xác nhận',
   'ChoDuyet',
