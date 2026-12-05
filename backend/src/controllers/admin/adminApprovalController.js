@@ -1245,9 +1245,9 @@ const approveInventoryImport = async (req, res, next) => {
            po.TrangThai,
            po.SoHoaDonNCC,
            po.AnhHoaDonNCC,
-           nsx.TenNhaSanXuat AS TenNhaCungCap
+           ncc.TenNhaCungCap AS TenNhaCungCap
          FROM dondathang_ncc po
-         LEFT JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+         LEFT JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
          WHERE po.MaDonDatHang = ?
          FOR UPDATE`,
         [linkedPoId]
@@ -1715,16 +1715,16 @@ const getImportReceipts = async (req, res, next) => {
          po.GhiChuAdmin AS PO_GhiChuAdmin,
          po.NgayTao AS PO_NgayTao,
          u_po.TaiKhoan AS PO_TenAdminTao,
-         nsx_po.TenNhaSanXuat AS PO_TenNhaCungCap,
-         nsx_po.SoDienThoai AS PO_SoDienThoaiNCC,
-         nsx_po.Email AS PO_EmailNCC
+         ncc_po.TenNhaCungCap AS PO_TenNhaCungCap,
+         ncc_po.SoDienThoai AS PO_SoDienThoaiNCC,
+         ncc_po.Email AS PO_EmailNCC
        FROM phieunhapkho p
        LEFT JOIN nhasanxuat nsx ON p.MaNhaSanXuat = nsx.MaNhaSanXuat
        LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
        LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
        LEFT JOIN nguoidung u_po ON po.MaAdminTao = u_po.MaNguoiDung
-       LEFT JOIN nhasanxuat nsx_po ON po.MaNhaCungCap = nsx_po.MaNhaSanXuat
+       LEFT JOIN nhacungcap ncc_po ON po.MaNhaCungCap = ncc_po.MaNhaCungCap
        ORDER BY p.NgayNhap DESC, p.MaPhieuNhap DESC`
     );
 

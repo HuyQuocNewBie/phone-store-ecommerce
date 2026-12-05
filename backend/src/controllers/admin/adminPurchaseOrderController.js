@@ -562,7 +562,7 @@ const createPurchaseOrder = async (req, res, next) => {
     const totalQty = normalizedItems.reduce((sum, i) => sum + i.SoLuongDat, 0);
     const totalAmount = normalizedItems.reduce((sum, i) => sum + i.SoLuongDat * i.DonGiaNhap, 0);
 
-    // 3. Tìm tài khoản Nhà cung cấp (MaVaiTro = 4) thuộc Nhà cung cấp này & bắn thông báo
+    // 3. Tìm tài khoản Nhà cung cấp (MaVaiTro = 4) thuộc Nhà cung cấp này & bắn thông báo đích danh
     const [supplierAccounts] = await pool.query(
       `SELECT MaNguoiDung, TaiKhoan, Email
        FROM nguoidung
@@ -571,17 +571,38 @@ const createPurchaseOrder = async (req, res, next) => {
     );
 
     const accountNames = supplierAccounts.map((acc) => acc.TaiKhoan).join(', ');
+    const notificationTitle = `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaCungCap}`;
     const notificationContent = supplierAccounts.length > 0
       ? `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap} (${accountNames}): ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`
       : `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap}: ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`;
 
-    const notification = await pushNotification({
-      vaiTroNhan: 4,
-      tieuDe: `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaCungCap}`,
-      noiDung: notificationContent,
-      loaiThongBao: 'KhoVan',
-      lienKet: '/supplier/orders'
-    });
+    let notifications = [];
+    if (supplierAccounts.length > 0) {
+      const results = await Promise.all(
+        supplierAccounts.map((acc) =>
+          pushNotification({
+            vaiTroNhan: 4,
+            maNhaCungCap,
+            maNguoiDungNhan: acc.MaNguoiDung,
+            tieuDe: notificationTitle,
+            noiDung: notificationContent,
+            loaiThongBao: 'KhoVan',
+            lienKet: '/supplier/orders'
+          })
+        )
+      );
+      notifications = results.filter(Boolean);
+    } else {
+      const fallbackNotification = await pushNotification({
+        vaiTroNhan: 4,
+        maNhaCungCap,
+        tieuDe: notificationTitle,
+        noiDung: notificationContent,
+        loaiThongBao: 'KhoVan',
+        lienKet: '/supplier/orders'
+      });
+      if (fallbackNotification) notifications.push(fallbackNotification);
+    }
 
     const variantMap = new Map(existingVariants.map((v) => [Number(v.MaBienThe), v]));
     const createdItems = normalizedItems.map((item) => {
@@ -615,7 +636,7 @@ const createPurchaseOrder = async (req, res, next) => {
         TongGiaTri: totalAmount,
         ChiTiet: createdItems,
         SupplierAccountsNotified: supplierAccounts,
-        NotificationSent: Boolean(notification)
+        NotificationSent: notifications.length > 0
       }
     });
   } catch (error) {

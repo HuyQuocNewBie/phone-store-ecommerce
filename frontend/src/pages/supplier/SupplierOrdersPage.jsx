@@ -873,7 +873,7 @@ const SupplierOrdersPage = () => {
                               <input
                                 type="number"
                                 min="1000"
-                                step="1000"
+                                step="any"
                                 required
                                 value={val}
                                 onChange={(e) =>

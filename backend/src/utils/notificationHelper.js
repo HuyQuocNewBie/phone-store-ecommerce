@@ -2,6 +2,45 @@ const { pool } = require('../../config/db');
 
 const VALID_NOTIFICATION_TYPES = ['DonHang', 'KhoVan', 'DoiTra', 'DanhGia'];
 
+let ensureTargetColumnsPromise = null;
+
+/**
+ * Đảm bảo bảng `thongbao` có các cột phân vùng người nhận (`MaNhaCungCap`, `MaNguoiDungNhan`)
+ * để thông báo cho Nhà cung cấp (MaVaiTro = 4) chỉ gửi đúng đối tác liên quan.
+ */
+const ensureNotificationTargetColumns = async () => {
+  if (!ensureTargetColumnsPromise) {
+    ensureTargetColumnsPromise = (async () => {
+      try {
+        const [cols] = await pool.query('SHOW COLUMNS FROM thongbao');
+        const colNames = new Set(cols.map((c) => c.Field));
+
+        if (!colNames.has('MaNhaCungCap')) {
+          await pool.query(
+            `ALTER TABLE thongbao
+             ADD COLUMN MaNhaCungCap int(11) DEFAULT NULL
+             COMMENT 'Phạm vi Nhà cung cấp nhận thông báo (nếu VaiTroNhan = 4)'
+             AFTER VaiTroNhan`
+          );
+        }
+
+        if (!colNames.has('MaNguoiDungNhan')) {
+          await pool.query(
+            `ALTER TABLE thongbao
+             ADD COLUMN MaNguoiDungNhan int(11) DEFAULT NULL
+             COMMENT 'Tài khoản cụ thể nhận thông báo (nếu nhắm đích user)'
+             AFTER MaNhaCungCap`
+          );
+        }
+      } catch (err) {
+        ensureTargetColumnsPromise = null;
+        console.warn('[notificationHelper] Không thể kiểm tra/bổ sung cột target thongbao:', err.message);
+      }
+    })();
+  }
+  return ensureTargetColumnsPromise;
+};
+
 /**
  * Làm sạch mã ID kỹ thuật (#21, #11, #?...) khỏi tiêu đề và nội dung thông báo hệ thống
  * @param {string|null|undefined} rawText
@@ -48,6 +87,8 @@ const sanitizeNotificationText = (rawText, isTitle = false) => {
  *
  * @param {Object} params
  * @param {number} params.vaiTroNhan - Vai trò nhận thông báo (1: Admin, 3: Nhân viên Kho, 4: Nhà cung cấp, 5: Shipper)
+ * @param {number|null} [params.maNhaCungCap=null] - Phạm vi Nhà cung cấp nhận thông báo (dành cho MaVaiTro = 4)
+ * @param {number|null} [params.maNguoiDungNhan=null] - Mã người dùng nhận thông báo đích danh (nếu có)
  * @param {string} params.tieuDe - Tiêu đề thông báo
  * @param {string} [params.noiDung] - Nội dung chi tiết thông báo
  * @param {'DonHang'|'KhoVan'|'DoiTra'|'DanhGia'} [params.loaiThongBao='DonHang'] - Loại thông báo
@@ -56,6 +97,8 @@ const sanitizeNotificationText = (rawText, isTitle = false) => {
  */
 const pushNotification = async ({
   vaiTroNhan,
+  maNhaCungCap = null,
+  maNguoiDungNhan = null,
   tieuDe,
   noiDung = null,
   loaiThongBao = 'DonHang',
@@ -76,6 +119,8 @@ const pushNotification = async ({
       return null;
     }
 
+    await ensureNotificationTargetColumns();
+
     const sanitizedContent = sanitizeNotificationText(noiDung, false);
     const content = sanitizedContent !== '' ? sanitizedContent : null;
 
@@ -87,15 +132,25 @@ const pushNotification = async ({
         ? String(lienKet).trim()
         : null;
 
+    const parsedSupplierId = Number(maNhaCungCap);
+    const targetSupplierId =
+      Number.isInteger(parsedSupplierId) && parsedSupplierId > 0 ? parsedSupplierId : null;
+
+    const parsedUserId = Number(maNguoiDungNhan);
+    const targetUserId =
+      Number.isInteger(parsedUserId) && parsedUserId > 0 ? parsedUserId : null;
+
     const [result] = await pool.query(
-      `INSERT INTO thongbao (VaiTroNhan, TieuDe, NoiDung, LoaiThongBao, LienKet, DaDoc, NgayTao)
-       VALUES (?, ?, ?, ?, ?, 0, NOW())`,
-      [roleId, title, content, type, link]
+      `INSERT INTO thongbao (VaiTroNhan, MaNhaCungCap, MaNguoiDungNhan, TieuDe, NoiDung, LoaiThongBao, LienKet, DaDoc, NgayTao)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, NOW())`,
+      [roleId, targetSupplierId, targetUserId, title, content, type, link]
     );
 
     return {
       MaThongBao: result.insertId,
       VaiTroNhan: roleId,
+      MaNhaCungCap: targetSupplierId,
+      MaNguoiDungNhan: targetUserId,
       TieuDe: title,
       NoiDung: content,
       LoaiThongBao: type,
@@ -112,5 +167,6 @@ const pushNotification = async ({
 module.exports = {
   pushNotification,
   sanitizeNotificationText,
+  ensureNotificationTargetColumns,
   VALID_NOTIFICATION_TYPES
 };

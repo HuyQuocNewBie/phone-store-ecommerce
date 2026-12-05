@@ -37,12 +37,14 @@ const resolveSupplierContext = async (req, dbConn = pool) => {
        nd.SoDienThoai,
        nd.MaVaiTro,
        nd.MaNhaCungCap,
-       nsx.TenNhaSanXuat AS TenNhaCungCap,
-       nsx.DiaChi AS DiaChiNCC,
-       nsx.SoDienThoai AS SoDienThoaiNCC,
-       nsx.Email AS EmailNCC
+       ncc.TenNhaCungCap AS TenNhaCungCap,
+       ncc.MaSoThue AS MaSoThueNCC,
+       ncc.NguoiLienHe AS NguoiLienHeNCC,
+       ncc.DiaChi AS DiaChiNCC,
+       ncc.SoDienThoai AS SoDienThoaiNCC,
+       ncc.Email AS EmailNCC
      FROM nguoidung nd
-     LEFT JOIN nhasanxuat nsx ON nd.MaNhaCungCap = nsx.MaNhaSanXuat
+     LEFT JOIN nhacungcap ncc ON nd.MaNhaCungCap = ncc.MaNhaCungCap
      WHERE nd.MaNguoiDung = ?
      LIMIT 1`,
     [userId]
@@ -63,12 +65,24 @@ const resolveSupplierContext = async (req, dbConn = pool) => {
     };
   }
 
-  const maNhaCungCap = Number(account.MaNhaCungCap);
-  if (!Number.isInteger(maNhaCungCap) || maNhaCungCap <= 0) {
+  const dbSupplierId = Number(account.MaNhaCungCap);
+  const tokenSupplierId = Number(req.user?.MaNhaCungCap);
+  const maNhaCungCap =
+    Number.isInteger(dbSupplierId) && dbSupplierId > 0
+      ? dbSupplierId
+      : Number.isInteger(tokenSupplierId) && tokenSupplierId > 0
+      ? tokenSupplierId
+      : null;
+
+  if (!maNhaCungCap) {
     return {
       errorStatus: 403,
       errorMessage: 'Tài khoản Nhà cung cấp chưa được liên kết với đơn vị cung ứng (MaNhaCungCap)'
     };
+  }
+
+  if (req.user) {
+    req.user.MaNhaCungCap = maNhaCungCap;
   }
 
   return {
@@ -79,6 +93,8 @@ const resolveSupplierContext = async (req, dbConn = pool) => {
       SoDienThoai: account.SoDienThoai || null,
       MaNhaCungCap: maNhaCungCap,
       TenNhaCungCap: account.TenNhaCungCap || `Nhà cung cấp #${maNhaCungCap}`,
+      MaSoThueNCC: account.MaSoThueNCC || null,
+      NguoiLienHeNCC: account.NguoiLienHeNCC || null,
       DiaChiNCC: account.DiaChiNCC || null,
       SoDienThoaiNCC: account.SoDienThoaiNCC || null,
       EmailNCC: account.EmailNCC || null
@@ -101,14 +117,16 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
        po.GhiChuNCC,
        po.GhiChuAdmin,
        po.NgayTao,
-       nsx.TenNhaSanXuat AS TenNhaCungCap,
-       nsx.SoDienThoai AS SoDienThoaiNCC,
-       nsx.Email AS EmailNCC,
-       nsx.DiaChi AS DiaChiNCC,
+       ncc.TenNhaCungCap AS TenNhaCungCap,
+       ncc.MaSoThue AS MaSoThueNCC,
+       ncc.NguoiLienHe AS NguoiLienHeNCC,
+       ncc.SoDienThoai AS SoDienThoaiNCC,
+       ncc.Email AS EmailNCC,
+       ncc.DiaChi AS DiaChiNCC,
        nd.TaiKhoan AS TenAdminTao,
        nd.Email AS EmailAdminTao
      FROM dondathang_ncc po
-     INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+     INNER JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
      LEFT JOIN nguoidung nd ON po.MaAdminTao = nd.MaNguoiDung
      WHERE po.MaDonDatHang = ? AND po.MaNhaCungCap = ?
      LIMIT 1`,
@@ -177,6 +195,8 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
     MaPO: formatPOCode(row.MaDonDatHang),
     MaNhaCungCap: row.MaNhaCungCap,
     TenNhaCungCap: row.TenNhaCungCap,
+    MaSoThueNCC: row.MaSoThueNCC || null,
+    NguoiLienHeNCC: row.NguoiLienHeNCC || null,
     SoDienThoaiNCC: row.SoDienThoaiNCC || null,
     EmailNCC: row.EmailNCC || null,
     DiaChiNCC: row.DiaChiNCC || null,
@@ -214,7 +234,7 @@ const getSupplierOrders = async (req, res, next) => {
     const rawSearch = String(req.query.search || '').trim().toLowerCase();
 
     const conditions = ['po.MaNhaCungCap = ?'];
-    const params = [supplier.MaNhaCungCap];
+    const params = [req.user.MaNhaCungCap];
 
     if (rawStatus !== 'ALL' && VALID_PO_STATUSES.includes(rawStatus)) {
       conditions.push('po.TrangThai = ?');
@@ -234,14 +254,16 @@ const getSupplierOrders = async (req, res, next) => {
          po.GhiChuNCC,
          po.GhiChuAdmin,
          po.NgayTao,
-         nsx.TenNhaSanXuat AS TenNhaCungCap,
-         nsx.SoDienThoai AS SoDienThoaiNCC,
-         nsx.Email AS EmailNCC,
-         nsx.DiaChi AS DiaChiNCC,
+         ncc.TenNhaCungCap AS TenNhaCungCap,
+         ncc.MaSoThue AS MaSoThueNCC,
+         ncc.NguoiLienHe AS NguoiLienHeNCC,
+         ncc.SoDienThoai AS SoDienThoaiNCC,
+         ncc.Email AS EmailNCC,
+         ncc.DiaChi AS DiaChiNCC,
          nd.TaiKhoan AS TenAdminTao,
          nd.Email AS EmailAdminTao
        FROM dondathang_ncc po
-       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       INNER JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
        LEFT JOIN nguoidung nd ON po.MaAdminTao = nd.MaNguoiDung
        ${whereSql}
        ORDER BY po.NgayTao DESC, po.MaDonDatHang DESC`,
@@ -319,6 +341,8 @@ const getSupplierOrders = async (req, res, next) => {
         MaPO: formatPOCode(row.MaDonDatHang),
         MaNhaCungCap: row.MaNhaCungCap,
         TenNhaCungCap: row.TenNhaCungCap,
+        MaSoThueNCC: row.MaSoThueNCC || null,
+        NguoiLienHeNCC: row.NguoiLienHeNCC || null,
         SoDienThoaiNCC: row.SoDienThoaiNCC || null,
         EmailNCC: row.EmailNCC || null,
         DiaChiNCC: row.DiaChiNCC || null,
@@ -365,7 +389,7 @@ const getSupplierOrders = async (req, res, next) => {
        FROM dondathang_ncc
        WHERE MaNhaCungCap = ?
        GROUP BY TrangThai`,
-      [supplier.MaNhaCungCap]
+      [req.user.MaNhaCungCap]
     );
 
     const summary = {

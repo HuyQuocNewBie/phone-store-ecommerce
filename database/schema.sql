@@ -556,6 +556,8 @@ CREATE TABLE IF NOT EXISTS `banner` (
 CREATE TABLE IF NOT EXISTS `thongbao` (
   `MaThongBao` int(11) NOT NULL AUTO_INCREMENT,
   `VaiTroNhan` int(11) NOT NULL COMMENT '1: Admin, 3: Warehouse Staff, 4: Supplier, 5: Shipper',
+  `MaNhaCungCap` int(11) DEFAULT NULL COMMENT 'Phạm vi Nhà cung cấp nhận thông báo (nếu VaiTroNhan = 4)',
+  `MaNguoiDungNhan` int(11) DEFAULT NULL COMMENT 'Tài khoản cụ thể nhận thông báo (nếu nhắm đích user)',
   `TieuDe` varchar(255) NOT NULL,
   `NoiDung` text DEFAULT NULL,
   `LoaiThongBao` enum('DonHang','KhoVan','DoiTra','DanhGia') NOT NULL,
@@ -563,7 +565,8 @@ CREATE TABLE IF NOT EXISTS `thongbao` (
   `DaDoc` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0: Chưa đọc, 1: Đã đọc',
   `NgayTao` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`MaThongBao`),
-  KEY `idx_thongbao_vaitro_dadoc` (`VaiTroNhan`, `DaDoc`, `NgayTao`)
+  KEY `idx_thongbao_vaitro_dadoc` (`VaiTroNhan`, `DaDoc`, `NgayTao`),
+  KEY `idx_thongbao_ncc_user` (`MaNhaCungCap`, `MaNguoiDungNhan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

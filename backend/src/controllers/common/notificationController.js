@@ -1,5 +1,8 @@
 const { pool } = require('../../../config/db');
-const { sanitizeNotificationText } = require('../../utils/notificationHelper');
+const {
+  sanitizeNotificationText,
+  ensureNotificationTargetColumns
+} = require('../../utils/notificationHelper');
 
 /**
  * Helper trích xuất và chuẩn hóa MaVaiTro từ req.user
@@ -25,11 +28,70 @@ const resolveUserRole = (req) => {
 };
 
 /**
+ * Xác định phạm vi lọc thông báo theo vai trò, userId và MaNhaCungCap (đối với role 4).
+ */
+const resolveNotificationScope = async (req) => {
+  const vaiTroNhan = resolveUserRole(req);
+  if (!vaiTroNhan) return null;
+
+  await ensureNotificationTargetColumns();
+
+  const rawUserId = Number(req.user?.MaNguoiDung || req.user?.id);
+  const maNguoiDung = Number.isInteger(rawUserId) && rawUserId > 0 ? rawUserId : null;
+
+  let maNhaCungCap = null;
+  if (vaiTroNhan === 4) {
+    const rawSupplierId = Number(req.user?.MaNhaCungCap);
+    if (Number.isInteger(rawSupplierId) && rawSupplierId > 0) {
+      maNhaCungCap = rawSupplierId;
+    } else if (maNguoiDung) {
+      const [rows] = await pool.query(
+        `SELECT MaNhaCungCap FROM nguoidung WHERE MaNguoiDung = ? LIMIT 1`,
+        [maNguoiDung]
+      );
+      const dbSupplierId = Number(rows[0]?.MaNhaCungCap);
+      if (Number.isInteger(dbSupplierId) && dbSupplierId > 0) {
+        maNhaCungCap = dbSupplierId;
+      }
+    }
+  }
+
+  const conditions = ['VaiTroNhan = ?'];
+  const params = [vaiTroNhan];
+
+  if (vaiTroNhan === 4) {
+    if (maNhaCungCap) {
+      conditions.push('(MaNhaCungCap IS NULL OR MaNhaCungCap = ?)');
+      params.push(maNhaCungCap);
+    } else {
+      conditions.push('MaNhaCungCap IS NULL');
+    }
+  }
+
+  if (maNguoiDung) {
+    conditions.push('(MaNguoiDungNhan IS NULL OR MaNguoiDungNhan = ?)');
+    params.push(maNguoiDung);
+  } else {
+    conditions.push('MaNguoiDungNhan IS NULL');
+  }
+
+  return {
+    vaiTroNhan,
+    maNguoiDung,
+    maNhaCungCap,
+    whereSql: conditions.join(' AND '),
+    params
+  };
+};
+
+/**
  * Helper format bản ghi thông báo (đồng thời làm sạch các mã ID kỹ thuật #? còn sót)
  */
 const formatNotification = (row) => ({
   MaThongBao: Number(row.MaThongBao),
   VaiTroNhan: Number(row.VaiTroNhan),
+  MaNhaCungCap: row.MaNhaCungCap ? Number(row.MaNhaCungCap) : null,
+  MaNguoiDungNhan: row.MaNguoiDungNhan ? Number(row.MaNguoiDungNhan) : null,
   TieuDe: sanitizeNotificationText(row.TieuDe, true),
   NoiDung: row.NoiDung ? sanitizeNotificationText(row.NoiDung, false) : null,
   LoaiThongBao: row.LoaiThongBao,
@@ -40,13 +102,12 @@ const formatNotification = (row) => ({
 
 /**
  * 1. GET /api/v1/notifications
- * Lấy danh sách thông báo theo req.user.MaVaiTro (sắp xếp mới nhất trước, giới hạn 50 bản ghi)
- * kèm biến unreadCount (số thông báo có DaDoc = 0).
+ * Lấy danh sách thông báo theo req.user.MaVaiTro (và MaNhaCungCap/MaNguoiDung nếu là NCC)
  */
 const getNotifications = async (req, res, next) => {
   try {
-    const vaiTroNhan = resolveUserRole(req);
-    if (!vaiTroNhan) {
+    const scope = await resolveNotificationScope(req);
+    if (!scope) {
       return res.status(403).json({
         success: false,
         message: 'Vai trò người dùng không hợp lệ để xem thông báo nội bộ'
@@ -58,6 +119,8 @@ const getNotifications = async (req, res, next) => {
         `SELECT
            MaThongBao,
            VaiTroNhan,
+           MaNhaCungCap,
+           MaNguoiDungNhan,
            TieuDe,
            NoiDung,
            LoaiThongBao,
@@ -65,16 +128,16 @@ const getNotifications = async (req, res, next) => {
            DaDoc,
            NgayTao
          FROM thongbao
-         WHERE VaiTroNhan = ?
+         WHERE ${scope.whereSql}
          ORDER BY NgayTao DESC, MaThongBao DESC
          LIMIT 50`,
-        [vaiTroNhan]
+        scope.params
       ),
       pool.query(
         `SELECT COUNT(*) AS unreadCount
          FROM thongbao
-         WHERE VaiTroNhan = ? AND DaDoc = 0`,
-        [vaiTroNhan]
+         WHERE ${scope.whereSql} AND DaDoc = 0`,
+        scope.params
       )
     ]);
 
@@ -95,12 +158,12 @@ const getNotifications = async (req, res, next) => {
 
 /**
  * 2. PATCH /api/v1/notifications/:id/read
- * Cập nhật DaDoc = 1 cho 1 thông báo cụ thể thuộc req.user.MaVaiTro.
+ * Cập nhật DaDoc = 1 cho 1 thông báo cụ thể thuộc phạm vi người dùng.
  */
 const markNotificationAsRead = async (req, res, next) => {
   try {
-    const vaiTroNhan = resolveUserRole(req);
-    if (!vaiTroNhan) {
+    const scope = await resolveNotificationScope(req);
+    if (!scope) {
       return res.status(403).json({
         success: false,
         message: 'Vai trò người dùng không hợp lệ'
@@ -116,31 +179,31 @@ const markNotificationAsRead = async (req, res, next) => {
     }
 
     const [existingRows] = await pool.query(
-      `SELECT MaThongBao, VaiTroNhan, TieuDe, NoiDung, LoaiThongBao, LienKet, DaDoc, NgayTao
+      `SELECT MaThongBao, VaiTroNhan, MaNhaCungCap, MaNguoiDungNhan, TieuDe, NoiDung, LoaiThongBao, LienKet, DaDoc, NgayTao
        FROM thongbao
-       WHERE MaThongBao = ? AND VaiTroNhan = ?`,
-      [notificationId, vaiTroNhan]
+       WHERE MaThongBao = ? AND ${scope.whereSql}`,
+      [notificationId, ...scope.params]
     );
 
     if (existingRows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Không tìm thấy thông báo hoặc thông báo không thuộc vai trò của bạn'
+        message: 'Không tìm thấy thông báo hoặc thông báo không thuộc phạm vi của bạn'
       });
     }
 
     await pool.query(
       `UPDATE thongbao
        SET DaDoc = 1
-       WHERE MaThongBao = ? AND VaiTroNhan = ?`,
-      [notificationId, vaiTroNhan]
+       WHERE MaThongBao = ? AND ${scope.whereSql}`,
+      [notificationId, ...scope.params]
     );
 
     const [unreadRows] = await pool.query(
       `SELECT COUNT(*) AS unreadCount
        FROM thongbao
-       WHERE VaiTroNhan = ? AND DaDoc = 0`,
-      [vaiTroNhan]
+       WHERE ${scope.whereSql} AND DaDoc = 0`,
+      scope.params
     );
 
     const updatedNotification = formatNotification({
@@ -161,12 +224,12 @@ const markNotificationAsRead = async (req, res, next) => {
 
 /**
  * 3. PATCH /api/v1/notifications/read-all
- * Cập nhật DaDoc = 1 cho tất cả thông báo thuộc req.user.MaVaiTro.
+ * Cập nhật DaDoc = 1 cho tất cả thông báo thuộc phạm vi người dùng.
  */
 const markAllNotificationsAsRead = async (req, res, next) => {
   try {
-    const vaiTroNhan = resolveUserRole(req);
-    if (!vaiTroNhan) {
+    const scope = await resolveNotificationScope(req);
+    if (!scope) {
       return res.status(403).json({
         success: false,
         message: 'Vai trò người dùng không hợp lệ'
@@ -176,8 +239,8 @@ const markAllNotificationsAsRead = async (req, res, next) => {
     const [result] = await pool.query(
       `UPDATE thongbao
        SET DaDoc = 1
-       WHERE VaiTroNhan = ? AND DaDoc = 0`,
-      [vaiTroNhan]
+       WHERE ${scope.whereSql} AND DaDoc = 0`,
+      scope.params
     );
 
     return res.status(200).json({
@@ -196,12 +259,12 @@ const markAllNotificationsAsRead = async (req, res, next) => {
 
 /**
  * 4. DELETE /api/v1/notifications/:id
- * Xóa 1 thông báo cụ thể thuộc req.user.MaVaiTro.
+ * Xóa 1 thông báo cụ thể thuộc phạm vi người dùng.
  */
 const deleteNotificationById = async (req, res, next) => {
   try {
-    const vaiTroNhan = resolveUserRole(req);
-    if (!vaiTroNhan) {
+    const scope = await resolveNotificationScope(req);
+    if (!scope) {
       return res.status(403).json({
         success: false,
         message: 'Vai trò người dùng không hợp lệ'
@@ -218,22 +281,22 @@ const deleteNotificationById = async (req, res, next) => {
 
     const [result] = await pool.query(
       `DELETE FROM thongbao
-       WHERE MaThongBao = ? AND VaiTroNhan = ?`,
-      [notificationId, vaiTroNhan]
+       WHERE MaThongBao = ? AND ${scope.whereSql}`,
+      [notificationId, ...scope.params]
     );
 
     if (result.affectedRows === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Không tìm thấy thông báo hoặc thông báo không thuộc vai trò của bạn'
+        message: 'Không tìm thấy thông báo hoặc thông báo không thuộc phạm vi của bạn'
       });
     }
 
     const [unreadRows] = await pool.query(
       `SELECT COUNT(*) AS unreadCount
        FROM thongbao
-       WHERE VaiTroNhan = ? AND DaDoc = 0`,
-      [vaiTroNhan]
+       WHERE ${scope.whereSql} AND DaDoc = 0`,
+      scope.params
     );
 
     return res.status(200).json({
@@ -252,12 +315,12 @@ const deleteNotificationById = async (req, res, next) => {
 
 /**
  * 5. DELETE /api/v1/notifications
- * Xóa tất cả thông báo thuộc req.user.MaVaiTro.
+ * Xóa tất cả thông báo thuộc phạm vi người dùng.
  */
 const deleteAllNotifications = async (req, res, next) => {
   try {
-    const vaiTroNhan = resolveUserRole(req);
-    if (!vaiTroNhan) {
+    const scope = await resolveNotificationScope(req);
+    if (!scope) {
       return res.status(403).json({
         success: false,
         message: 'Vai trò người dùng không hợp lệ'
@@ -266,8 +329,8 @@ const deleteAllNotifications = async (req, res, next) => {
 
     const [result] = await pool.query(
       `DELETE FROM thongbao
-       WHERE VaiTroNhan = ?`,
-      [vaiTroNhan]
+       WHERE ${scope.whereSql}`,
+      scope.params
     );
 
     return res.status(200).json({

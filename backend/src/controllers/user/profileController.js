@@ -64,6 +64,7 @@ const getProfile = async (req, res, next) => {
         SoDienThoai,
         DiaChi,
         MaVaiTro,
+        MaNhaCungCap,
         NgayCapNhatMatKhau
       FROM nguoidung
       WHERE MaNguoiDung = ?

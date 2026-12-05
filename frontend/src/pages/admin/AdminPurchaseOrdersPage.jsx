@@ -575,8 +575,8 @@ const AdminPurchaseOrdersPage = () => {
           >
             <option value="">Tất cả Nhà cung cấp</option>
             {suppliers.map((s) => (
-              <option key={s.MaNhaSanXuat} value={s.MaNhaSanXuat}>
-                {s.TenNhaSanXuat}
+              <option key={s.MaNhaCungCap} value={s.MaNhaCungCap}>
+                {s.TenNhaCungCap}
               </option>
             ))}
           </select>

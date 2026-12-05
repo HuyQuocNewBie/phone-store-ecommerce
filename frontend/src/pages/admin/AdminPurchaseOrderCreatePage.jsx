@@ -905,7 +905,7 @@ const AdminPurchaseOrderCreatePage = () => {
                             <input
                               type="number"
                               min={1000}
-                              step={1000}
+                              step="any"
                               required
                               placeholder="Nhập báo giá..."
                               value={item.DonGiaNhap}

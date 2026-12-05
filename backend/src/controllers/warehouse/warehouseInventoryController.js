@@ -916,14 +916,14 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
          po.GhiChuNCC,
          po.GhiChuAdmin,
          po.NgayTao,
-         nsx.TenNhaSanXuat AS TenNhaCungCap,
-         nsx.SoDienThoai AS SoDienThoaiNCC,
-         nsx.Email AS EmailNCC,
-         nsx.DiaChi AS DiaChiNCC,
+         ncc.TenNhaCungCap AS TenNhaCungCap,
+         ncc.SoDienThoai AS SoDienThoaiNCC,
+         ncc.Email AS EmailNCC,
+         ncc.DiaChi AS DiaChiNCC,
          nd.TaiKhoan AS TenAdminTao,
          nd.Email AS EmailAdminTao
        FROM dondathang_ncc po
-       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       INNER JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
        LEFT JOIN nguoidung nd ON po.MaAdminTao = nd.MaNguoiDung
        ${whereSql}
        ORDER BY po.NgayTao DESC, po.MaDonDatHang DESC`,
@@ -1157,9 +1157,9 @@ const receivePurchaseOrder = async (req, res, next) => {
          po.TrangThai,
          po.SoHoaDonNCC,
          po.AnhHoaDonNCC,
-         nsx.TenNhaSanXuat AS TenNhaCungCap
+         ncc.TenNhaCungCap AS TenNhaCungCap
        FROM dondathang_ncc po
-       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       INNER JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
        WHERE po.MaDonDatHang = ?
        FOR UPDATE`,
       [orderId]
@@ -1392,7 +1392,7 @@ const receivePurchaseOrder = async (req, res, next) => {
       : `Kiểm đếm tiếp nhận đơn ${poCode} (HĐ NCC: ${po.SoHoaDonNCC || 'N/A'}) — Nhận ${tongSoLuongThucNhan}/${tongSoLuongDat}, Đạt ${tongSoLuongDatYeuCau}, Lỗi ${tongSoLuongLoi}`;
 
     const [phieuResult] = await connection.query(
-      `INSERT INTO phieunhapkho (MaDonDatHang, MaNhaSanXuat, MaNguoiDung, TongTienNhap, GhiChu, TrangThai)
+      `INSERT INTO phieunhapkho (MaDonDatHang, MaNhaCungCap, MaNguoiDung, TongTienNhap, GhiChu, TrangThai)
        VALUES (?, ?, ?, ?, ?, 'ChoDuyet')`,
       [orderId, po.MaNhaCungCap, userId, tongTienNhap, autoSummaryNote]
     );

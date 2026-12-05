@@ -45,7 +45,8 @@ const login = async (req, res, next) => {
     const payload = {
       MaNguoiDung: user.MaNguoiDung,
       MaVaiTro: user.MaVaiTro,
-      TaiKhoan: user.TaiKhoan
+      TaiKhoan: user.TaiKhoan,
+      ...(user.MaNhaCungCap ? { MaNhaCungCap: user.MaNhaCungCap } : {})
     };
 
     // Tạo Access Token & Refresh Token
@@ -107,7 +108,8 @@ const refreshToken = async (req, res, next) => {
     const payload = {
       MaNguoiDung: decoded.MaNguoiDung,
       MaVaiTro: decoded.MaVaiTro,
-      TaiKhoan: decoded.TaiKhoan
+      TaiKhoan: decoded.TaiKhoan,
+      ...(decoded.MaNhaCungCap ? { MaNhaCungCap: decoded.MaNhaCungCap } : {})
     };
 
     const newAccessToken = jwt.sign(
