@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -60,6 +61,7 @@ const ZaloCallbackPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, setToken, setUser } = useAuth();
+  const { fetchCart } = useCart();
 
   const [status, setStatus] = useState('processing'); // 'processing' | 'success' | 'error'
   const [errorMessage, setErrorMessage] = useState('');
@@ -154,44 +156,30 @@ const ZaloCallbackPage = () => {
           localStorage.setItem('refreshToken', resData.refreshToken);
         }
 
-        // Gọi hàm login(user, token) từ useAuth() (AuthContext) để trigger Navbar re-render lại State đã đăng nhập
+        // Gọi hàm login(user, token) từ useAuth() (AuthContext) — đồng thời tự xử lý smartzone_pending_cart
+        let loginRes = null;
         if (typeof login === 'function') {
-          await login(user, token);
+          loginRes = await login(user, token);
         } else {
           if (setToken) setToken(token);
           if (setUser) setUser(user);
         }
 
+        // Đồng bộ lại giỏ hàng ngay sau khi đăng nhập & thêm pending cart
+        await fetchCart(token);
+
         // 3. Đăng nhập thành công
         setStatus('success');
 
-        const roleId = getRoleFromAuth(user, token);
+        const pendingCart = loginRes?.pendingCart || null;
         let redirectTarget = getRedirectPathByRole(user, token);
 
-        // Khôi phục hành vi mua ngay / thêm vào giỏ hàng nếu là Khách hàng (MaVaiTro === 2)
-        const intentRaw = sessionStorage.getItem('cart_action_intent');
-        if (intentRaw && (roleId === 2 || roleId === null)) {
-          try {
-            const intent = JSON.parse(intentRaw);
-            sessionStorage.removeItem('cart_action_intent');
-
-            await api.post('/cart/items', {
-              MaSanPham: intent.product_id || intent.MaSanPham,
-              SoLuong: intent.quantity || intent.SoLuong || 1,
-              DungLuong: intent.DungLuong || intent.variant?.DungLuong || null,
-              MauSac: intent.MauSac || intent.variant?.MauSac || null,
-            });
-
-            if (intent.action_type === 'buy_now') {
-              redirectTarget = '/checkout';
-            } else if (intent.redirect_back) {
-              redirectTarget = intent.redirect_back;
-            }
-          } catch (e) {
-            console.warn('Lỗi xử lý cart_action_intent:', e);
+        if (pendingCart?.processed) {
+          if (pendingCart.success && pendingCart.action === 'buy_now') {
+            redirectTarget = '/checkout';
+          } else if (pendingCart.returnUrl) {
+            redirectTarget = pendingCart.returnUrl;
           }
-        } else if (intentRaw) {
-          sessionStorage.removeItem('cart_action_intent');
         }
 
         // Nếu mở dưới dạng popup -> Báo cho tab cha và đóng popup
@@ -202,6 +190,7 @@ const ZaloCallbackPage = () => {
               user,
               token,
               redirectTarget,
+              pendingCart,
             },
             window.location.origin
           );
@@ -209,10 +198,22 @@ const ZaloCallbackPage = () => {
             window.close();
           }, 600);
         } else {
-          // Tiến hành chuyển hướng theo đúng vai trò MaVaiTro
-          toast.success(`Đăng nhập Zalo thành công! Chào mừng ${user?.TaiKhoan || 'bạn'}.`, {
-            id: 'login-toast',
-          });
+          // Tiến hành chuyển hướng theo đúng vai trò hoặc pending cart
+          if (pendingCart?.processed && pendingCart?.success) {
+            toast.success('Đã tự động thêm sản phẩm vào giỏ hàng của bạn', {
+              id: 'login-toast',
+              duration: 3500,
+            });
+          } else if (pendingCart?.processed && !pendingCart?.success) {
+            toast.error(
+              pendingCart.message || 'Không thể tự động thêm sản phẩm vào giỏ hàng.',
+              { id: 'pending-cart-error', duration: 4000 }
+            );
+          } else {
+            toast.success(`Đăng nhập Zalo thành công! Chào mừng ${user?.TaiKhoan || 'bạn'}.`, {
+              id: 'login-toast',
+            });
+          }
           navigate(redirectTarget, { replace: true });
         }
       } catch (err) {
@@ -235,7 +236,7 @@ const ZaloCallbackPage = () => {
     };
 
     handleCallback();
-  }, [location, login, navigate, setToken, setUser]);
+  }, [location, login, fetchCart, navigate, setToken, setUser]);
 
   return (
     <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">

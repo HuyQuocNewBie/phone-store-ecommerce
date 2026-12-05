@@ -135,14 +135,18 @@ const HomePage = () => {
 
   // Lưu ý định hành động và chuyển đến đăng nhập
   const saveIntentAndRedirectToLogin = (product, actionType) => {
-    const intent = {
-      product_id: product.MaSanPham,
-      quantity: 1,
-      action_type: actionType,
-      product_name: product.TenSanPham,
-      redirect_back: '/',
+    const pendingCart = {
+      MaSanPham: product.MaSanPham,
+      MaBienThe: product.MaBienThe || null,
+      SoLuong: 1,
+      DungLuong: product.DungLuong || null,
+      MauSac: product.MauSac || null,
+      TenSanPham: product.TenSanPham,
+      action: actionType,
+      returnUrl: window.location.pathname,
     };
-    sessionStorage.setItem('cart_action_intent', JSON.stringify(intent));
+    localStorage.setItem('smartzone_pending_cart', JSON.stringify(pendingCart));
+    sessionStorage.removeItem('cart_action_intent');
     toast('Vui lòng đăng nhập để tiếp tục', { icon: '🔐', id: 'login-required', duration: 2500 });
     navigate('/login');
   };

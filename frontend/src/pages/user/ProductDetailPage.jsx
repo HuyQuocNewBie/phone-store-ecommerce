@@ -46,7 +46,7 @@ import { useWishlist } from "../../context/WishlistContext";
 import SpecDrawer from "../../components/user/SpecDrawer";
 import ReviewSection from "../../components/user/ReviewSection";
 
-const SESSION_INTENT_KEY = "cart_action_intent";
+const PENDING_CART_KEY = "smartzone_pending_cart";
 
 const formatVND = (price) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price || 0);
@@ -711,24 +711,18 @@ const ProductDetailPage = () => {
   };
 
   const saveIntentAndRedirectToLogin = (actionType) => {
-    const intent = {
-      product_id: product.MaSanPham,
+    const pendingCart = {
       MaSanPham: product.MaSanPham,
       MaBienThe: selectedVariant?.MaBienThe || null,
-      variant: {
-        MaBienThe: selectedVariant?.MaBienThe || null,
-        DungLuong: selectedStorage,
-        MauSac: selectedColor,
-      },
-      DungLuong: selectedStorage,
-      MauSac: selectedColor,
-      quantity,
       SoLuong: quantity,
-      action_type: actionType,
-      product_name: product.TenSanPham,
-      redirect_back: `/products/${id}`,
+      DungLuong: selectedStorage || product?.DungLuong || null,
+      MauSac: selectedColor || product?.MauSac || null,
+      TenSanPham: product.TenSanPham,
+      action: actionType, // 'add_to_cart' | 'buy_now'
+      returnUrl: window.location.pathname,
     };
-    sessionStorage.setItem(SESSION_INTENT_KEY, JSON.stringify(intent));
+    localStorage.setItem(PENDING_CART_KEY, JSON.stringify(pendingCart));
+    sessionStorage.removeItem("cart_action_intent");
     toast("Vui lòng đăng nhập để tiếp tục", { icon: "🔐", id: "login-required", duration: 2500 });
     navigate("/login");
   };

@@ -14,23 +14,36 @@ export const CartProvider = ({ children }) => {
 
   /**
    * Lấy danh sách giỏ hàng từ API
+   * Hỗ trợ truyền overrideToken để đồng bộ ngay sau login trước khi React kịp re-render isAuthenticated
    */
-  const fetchCart = useCallback(async () => {
-    if (!isAuthenticated) {
+  const fetchCart = useCallback(async (overrideToken = null) => {
+    const activeToken =
+      overrideToken ||
+      localStorage.getItem('token') ||
+      localStorage.getItem('accessToken');
+
+    if (!isAuthenticated && !activeToken) {
       setCartItems([]);
-      return;
+      return [];
     }
     try {
       setCartLoading(true);
-      const res = await api.get('/cart');
+      const config = activeToken
+        ? { headers: { Authorization: `Bearer ${activeToken}` } }
+        : undefined;
+      const res = await api.get('/cart', config);
       if (res.data?.success) {
         const raw = res.data.data;
         // API trả về mảng trực tiếp hoặc trong items
         const items = Array.isArray(raw) ? raw : (raw?.items || []);
-        setCartItems(items.map(item => ({ ...item, id: item.MaGioHang })));
+        const mappedItems = items.map(item => ({ ...item, id: item.MaGioHang }));
+        setCartItems(mappedItems);
+        return mappedItems;
       }
+      return [];
     } catch (err) {
       console.error('CartContext: fetchCart error', err);
+      return [];
     } finally {
       setCartLoading(false);
     }

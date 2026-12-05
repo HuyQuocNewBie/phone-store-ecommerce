@@ -165,14 +165,18 @@ const ComparePage = () => {
 
   const handleAddToCart = async (product) => {
     if (!isAuthenticated) {
-      const intent = {
-        product_id: product.MaSanPham,
-        quantity: 1,
-        action_type: 'add_to_cart',
-        product_name: product.TenSanPham,
-        redirect_back: window.location.pathname + window.location.search,
+      const pendingCart = {
+        MaSanPham: product.MaSanPham,
+        MaBienThe: product.MaBienThe || null,
+        SoLuong: 1,
+        DungLuong: product.DungLuong || null,
+        MauSac: product.MauSac || null,
+        TenSanPham: product.TenSanPham,
+        action: 'add_to_cart',
+        returnUrl: window.location.pathname + window.location.search,
       };
-      sessionStorage.setItem('cart_action_intent', JSON.stringify(intent));
+      localStorage.setItem('smartzone_pending_cart', JSON.stringify(pendingCart));
+      sessionStorage.removeItem('cart_action_intent');
       toast('Vui lòng đăng nhập để tiếp tục', { icon: '🔐', id: 'login-required', duration: 2500 });
       navigate('/login');
       return;

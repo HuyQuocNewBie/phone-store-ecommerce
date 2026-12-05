@@ -4,6 +4,9 @@ import useIdleTimer from '../hooks/useIdleTimer';
 
 const AuthContext = createContext(null);
 
+export const PENDING_CART_STORAGE_KEY = 'smartzone_pending_cart';
+const LEGACY_INTENT_SESSION_KEY = 'cart_action_intent';
+
 const decodeJwtPayload = (jwtToken) => {
   if (!jwtToken || typeof jwtToken !== 'string') return null;
   const parts = jwtToken.split('.');
@@ -205,6 +208,96 @@ export const AuthProvider = ({ children }) => {
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
+   * Xử lý sản phẩm đang chờ thêm vào giỏ hàng (smartzone_pending_cart) ngay khi đăng nhập thành công
+   * Chạy TRƯỚC khi bật isAuthenticated / điều hướng rời trang Login để DB luôn có sẵn sản phẩm
+   */
+  const processPendingCart = useCallback(async (validToken, userData) => {
+    if (!validToken) return null;
+
+    const rawLocal = localStorage.getItem(PENDING_CART_STORAGE_KEY);
+    const rawLegacy = sessionStorage.getItem(LEGACY_INTENT_SESSION_KEY);
+    const rawPending = rawLocal || rawLegacy;
+    if (!rawPending) return null;
+
+    // Xóa ngay lập tức để tránh gửi trùng 2 lần (StrictMode / popup callback)
+    localStorage.removeItem(PENDING_CART_STORAGE_KEY);
+    sessionStorage.removeItem(LEGACY_INTENT_SESSION_KEY);
+
+    // Chỉ tự động thêm giỏ hàng cho tài khoản Khách hàng (MaVaiTro === 2 hoặc null)
+    const decoded = decodeJwtPayload(validToken);
+    const tokenRole =
+      decoded?.MaVaiTro !== undefined && decoded?.MaVaiTro !== null && !Number.isNaN(Number(decoded.MaVaiTro))
+        ? Number(decoded.MaVaiTro)
+        : null;
+    const userRole =
+      userData?.MaVaiTro !== undefined && userData?.MaVaiTro !== null && !Number.isNaN(Number(userData.MaVaiTro))
+        ? Number(userData.MaVaiTro)
+        : null;
+    const effectiveRole = tokenRole !== null ? tokenRole : userRole;
+
+    if (effectiveRole !== null && effectiveRole !== 2) {
+      return null;
+    }
+
+    try {
+      const pending = JSON.parse(rawPending);
+      const maSanPham = pending.MaSanPham || pending.product_id || null;
+      const maBienThe = pending.MaBienThe ?? pending.variant_id ?? pending.variant?.MaBienThe ?? null;
+      const soLuong = Number(pending.SoLuong ?? pending.quantity ?? 1) || 1;
+      const dungLuong = pending.DungLuong || pending.variant?.DungLuong || null;
+      const mauSac = pending.MauSac || pending.variant?.MauSac || null;
+      const action = pending.action || pending.action_type || 'add_to_cart';
+      const returnUrl = pending.returnUrl || pending.redirect_back || '/';
+      const productName = pending.TenSanPham || pending.product_name || '';
+
+      if (!maSanPham && !maBienThe) {
+        return null;
+      }
+
+      const res = await api.post(
+        '/cart/items',
+        {
+          MaSanPham: maSanPham,
+          MaBienThe: maBienThe,
+          SoLuong: soLuong,
+          DungLuong: dungLuong,
+          MauSac: mauSac,
+        },
+        {
+          headers: { Authorization: `Bearer ${validToken}` },
+        }
+      );
+
+      return {
+        processed: true,
+        success: Boolean(res.data?.success),
+        action,
+        returnUrl,
+        productName,
+        message: res.data?.message || '',
+      };
+    } catch (err) {
+      let fallbackAction = 'add_to_cart';
+      let fallbackReturnUrl = '/';
+      try {
+        const parsed = JSON.parse(rawPending);
+        fallbackAction = parsed.action || parsed.action_type || 'add_to_cart';
+        fallbackReturnUrl = parsed.returnUrl || parsed.redirect_back || '/';
+      } catch {
+        // ignore JSON error
+      }
+      console.warn('Lỗi tự động thêm smartzone_pending_cart sau đăng nhập:', err);
+      return {
+        processed: true,
+        success: false,
+        action: fallbackAction,
+        returnUrl: fallbackReturnUrl,
+        message: err.response?.data?.message || 'Không thể tự động thêm sản phẩm vào giỏ hàng.',
+      };
+    }
+  }, []);
+
+  /**
    * Đăng nhập - gọi API POST /auth/login hoặc nhận trực tiếp (user, token) từ OAuth callback
    * @param {string|Object} TaiKhoan - Tên tài khoản hoặc Object user nếu gọi từ OAuth callback
    * @param {string} MatKhau - Mật khẩu hoặc jwt token nếu gọi từ OAuth callback
@@ -218,12 +311,18 @@ export const AuthProvider = ({ children }) => {
       const userData = normalizeUserData(rawUserData);
 
       if (validToken) {
-        setToken(validToken);
         localStorage.setItem('token', validToken);
         localStorage.setItem('accessToken', validToken);
       }
-      setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
+
+      // Xử lý giỏ hàng chờ TRƯỚC khi cập nhật state isAuthenticated để CartContext fetch ra đúng dữ liệu mới nhất
+      const pendingCart = await processPendingCart(validToken, userData);
+
+      if (validToken) {
+        setToken(validToken);
+      }
+      setUser(userData);
 
       try {
         await syncProfile(validToken);
@@ -231,7 +330,7 @@ export const AuthProvider = ({ children }) => {
         console.warn('Lỗi syncProfile trong login:', err);
       }
 
-      return { success: true, user: userData, token: validToken };
+      return { success: true, user: userData, token: validToken, pendingCart };
     }
 
     setLoading(true);
@@ -247,22 +346,28 @@ export const AuthProvider = ({ children }) => {
       const validToken = accessToken || data.token;
       let userData = normalizeUserData(rawUserData);
 
-      // Lưu token và user vào state & localStorage
+      // Lưu token và user vào localStorage trước
       if (validToken) {
-        setToken(validToken);
         localStorage.setItem('token', validToken);
         localStorage.setItem('accessToken', validToken);
       }
       if (refreshToken) {
         localStorage.setItem('refreshToken', refreshToken);
       }
-      setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
+
+      // Xử lý giỏ hàng chờ TRƯỚC khi bật isAuthenticated / điều hướng rời trang Login
+      const pendingCart = await processPendingCart(validToken, userData);
+
+      if (validToken) {
+        setToken(validToken);
+      }
+      setUser(userData);
 
       // Đồng bộ profile & địa chỉ mặc định
       const syncedUser = await syncProfile(validToken);
 
-      return { success: true, user: syncedUser || userData, token: validToken };
+      return { success: true, user: syncedUser || userData, token: validToken, pendingCart };
     } catch (err) {
       const message =
         err.response?.data?.message || 'Đăng nhập thất bại. Vui lòng thử lại.';
@@ -277,7 +382,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [syncProfile]);
+  }, [syncProfile, processPendingCart]);
 
   /**
    * Đăng nhập với Google OAuth Access Token
@@ -297,22 +402,28 @@ export const AuthProvider = ({ children }) => {
       const validToken = accessToken || data.token;
       let userData = normalizeUserData(rawUserData);
 
-      // Cập nhật ngay AuthContext và localStorage
+      // Lưu vào localStorage trước
       if (validToken) {
-        setToken(validToken);
         localStorage.setItem('token', validToken);
         localStorage.setItem('accessToken', validToken);
       }
       if (refreshToken) {
         localStorage.setItem('refreshToken', refreshToken);
       }
-      setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
+
+      // Xử lý giỏ hàng chờ TRƯỚC khi bật isAuthenticated / điều hướng rời trang Login
+      const pendingCart = await processPendingCart(validToken, userData);
+
+      if (validToken) {
+        setToken(validToken);
+      }
+      setUser(userData);
 
       // Đồng bộ profile và địa chỉ mặc định từ Sổ địa chỉ (LaMacDinh = 1)
       const syncedUser = await syncProfile(validToken);
 
-      return { success: true, user: syncedUser || userData, token: validToken };
+      return { success: true, user: syncedUser || userData, token: validToken, pendingCart };
     } catch (err) {
       const message =
         err.response?.data?.message || 'Đăng nhập Google thất bại. Vui lòng thử lại.';
@@ -321,7 +432,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [syncProfile]);
+  }, [syncProfile, processPendingCart]);
 
   /**
    * Đăng nhập với Zalo OAuth (Access Token hoặc Code + CodeVerifier)
@@ -350,22 +461,28 @@ export const AuthProvider = ({ children }) => {
       const validToken = data.token || data.accessToken;
       let userData = normalizeUserData(rawUserData);
 
-      // Cập nhật ngay AuthContext và localStorage
+      // Lưu vào localStorage trước
       if (validToken) {
-        setToken(validToken);
         localStorage.setItem('token', validToken);
         localStorage.setItem('accessToken', validToken);
       }
       if (refreshToken) {
         localStorage.setItem('refreshToken', refreshToken);
       }
-      setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
+
+      // Xử lý giỏ hàng chờ TRƯỚC khi bật isAuthenticated / điều hướng rời trang Login
+      const pendingCart = await processPendingCart(validToken, userData);
+
+      if (validToken) {
+        setToken(validToken);
+      }
+      setUser(userData);
 
       // Đồng bộ profile và địa chỉ mặc định từ Sổ địa chỉ (LaMacDinh = 1)
       const syncedUser = await syncProfile(validToken);
 
-      return { success: true, user: syncedUser || userData, token: validToken };
+      return { success: true, user: syncedUser || userData, token: validToken, pendingCart };
     } catch (err) {
       const message =
         err.response?.data?.message || 'Đăng nhập Zalo thất bại. Vui lòng thử lại.';
@@ -374,7 +491,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [syncProfile]);
+  }, [syncProfile, processPendingCart]);
 
   /**
    * Đăng xuất - xóa toàn bộ thông tin xác thực

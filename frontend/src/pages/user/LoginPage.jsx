@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate, Link, useLocation } from 'react-router-dom';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
 import { GoogleReCaptchaProvider, useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
@@ -82,10 +83,12 @@ const getRedirectPathByRole = (userData, jwtToken) => {
 const LoginPageContent = () => {
   // ── 1. Context & Navigation Hooks ──────────────────────────────────────────
   const { login, loginWithGoogle, loginWithZalo, setToken, setUser, loading, error, isAuthenticated, user, token } = useAuth();
+  const { fetchCart } = useCart();
   const googleReCaptcha = useGoogleReCaptcha();
   const executeRecaptcha = googleReCaptcha?.executeRecaptcha;
   const navigate = useNavigate();
   const location = useLocation();
+  const isHandlingAuthRef = useRef(false);
 
   // ── 2. State Hooks ──────────────────────────────────────────────────────────
   // Form State
@@ -104,14 +107,52 @@ const LoginPageContent = () => {
   const [isZaloLoading, setIsZaloLoading] = useState(false);
 
   // ── 3. Third-party Auth Hooks ───────────────────────────────────────────────
+  // Hoàn tất đồng bộ giỏ hàng và điều hướng sau khi đăng nhập thành công
+  const completePostLoginNavigation = async (
+    { user: authUser, token: authToken, pendingCart },
+    defaultSuccessMessage
+  ) => {
+    // Luôn đồng bộ lại CartContext từ DB TRƯỚC KHI rời trang Login để badge Header cập nhật ngay lập tức
+    await fetchCart(authToken);
+
+    const dest = getRedirectPathByRole(authUser, authToken);
+
+    if (pendingCart?.processed) {
+      if (pendingCart.success) {
+        toast.success('Đã tự động thêm sản phẩm vào giỏ hàng của bạn', {
+          id: 'login-toast',
+          duration: 3500,
+        });
+        if (pendingCart.action === 'buy_now') {
+          navigate('/checkout', { replace: true });
+        } else {
+          navigate(pendingCart.returnUrl || '/', { replace: true });
+        }
+        return;
+      }
+
+      toast.error(
+        pendingCart.message || 'Không thể tự động thêm sản phẩm vào giỏ hàng.',
+        { id: 'pending-cart-error', duration: 4000 }
+      );
+      navigate(pendingCart.returnUrl || dest, { replace: true });
+      return;
+    }
+
+    toast.success(defaultSuccessMessage, { id: 'login-toast' });
+    navigate(dest, { replace: true });
+  };
+
   // Google OAuth Login Hook
   const handleGoogleLogin = useGoogleLogin({
     scope: 'openid profile email',
     onSuccess: async (tokenResponse) => {
+      isHandlingAuthRef.current = true;
       setIsGoogleLoading(true);
       try {
         let userData;
         let jwtToken;
+        let pendingCart = null;
         if (typeof loginWithGoogle === 'function') {
           const res = await loginWithGoogle(tokenResponse.access_token);
           if (!res.success) {
@@ -120,6 +161,7 @@ const LoginPageContent = () => {
           }
           userData = res.user;
           jwtToken = res.token;
+          pendingCart = res.pendingCart || null;
         } else {
           const response = await api.post('/auth/google', {
             accessToken: tokenResponse.access_token,
@@ -138,53 +180,17 @@ const LoginPageContent = () => {
           }
         }
 
-        toast.success(`Đăng nhập Google thành công! Chào mừng ${userData?.TaiKhoan || 'bạn'}.`, {
-          id: 'login-toast',
-        });
-
-        const roleId = getRoleFromAuth(userData, jwtToken);
-
-        // Khôi phục hành vi mua ngay / thêm vào giỏ hàng nếu là Khách hàng (MaVaiTro === 2)
-        const intentRaw = sessionStorage.getItem('cart_action_intent');
-        if (intentRaw && (roleId === 2 || roleId === null)) {
-          try {
-            const intent = JSON.parse(intentRaw);
-            sessionStorage.removeItem('cart_action_intent');
-
-            await api.post('/cart/items', {
-              MaSanPham: intent.product_id || intent.MaSanPham,
-              SoLuong: intent.quantity || intent.SoLuong || 1,
-              DungLuong: intent.DungLuong || intent.variant?.DungLuong || null,
-              MauSac: intent.MauSac || intent.variant?.MauSac || null,
-            });
-
-            if (intent.action_type === 'buy_now') {
-              toast.success('Đang chuyển đến trang thanh toán...', { id: 'login-toast' });
-              navigate('/checkout', { replace: true });
-              return;
-            } else {
-              toast.success(
-                `Đã thêm "${intent.product_name || 'sản phẩm'}" vào giỏ hàng.`,
-                { id: 'login-toast', duration: 4000 }
-              );
-              navigate(intent.redirect_back || '/', { replace: true });
-              return;
-            }
-          } catch {
-            // fallback nếu thêm giỏ hàng lỗi
-          }
-        } else if (intentRaw) {
-          sessionStorage.removeItem('cart_action_intent');
-        }
-
-        const dest = getRedirectPathByRole(userData, jwtToken);
-        navigate(dest, { replace: true });
+        await completePostLoginNavigation(
+          { user: userData, token: jwtToken, pendingCart },
+          `Đăng nhập Google thành công! Chào mừng ${userData?.TaiKhoan || 'bạn'}.`
+        );
       } catch (err) {
         console.error('Lỗi khi đăng nhập Google:', err);
         const errMsg =
           err.response?.data?.message || 'Đăng nhập Google thất bại. Vui lòng thử lại.';
         toast.error(errMsg, { id: 'login-toast' });
       } finally {
+        isHandlingAuthRef.current = false;
         setIsGoogleLoading(false);
       }
     },
@@ -266,7 +272,14 @@ const LoginPageContent = () => {
   }, []);
 
   // ── 5. Early Return (Đảm bảo đặt SAU TOÀN BỘ khai báo Hook) ────────────────
-  if (isAuthenticated) {
+  // Không redirect sớm khi đang trong luồng xử lý login + đồng bộ smartzone_pending_cart + fetchCart()
+  if (
+    isAuthenticated &&
+    !isSubmitting &&
+    !isGoogleLoading &&
+    !isZaloLoading &&
+    !isHandlingAuthRef.current
+  ) {
     const dest = getRedirectPathByRole(user, token);
     return <Navigate to={dest} replace />;
   }
@@ -316,94 +329,65 @@ const LoginPageContent = () => {
       return;
     }
 
+    isHandlingAuthRef.current = true;
     setIsSubmitting(true);
 
-    // Kích hoạt executeRecaptcha('login') để lấy recaptchaToken
-    let recaptchaToken = '';
-    if (typeof executeRecaptcha === 'function') {
-      try {
-        recaptchaToken = await executeRecaptcha('login');
-      } catch (recaptchaErr) {
-        console.error('Lỗi khi thực thi executeRecaptcha:', recaptchaErr);
-      }
-    } else if (typeof window.grecaptcha?.execute === 'function') {
-      try {
-        recaptchaToken = await window.grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: 'login' });
-      } catch (recaptchaErr) {
-        console.error('Lỗi khi thực thi window.grecaptcha:', recaptchaErr);
-      }
-    }
-
-    const result = await login(form.TaiKhoan.trim(), form.MatKhau, recaptchaToken);
-    setIsSubmitting(false);
-
-    if (result.success) {
-      localStorage.removeItem('login_failed_attempts');
-      localStorage.removeItem('login_lockout_until');
-
-      const roleId = getRoleFromAuth(result.user, result.token);
-      const dest = getRedirectPathByRole(result.user, result.token);
-
-      // Khôi phục hành vi mua ngay / thêm vào giỏ hàng nếu là Khách hàng (MaVaiTro === 2)
-      const intentRaw = sessionStorage.getItem('cart_action_intent');
-      if (intentRaw && (roleId === 2 || roleId === null)) {
+    try {
+      // Kích hoạt executeRecaptcha('login') để lấy recaptchaToken
+      let recaptchaToken = '';
+      if (typeof executeRecaptcha === 'function') {
         try {
-          const intent = JSON.parse(intentRaw);
-          sessionStorage.removeItem('cart_action_intent');
-
-          await api.post('/cart/items', {
-            MaSanPham: intent.product_id || intent.MaSanPham,
-            SoLuong: intent.quantity || intent.SoLuong || 1,
-            DungLuong: intent.DungLuong || intent.variant?.DungLuong || null,
-            MauSac: intent.MauSac || intent.variant?.MauSac || null,
-          });
-
-          if (intent.action_type === 'buy_now') {
-            toast.success('Đăng nhập thành công! Đang chuyển đến thanh toán...', { id: 'login-toast' });
-            navigate('/checkout', { replace: true });
-          } else {
-            toast.success(
-              `Đăng nhập thành công! Đã thêm "${intent.product_name || 'sản phẩm'}" vào giỏ hàng.`,
-              { id: 'login-toast', duration: 4000 }
-            );
-            navigate(intent.redirect_back || '/', { replace: true });
-          }
-        } catch {
-          toast.success('Đăng nhập thành công!', { id: 'login-toast' });
-          navigate(dest, { replace: true });
+          recaptchaToken = await executeRecaptcha('login');
+        } catch (recaptchaErr) {
+          console.error('Lỗi khi thực thi executeRecaptcha:', recaptchaErr);
         }
-      } else {
-        if (intentRaw) {
-          sessionStorage.removeItem('cart_action_intent');
+      } else if (typeof window.grecaptcha?.execute === 'function') {
+        try {
+          recaptchaToken = await window.grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: 'login' });
+        } catch (recaptchaErr) {
+          console.error('Lỗi khi thực thi window.grecaptcha:', recaptchaErr);
         }
-        toast.success('Đăng nhập thành công! Đang chuyển hướng...', { id: 'login-toast' });
-        navigate(dest, { replace: true });
       }
-    } else {
-      const isRateLimitResponse = result.status === 429;
-      const storedAttempts = parseInt(localStorage.getItem('login_failed_attempts') || '0', 10);
-      const newAttempts = storedAttempts + 1;
 
-      if (newAttempts >= 5 || isRateLimitResponse) {
-        const lockoutSeconds = 60;
-        const lockoutTime = Date.now() + lockoutSeconds * 1000;
-        localStorage.setItem('login_lockout_until', lockoutTime.toString());
+      const result = await login(form.TaiKhoan.trim(), form.MatKhau, recaptchaToken);
+
+      if (result.success) {
         localStorage.removeItem('login_failed_attempts');
-        setIsLocked(true);
-        setLockoutRemaining(lockoutSeconds);
+        localStorage.removeItem('login_lockout_until');
 
-        const lockMsg = `Bạn đã thử đăng nhập sai 5 lần. Vui lòng chờ 60s trước khi thử lại!`;
-        setLocalErr(lockMsg);
-        toast.error(lockMsg, { id: 'login-toast', duration: 5000 });
+        await completePostLoginNavigation(
+          result,
+          'Đăng nhập thành công! Đang chuyển hướng...'
+        );
       } else {
-        localStorage.setItem('login_failed_attempts', newAttempts.toString());
-        const errMsg = `${result.message || 'Tài khoản hoặc mật khẩu không chính xác'} (Nhập sai ${newAttempts}/5 lần)`;
-        setLocalErr(errMsg);
-        toast.error(errMsg, { id: 'login-toast' });
-      }
+        const isRateLimitResponse = result.status === 429;
+        const storedAttempts = parseInt(localStorage.getItem('login_failed_attempts') || '0', 10);
+        const newAttempts = storedAttempts + 1;
 
-      setShake(true);
-      setTimeout(() => setShake(false), 600);
+        if (newAttempts >= 5 || isRateLimitResponse) {
+          const lockoutSeconds = 60;
+          const lockoutTime = Date.now() + lockoutSeconds * 1000;
+          localStorage.setItem('login_lockout_until', lockoutTime.toString());
+          localStorage.removeItem('login_failed_attempts');
+          setIsLocked(true);
+          setLockoutRemaining(lockoutSeconds);
+
+          const lockMsg = `Bạn đã thử đăng nhập sai 5 lần. Vui lòng chờ 60s trước khi thử lại!`;
+          setLocalErr(lockMsg);
+          toast.error(lockMsg, { id: 'login-toast', duration: 5000 });
+        } else {
+          localStorage.setItem('login_failed_attempts', newAttempts.toString());
+          const errMsg = `${result.message || 'Tài khoản hoặc mật khẩu không chính xác'} (Nhập sai ${newAttempts}/5 lần)`;
+          setLocalErr(errMsg);
+          toast.error(errMsg, { id: 'login-toast' });
+        }
+
+        setShake(true);
+        setTimeout(() => setShake(false), 600);
+      }
+    } finally {
+      isHandlingAuthRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -467,31 +451,45 @@ const LoginPageContent = () => {
         if (event.data?.type === 'ZALO_AUTH_SUCCESS') {
           window.removeEventListener('message', handlePopupMessage);
           clearInterval(checkPopupClosed);
-          setIsZaloLoading(false);
+          isHandlingAuthRef.current = true;
 
-          const userData = event.data.user;
-          const userToken = event.data.token;
-          if (userData && userToken && typeof login === 'function') {
-            await login(userData, userToken);
-          }
-          if (userToken) {
-            localStorage.setItem('token', userToken);
-            localStorage.setItem('accessToken', userToken);
-          }
-          if (userData) {
-            localStorage.setItem('user', JSON.stringify(userData));
-          }
+          try {
+            const userData = event.data.user;
+            const userToken = event.data.token;
+            let loginRes = null;
+            if (userData && userToken && typeof login === 'function') {
+              loginRes = await login(userData, userToken);
+            }
+            if (userToken) {
+              localStorage.setItem('token', userToken);
+              localStorage.setItem('accessToken', userToken);
+            }
+            if (userData) {
+              localStorage.setItem('user', JSON.stringify(userData));
+            }
 
-          toast.success(`Đăng nhập Zalo thành công! Chào mừng ${userData?.TaiKhoan || 'bạn'}.`, {
-            id: 'login-toast',
-          });
-
-          const roleDest = getRedirectPathByRole(userData, userToken);
-          const target =
-            event.data.redirectTarget && event.data.redirectTarget !== '/'
-              ? event.data.redirectTarget
-              : roleDest;
-          navigate(target, { replace: true });
+            const pendingCart = event.data.pendingCart || loginRes?.pendingCart || null;
+            if (pendingCart) {
+              await completePostLoginNavigation(
+                { user: userData, token: userToken, pendingCart },
+                `Đăng nhập Zalo thành công! Chào mừng ${userData?.TaiKhoan || 'bạn'}.`
+              );
+            } else {
+              await fetchCart(userToken);
+              toast.success(`Đăng nhập Zalo thành công! Chào mừng ${userData?.TaiKhoan || 'bạn'}.`, {
+                id: 'login-toast',
+              });
+              const roleDest = getRedirectPathByRole(userData, userToken);
+              const target =
+                event.data.redirectTarget && event.data.redirectTarget !== '/'
+                  ? event.data.redirectTarget
+                  : roleDest;
+              navigate(target, { replace: true });
+            }
+          } finally {
+            isHandlingAuthRef.current = false;
+            setIsZaloLoading(false);
+          }
         } else if (event.data?.type === 'ZALO_AUTH_ERROR') {
           window.removeEventListener('message', handlePopupMessage);
           clearInterval(checkPopupClosed);
