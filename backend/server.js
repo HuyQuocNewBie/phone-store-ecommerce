@@ -40,6 +40,7 @@ const supplierRoutes = require('./src/routes/supplier/supplierRoutes');
 const shipperRoutes = require('./src/routes/shipper/shipperRoutes');
 const notificationRoutes = require('./src/routes/common/notificationRoutes');
 const bannerController = require('./src/controllers/admin/bannerController');
+const adminSupplierController = require('./src/controllers/admin/adminSupplierController');
 const { verifyToken, verifyRole } = require('./src/middlewares/authMiddleware');
 const { uploadAvatar } = require('./src/controllers/user/profileController');
 
@@ -79,6 +80,7 @@ app.use('/api/v1/notifications', verifyToken, verifyRole([1, 3, 4, 5]), notifica
 app.post('/api/v1/upload/avatar', verifyToken, ...uploadAvatar);
 app.get('/api/v1/categories', require('./src/controllers/user/productController').getCategories);
 app.get('/api/v1/banners/active', bannerController.getActiveBanners);
+app.get('/api/v1/suppliers/active', adminSupplierController.getActiveSuppliers);
 
 // Centralized error handling middleware
 app.use(errorHandler);

@@ -15,6 +15,7 @@ const adminApprovalRoutes = require('./adminApprovalRoutes');
 const bannerRoutes = require('./bannerRoutes');
 const adminReviewRoutes = require('./adminReviewRoutes');
 const adminPurchaseOrderRoutes = require('./adminPurchaseOrderRoutes');
+const adminSupplierRoutes = require('./adminSupplierRoutes');
 
 // Áp dụng middleware verifyRole bọc toàn bộ các tuyến đường Admin (quyền Admin: MaVaiTro = 1)
 router.use(verifyRole(1, 'Admin'));
@@ -25,6 +26,7 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/products', productRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/purchase-orders', adminPurchaseOrderRoutes);
+router.use('/suppliers', adminSupplierRoutes);
 router.use('/orders', orderRoutes);
 router.use('/users', userRoutes);
 router.use('/categories', categoryRoutes);

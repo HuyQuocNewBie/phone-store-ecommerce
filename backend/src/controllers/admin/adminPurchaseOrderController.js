@@ -1,5 +1,6 @@
 const { pool } = require('../../../config/db');
 const { pushNotification } = require('../../utils/notificationHelper');
+const { fetchSuppliersFromDb } = require('./adminSupplierController');
 
 const DEFAULT_MIN_STOCK = 5;
 const VALID_PO_STATUSES = [
@@ -54,14 +55,16 @@ const getPurchaseOrders = async (req, res, next) => {
          po.GhiChuNCC,
          po.GhiChuAdmin,
          po.NgayTao,
-         nsx.TenNhaSanXuat AS TenNhaCungCap,
-         nsx.SoDienThoai AS SoDienThoaiNCC,
-         nsx.Email AS EmailNCC,
-         nsx.DiaChi AS DiaChiNCC,
+         ncc.TenNhaCungCap AS TenNhaCungCap,
+         ncc.MaSoThue AS MaSoThueNCC,
+         ncc.NguoiLienHe AS NguoiLienHeNCC,
+         ncc.SoDienThoai AS SoDienThoaiNCC,
+         ncc.Email AS EmailNCC,
+         ncc.DiaChi AS DiaChiNCC,
          nd.TaiKhoan AS TenAdminTao,
          nd.Email AS EmailAdminTao
        FROM dondathang_ncc po
-       INNER JOIN nhasanxuat nsx ON po.MaNhaCungCap = nsx.MaNhaSanXuat
+       LEFT JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
        LEFT JOIN nguoidung nd ON po.MaAdminTao = nd.MaNguoiDung
        ${whereSql}
        ORDER BY po.NgayTao DESC, po.MaDonDatHang DESC`,
@@ -140,7 +143,9 @@ const getPurchaseOrders = async (req, res, next) => {
         MaDonDatHang: row.MaDonDatHang,
         MaPO: formatPOCode(row.MaDonDatHang),
         MaNhaCungCap: row.MaNhaCungCap,
-        TenNhaCungCap: row.TenNhaCungCap,
+        TenNhaCungCap: row.TenNhaCungCap || `Nhà cung cấp #${row.MaNhaCungCap}`,
+        MaSoThueNCC: row.MaSoThueNCC || null,
+        NguoiLienHeNCC: row.NguoiLienHeNCC || null,
         SoDienThoaiNCC: row.SoDienThoaiNCC || null,
         EmailNCC: row.EmailNCC || null,
         DiaChiNCC: row.DiaChiNCC || null,
@@ -218,107 +223,174 @@ const getPurchaseOrders = async (req, res, next) => {
 };
 
 /**
+ * Parse ngưỡng tồn tối thiểu từ query param (mặc định DEFAULT_MIN_STOCK = 5)
+ */
+const parseMinStockThreshold = (rawThreshold) => {
+  const parsed = Number(rawThreshold);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : DEFAULT_MIN_STOCK;
+};
+
+/**
+ * Truy vấn danh sách biến thể SKU JOIN `sanpham`, `nhasanxuat`, `nhacungcap_nhasanxuat` và `nhacungcap`,
+ * trả về đầy đủ `supplierIds` (các MaNhaCungCap được phép phân phối), `TenNhaSanXuat`,
+ * `TonKho`, `TonToiThieu` và `GiaNhapGanNhat` (ưu tiên SKU sắp hết hàng lên đầu).
+ */
+const fetchPurchaseOrderSkus = async ({
+  threshold = DEFAULT_MIN_STOCK,
+  maNhaCungCap = null,
+  lowStockOnly = false,
+  search = ''
+} = {}) => {
+  const [variantRows] = await pool.query(
+    `SELECT
+       bt.MaBienThe,
+       bt.MaSanPham,
+       bt.MaSKU,
+       bt.MauSac,
+       bt.DungLuong,
+       bt.AnhBienThe,
+       bt.GiaBan,
+       bt.GiaNhapGanNhat,
+       bt.TonKho,
+       bt.TrangThai,
+       sp.TenSanPham,
+       sp.Anh AS AnhSanPham,
+       sp.MaNhaSanXuat,
+       nsx.TenNhaSanXuat,
+       GROUP_CONCAT(DISTINCT ncc.MaNhaCungCap ORDER BY ncc.MaNhaCungCap ASC SEPARATOR ',') AS SupplierIdsRaw
+     FROM sanpham_bienthe bt
+     INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+     LEFT JOIN nhasanxuat nsx ON sp.MaNhaSanXuat = nsx.MaNhaSanXuat
+     LEFT JOIN nhacungcap_nhasanxuat ncc_nsx ON sp.MaNhaSanXuat = ncc_nsx.MaNhaSanXuat
+     LEFT JOIN nhacungcap ncc ON ncc_nsx.MaNhaCungCap = ncc.MaNhaCungCap AND ncc.TrangThai = 1
+     WHERE bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan'
+     GROUP BY
+       bt.MaBienThe,
+       bt.MaSanPham,
+       bt.MaSKU,
+       bt.MauSac,
+       bt.DungLuong,
+       bt.AnhBienThe,
+       bt.GiaBan,
+       bt.GiaNhapGanNhat,
+       bt.TonKho,
+       bt.TrangThai,
+       sp.TenSanPham,
+       sp.Anh,
+       sp.MaNhaSanXuat,
+       nsx.TenNhaSanXuat
+     ORDER BY
+       CASE WHEN bt.TonKho <= ? THEN 0 ELSE 1 END ASC,
+       bt.TonKho ASC,
+       sp.TenSanPham ASC,
+       bt.MaBienThe ASC`,
+    [threshold]
+  );
+
+  let variants = variantRows.map((v) => {
+    const tonKho = Number(v.TonKho) || 0;
+    const canhBaoTonThap = tonKho <= threshold;
+    const supplierIds = v.SupplierIdsRaw
+      ? String(v.SupplierIdsRaw)
+          .split(',')
+          .map((id) => Number(id))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      : [];
+
+    return {
+      MaBienThe: Number(v.MaBienThe),
+      MaSanPham: Number(v.MaSanPham),
+      TenSanPham: v.TenSanPham,
+      MaSKU: v.MaSKU,
+      MauSac: v.MauSac || null,
+      DungLuong: v.DungLuong || null,
+      Anh: v.AnhBienThe || v.AnhSanPham || null,
+      GiaBan: Number(v.GiaBan) || 0,
+      GiaNhapGanNhat: Number(v.GiaNhapGanNhat) || 0,
+      TonKho: tonKho,
+      TonToiThieu: threshold,
+      CanhBaoTonThap: canhBaoTonThap,
+      TrangThai: v.TrangThai,
+      MaNhaSanXuat: v.MaNhaSanXuat ? Number(v.MaNhaSanXuat) : null,
+      TenNhaSanXuat: v.TenNhaSanXuat || null,
+      supplierIds
+    };
+  });
+
+  if (Number.isInteger(maNhaCungCap) && maNhaCungCap > 0) {
+    variants = variants.filter((v) => v.supplierIds.includes(maNhaCungCap));
+  }
+
+  if (lowStockOnly) {
+    variants = variants.filter((v) => v.CanhBaoTonThap);
+  }
+
+  const trimmedSearch = String(search || '').trim().toLowerCase();
+  if (trimmedSearch) {
+    variants = variants.filter(
+      (v) =>
+        (v.TenSanPham || '').toLowerCase().includes(trimmedSearch) ||
+        (v.MaSKU || '').toLowerCase().includes(trimmedSearch) ||
+        (v.MauSac || '').toLowerCase().includes(trimmedSearch) ||
+        (v.DungLuong || '').toLowerCase().includes(trimmedSearch) ||
+        (v.TenNhaSanXuat || '').toLowerCase().includes(trimmedSearch)
+    );
+  }
+
+  return variants;
+};
+
+/**
+ * 2a. GET /api/v1/admin/purchase-orders/skus
+ * Lấy danh sách biến thể SKU phục vụ màn hình tạo đơn đặt hàng NCC
+ * (kèm supplierIds được phép phân phối, TenNhaSanXuat, TonKho, TonToiThieu, GiaNhapGanNhat)
+ */
+const getPurchaseOrderSkus = async (req, res, next) => {
+  try {
+    const tonToiThieu = parseMinStockThreshold(req.query?.threshold);
+    const rawSupplierId = Number(req.query?.maNhaCungCap ?? req.query?.supplierId);
+    const maNhaCungCap =
+      Number.isInteger(rawSupplierId) && rawSupplierId > 0 ? rawSupplierId : null;
+    const rawLowStock = String(req.query?.lowStockOnly ?? req.query?.lowStock ?? '')
+      .trim()
+      .toLowerCase();
+    const lowStockOnly = rawLowStock === 'true' || rawLowStock === '1';
+    const search = String(req.query?.search || '').trim();
+
+    const variants = await fetchPurchaseOrderSkus({
+      threshold: tonToiThieu,
+      maNhaCungCap,
+      lowStockOnly,
+      search
+    });
+    const lowStockCount = variants.filter((v) => v.CanhBaoTonThap).length;
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách biến thể SKU cho đơn đặt hàng NCC thành công',
+      threshold: tonToiThieu,
+      lowStockCount,
+      total: variants.length,
+      data: variants
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * 2. GET /api/v1/admin/purchase-orders/options
- * Lấy danh sách Nhà cung cấp (kèm thông tin tài khoản NCC liên kết) và danh sách biến thể SKU
- * (ưu tiên sắp xếp các biến thể đang cảnh báo TonKho <= TonToiThieu lên đầu)
+ * Lấy danh sách Nhà cung cấp trực tiếp từ bảng `nhacungcap` và danh sách biến thể SKU
+ * kèm mảng `supplierIds` được phép phân phối (ưu tiên sắp xếp SKU tồn kho thấp lên đầu)
  */
 const getPurchaseOrderOptions = async (req, res, next) => {
   try {
-    const parsedThreshold = Number(req.query.threshold);
-    const tonToiThieu =
-      Number.isInteger(parsedThreshold) && parsedThreshold >= 0
-        ? parsedThreshold
-        : DEFAULT_MIN_STOCK;
+    const tonToiThieu = parseMinStockThreshold(req.query?.threshold);
 
-    const [[supplierRows], [supplierAccountRows], [variantRows]] = await Promise.all([
-      pool.query(
-        `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email
-         FROM nhasanxuat
-         ORDER BY TenNhaSanXuat ASC`
-      ),
-      pool.query(
-        `SELECT MaNguoiDung, TaiKhoan, Email, SoDienThoai, MaNhaCungCap
-         FROM nguoidung
-         WHERE MaVaiTro = 4 AND MaNhaCungCap IS NOT NULL
-         ORDER BY MaNguoiDung ASC`
-      ),
-      pool.query(
-        `SELECT
-           bt.MaBienThe,
-           bt.MaSanPham,
-           bt.MaSKU,
-           bt.MauSac,
-           bt.DungLuong,
-           bt.AnhBienThe,
-           bt.GiaBan,
-           bt.GiaNhapGanNhat,
-           bt.TonKho,
-           bt.TrangThai,
-           sp.TenSanPham,
-           sp.Anh AS AnhSanPham,
-           sp.MaNhaSanXuat,
-           nsx.TenNhaSanXuat
-         FROM sanpham_bienthe bt
-         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-         LEFT JOIN nhasanxuat nsx ON sp.MaNhaSanXuat = nsx.MaNhaSanXuat
-         WHERE bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan'
-         ORDER BY
-           CASE WHEN bt.TonKho <= ? THEN 0 ELSE 1 END ASC,
-           bt.TonKho ASC,
-           sp.TenSanPham ASC,
-           bt.MaBienThe ASC`,
-        [tonToiThieu]
-      )
+    const [suppliers, variants] = await Promise.all([
+      fetchSuppliersFromDb({ statusFilter: 'active', includeAccounts: true }),
+      fetchPurchaseOrderSkus({ threshold: tonToiThieu })
     ]);
-
-    const accountsBySupplier = new Map();
-    for (const acc of supplierAccountRows) {
-      const supId = Number(acc.MaNhaCungCap);
-      if (!accountsBySupplier.has(supId)) {
-        accountsBySupplier.set(supId, []);
-      }
-      accountsBySupplier.get(supId).push({
-        MaNguoiDung: acc.MaNguoiDung,
-        TaiKhoan: acc.TaiKhoan,
-        Email: acc.Email,
-        SoDienThoai: acc.SoDienThoai || null
-      });
-    }
-
-    const suppliers = supplierRows.map((s) => {
-      const accounts = accountsBySupplier.get(Number(s.MaNhaSanXuat)) || [];
-      return {
-        MaNhaSanXuat: s.MaNhaSanXuat,
-        TenNhaSanXuat: s.TenNhaSanXuat,
-        DiaChi: s.DiaChi || '',
-        SoDienThoai: s.SoDienThoai || '',
-        Email: s.Email || '',
-        SoTaiKhoanNCC: accounts.length,
-        TaiKhoanNCC: accounts
-      };
-    });
-
-    const variants = variantRows.map((v) => {
-      const tonKho = Number(v.TonKho) || 0;
-      const canhBaoTonThap = tonKho <= tonToiThieu;
-      return {
-        MaBienThe: v.MaBienThe,
-        MaSanPham: v.MaSanPham,
-        TenSanPham: v.TenSanPham,
-        MaSKU: v.MaSKU,
-        MauSac: v.MauSac || null,
-        DungLuong: v.DungLuong || null,
-        Anh: v.AnhBienThe || v.AnhSanPham || null,
-        GiaBan: Number(v.GiaBan) || 0,
-        GiaNhapGanNhat: Number(v.GiaNhapGanNhat) || 0,
-        TonKho: tonKho,
-        TonToiThieu: tonToiThieu,
-        CanhBaoTonThap: canhBaoTonThap,
-        TrangThai: v.TrangThai,
-        MaNhaSanXuat: v.MaNhaSanXuat || null,
-        TenNhaSanXuat: v.TenNhaSanXuat || 'Chưa gắn NCC'
-      };
-    });
 
     const lowStockCount = variants.filter((v) => v.CanhBaoTonThap).length;
 
@@ -410,11 +482,11 @@ const createPurchaseOrder = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra Nhà cung cấp tồn tại
+    // Kiểm tra Nhà cung cấp tồn tại trực tiếp trong bảng nhacungcap
     const [supplierRows] = await connection.query(
-      `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email
-       FROM nhasanxuat
-       WHERE MaNhaSanXuat = ?`,
+      `SELECT MaNhaCungCap, TenNhaCungCap, MaSoThue, NguoiLienHe, DiaChi, SoDienThoai, Email, TrangThai
+       FROM nhacungcap
+       WHERE MaNhaCungCap = ?`,
       [maNhaCungCap]
     );
 
@@ -425,6 +497,13 @@ const createPurchaseOrder = async (req, res, next) => {
       });
     }
     const supplier = supplierRows[0];
+
+    if (Number(supplier.TrangThai) !== 1) {
+      return res.status(400).json({
+        success: false,
+        message: `Nhà cung cấp "${supplier.TenNhaCungCap}" hiện đang ngừng hợp tác`
+      });
+    }
 
     // Kiểm tra toàn bộ biến thể tồn tại
     const variantIds = normalizedItems.map((i) => i.MaBienThe);
@@ -493,12 +572,12 @@ const createPurchaseOrder = async (req, res, next) => {
 
     const accountNames = supplierAccounts.map((acc) => acc.TaiKhoan).join(', ');
     const notificationContent = supplierAccounts.length > 0
-      ? `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaSanXuat} (${accountNames}): ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`
-      : `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaSanXuat}: ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`;
+      ? `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap} (${accountNames}): ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`
+      : `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap}: ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`;
 
     const notification = await pushNotification({
       vaiTroNhan: 4,
-      tieuDe: `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaSanXuat}`,
+      tieuDe: `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaCungCap}`,
       noiDung: notificationContent,
       loaiThongBao: 'KhoVan',
       lienKet: '/supplier/orders'
@@ -521,12 +600,13 @@ const createPurchaseOrder = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
-      message: `Tạo đơn đặt hàng ${poCode} và gửi tới ${supplier.TenNhaSanXuat} thành công`,
+      message: `Tạo đơn đặt hàng ${poCode} và gửi tới ${supplier.TenNhaCungCap} thành công`,
       data: {
         MaDonDatHang: maDonDatHang,
         MaPO: poCode,
         MaNhaCungCap: maNhaCungCap,
-        TenNhaCungCap: supplier.TenNhaSanXuat,
+        TenNhaCungCap: supplier.TenNhaCungCap,
+        MaSoThueNCC: supplier.MaSoThue || null,
         MaAdminTao: maAdminTao,
         TrangThai: 'ChoNCCXacNhan',
         GhiChuAdmin: ghiChuAdmin,
@@ -553,5 +633,6 @@ const createPurchaseOrder = async (req, res, next) => {
 module.exports = {
   getPurchaseOrders,
   getPurchaseOrderOptions,
+  getPurchaseOrderSkus,
   createPurchaseOrder
 };
