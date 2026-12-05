@@ -1,0 +1,808 @@
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import {
+  ClipboardList,
+  Search,
+  AlertTriangle,
+  Building2,
+  Phone,
+  Mail,
+  MapPin,
+  Package,
+  Trash2,
+  Send,
+  Barcode,
+  Loader2,
+  UserCheck,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
+import api from '../../services/api';
+import { formatVND } from '../../utils/formatters';
+
+const formatImageUrl = (url) => {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:')
+  ) {
+    return trimmed;
+  }
+  const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const base =
+    import.meta.env.VITE_BACKEND_URL ||
+    (import.meta.env.VITE_API_BASE_URL
+      ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+      : 'http://localhost:5000');
+  return `${base}${cleanPath}`;
+};
+
+const AdminPurchaseOrderCreatePage = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const presetAppliedRef = useRef(false);
+
+  // ── Dữ liệu NCC & Biến thể ──
+  const [suppliers, setSuppliers] = useState([]);
+  const [variants, setVariants] = useState([]);
+  const [lowStockThreshold, setLowStockThreshold] = useState(5);
+  const [loadingOptions, setLoadingOptions] = useState(true);
+
+  // ── State biểu mẫu tạo PO ──
+  const [formSupplierId, setFormSupplierId] = useState('');
+  const [formNote, setFormNote] = useState('');
+  const [formItems, setFormItems] = useState([]); // [{ MaBienThe, SoLuongDat, DonGiaNhap, variant }]
+  const [onlySupplierVariants, setOnlySupplierVariants] = useState(true);
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [variantSearch, setVariantSearch] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // ── Helper tạo dòng PO mặc định từ 1 biến thể ──
+  const buildDraftItem = useCallback(
+    (variant, threshold = lowStockThreshold) => {
+      const suggestedQty = Math.max(
+        10,
+        (variant.TonToiThieu || threshold) * 2 - (variant.TonKho || 0)
+      );
+      const suggestedPrice =
+        variant.GiaNhapGanNhat > 0
+          ? variant.GiaNhapGanNhat
+          : variant.GiaBan > 0
+            ? Math.round(variant.GiaBan * 0.8)
+            : '';
+      return {
+        MaBienThe: variant.MaBienThe,
+        SoLuongDat: suggestedQty,
+        DonGiaNhap: suggestedPrice,
+        variant,
+      };
+    },
+    [lowStockThreshold]
+  );
+
+  const fetchOptions = useCallback(async () => {
+    setLoadingOptions(true);
+    try {
+      const res = await api.get('/admin/purchase-orders/options');
+      const payload = res.data?.data || {};
+      const loadedSuppliers = payload.suppliers || [];
+      const loadedVariants = payload.variants || [];
+      const threshold =
+        payload.threshold !== undefined ? Number(payload.threshold) : 5;
+
+      setSuppliers(loadedSuppliers);
+      setVariants(loadedVariants);
+      setLowStockThreshold(threshold);
+
+      // Áp dụng preset từ router state (nếu người dùng bấm "Tạo PO nhập" hoặc "Đặt nhanh NCC")
+      if (!presetAppliedRef.current) {
+        presetAppliedRef.current = true;
+        const navState = location.state || {};
+
+        if (navState.presetVariant) {
+          const matchedVariant =
+            loadedVariants.find(
+              (v) => v.MaBienThe === navState.presetVariant.MaBienThe
+            ) || navState.presetVariant;
+
+          setFormSupplierId(
+            matchedVariant.MaNhaSanXuat ? String(matchedVariant.MaNhaSanXuat) : ''
+          );
+          setFormNote(`Đặt nhập bổ sung tồn kho cho SKU ${matchedVariant.MaSKU}`);
+          setFormItems([buildDraftItem(matchedVariant, threshold)]);
+          setOnlySupplierVariants(Boolean(matchedVariant.MaNhaSanXuat));
+        } else if (navState.presetSupplierLowStockId) {
+          const supplierIdStr = String(navState.presetSupplierLowStockId);
+          const matchingLowStock = loadedVariants.filter(
+            (v) => v.CanhBaoTonThap && String(v.MaNhaSanXuat) === supplierIdStr
+          );
+          setFormSupplierId(supplierIdStr);
+          setFormNote('Đặt nhập bổ sung các biến thể dưới mức tồn tối thiểu');
+          setFormItems(
+            matchingLowStock.map((v) => buildDraftItem(v, threshold))
+          );
+          setOnlySupplierVariants(true);
+        } else if (loadedSuppliers.length === 1) {
+          setFormSupplierId(String(loadedSuppliers[0].MaNhaSanXuat));
+        }
+      }
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+          'Không thể tải danh sách nhà cung cấp và biến thể sản phẩm'
+      );
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, [location.state, buildDraftItem]);
+
+  useEffect(() => {
+    fetchOptions();
+  }, [fetchOptions]);
+
+  // ── NCC đang được chọn ──
+  const selectedSupplierObj = useMemo(
+    () =>
+      suppliers.find(
+        (s) => String(s.MaNhaSanXuat) === String(formSupplierId)
+      ) || null,
+    [suppliers, formSupplierId]
+  );
+
+  // ── Danh sách biến thể gợi ý ở cột trái ──
+  const candidateVariants = useMemo(() => {
+    const q = variantSearch.trim().toLowerCase();
+    const selectedIds = new Set(formItems.map((i) => i.MaBienThe));
+
+    return variants
+      .filter((v) => {
+        if (onlySupplierVariants && formSupplierId) {
+          if (String(v.MaNhaSanXuat) !== String(formSupplierId)) return false;
+        }
+        if (onlyLowStock && !v.CanhBaoTonThap) return false;
+        if (q) {
+          const match =
+            (v.TenSanPham || '').toLowerCase().includes(q) ||
+            (v.MaSKU || '').toLowerCase().includes(q) ||
+            (v.MauSac || '').toLowerCase().includes(q) ||
+            (v.DungLuong || '').toLowerCase().includes(q) ||
+            (v.TenNhaSanXuat || '').toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      })
+      .map((v) => ({
+        ...v,
+        isSelected: selectedIds.has(v.MaBienThe),
+      }));
+  }, [
+    variants,
+    onlySupplierVariants,
+    formSupplierId,
+    onlyLowStock,
+    variantSearch,
+    formItems,
+  ]);
+
+  const handleToggleVariantInDraft = (variant) => {
+    setFormItems((prev) => {
+      const exists = prev.some((item) => item.MaBienThe === variant.MaBienThe);
+      if (exists) {
+        return prev.filter((item) => item.MaBienThe !== variant.MaBienThe);
+      }
+      if (!formSupplierId && variant.MaNhaSanXuat) {
+        setFormSupplierId(String(variant.MaNhaSanXuat));
+      }
+      return [...prev, buildDraftItem(variant)];
+    });
+  };
+
+  const handleAddAllLowStockOfSelectedSupplier = () => {
+    if (!formSupplierId) {
+      toast.error('Vui lòng chọn Nhà cung cấp trước');
+      return;
+    }
+    const candidates = variants.filter(
+      (v) =>
+        v.CanhBaoTonThap &&
+        String(v.MaNhaSanXuat) === String(formSupplierId)
+    );
+    if (candidates.length === 0) {
+      toast('Nhà cung cấp này hiện không có biến thể nào dưới mức tồn tối thiểu', {
+        icon: 'ℹ️',
+      });
+      return;
+    }
+    setFormItems((prev) => {
+      const existingIds = new Set(prev.map((i) => i.MaBienThe));
+      const newItems = candidates
+        .filter((v) => !existingIds.has(v.MaBienThe))
+        .map((v) => buildDraftItem(v));
+      if (newItems.length === 0) {
+        toast('Tất cả biến thể sắp hết của NCC này đã có trong đơn', {
+          icon: 'ℹ️',
+        });
+        return prev;
+      }
+      toast.success(
+        `Đã thêm ${newItems.length} biến thể sắp hết hàng vào đơn PO`
+      );
+      return [...prev, ...newItems];
+    });
+  };
+
+  const handleUpdateDraftItem = (maBienThe, field, value) => {
+    setFormItems((prev) =>
+      prev.map((item) =>
+        item.MaBienThe === maBienThe ? { ...item, [field]: value } : item
+      )
+    );
+  };
+
+  const handleRemoveDraftItem = (maBienThe) => {
+    setFormItems((prev) => prev.filter((item) => item.MaBienThe !== maBienThe));
+  };
+
+  const draftTotals = useMemo(() => {
+    const totalQty = formItems.reduce(
+      (sum, i) => sum + (Number(i.SoLuongDat) || 0),
+      0
+    );
+    const totalAmount = formItems.reduce(
+      (sum, i) =>
+        sum + (Number(i.SoLuongDat) || 0) * (Number(i.DonGiaNhap) || 0),
+      0
+    );
+    return { totalQty, totalAmount };
+  }, [formItems]);
+
+  const handleSubmitPO = async (e) => {
+    e.preventDefault();
+
+    if (!formSupplierId) {
+      toast.error('Vui lòng chọn Nhà cung cấp');
+      return;
+    }
+    if (formItems.length === 0) {
+      toast.error('Vui lòng chọn ít nhất 1 biến thể SKU cần đặt hàng');
+      return;
+    }
+
+    for (const item of formItems) {
+      const qty = Number(item.SoLuongDat);
+      const price = Number(item.DonGiaNhap);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        toast.error(
+          `SKU ${item.variant?.MaSKU || item.MaBienThe}: Số lượng đặt phải là số nguyên > 0`
+        );
+        return;
+      }
+      if (!Number.isFinite(price) || price <= 0) {
+        toast.error(
+          `SKU ${item.variant?.MaSKU || item.MaBienThe}: Đơn giá nhập theo báo giá phải > 0`
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        MaNhaCungCap: Number(formSupplierId),
+        GhiChuAdmin: formNote.trim() || undefined,
+        items: formItems.map((item) => ({
+          MaBienThe: item.MaBienThe,
+          SoLuongDat: Number(item.SoLuongDat),
+          DonGiaNhap: Number(item.DonGiaNhap),
+        })),
+      };
+
+      const res = await api.post('/admin/purchase-orders', payload);
+      toast.success(res.data?.message || 'Tạo đơn đặt hàng NCC thành công!');
+      navigate('/admin/purchase-orders');
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+          'Không thể tạo đơn đặt hàng nhà cung cấp'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-6">
+      {/* ── Top Back Navigation & Page Header ── */}
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => navigate('/admin/purchase-orders')}
+          disabled={submitting}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-blue-600 transition-colors cursor-pointer disabled:opacity-50"
+        >
+          <span>← Quay lại danh sách đơn đặt hàng</span>
+        </button>
+
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/25 shrink-0">
+              <ClipboardList className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Tạo Đơn Đặt Hàng Nhà Cung Cấp (PO)
+              </h2>
+              <p className="text-sm text-slate-500">
+                Chọn đối tác cung cấp, thêm các biến thể SKU cần nhập, nhập số lượng và đơn giá theo báo giá để gửi sang cổng Nhà cung cấp.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchOptions}
+            disabled={loadingOptions || submitting}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 hover:border-slate-300 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${loadingOptions ? 'animate-spin' : ''}`}
+            />
+            <span>Làm mới dữ liệu</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Main Form ── */}
+      <form onSubmit={handleSubmitPO} className="space-y-6">
+        {/* ════════════════════════════════════════════════════════════════════
+            KHỐI TRÊN: 1. CHỌN NHÀ CUNG CẤP & THẺ THÔNG TIN ĐỐI TÁC
+           ════════════════════════════════════════════════════════════════════ */}
+        <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-5 space-y-2">
+              <label
+                htmlFor="po-supplier-select"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700"
+              >
+                1. Chọn Nhà cung cấp <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="po-supplier-select"
+                value={formSupplierId}
+                onChange={(e) => setFormSupplierId(e.target.value)}
+                required
+                disabled={loadingOptions}
+                className="w-full px-4 py-3 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 font-medium focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all disabled:bg-slate-50"
+              >
+                <option value="">-- Chọn Nhà cung cấp --</option>
+                {suppliers.map((s) => (
+                  <option key={s.MaNhaSanXuat} value={s.MaNhaSanXuat}>
+                    {s.TenNhaSanXuat}{' '}
+                    {s.SoTaiKhoanNCC > 0
+                      ? `(Có ${s.SoTaiKhoanNCC} TK cổng NCC)`
+                      : '(Chưa gắn TK NCC)'}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-400">
+                Đơn đặt hàng sẽ được gửi trực tiếp tới cổng Nhà cung cấp của đối tác được chọn.
+              </p>
+            </div>
+
+            {/* Thẻ thông tin đối tác */}
+            <div className="lg:col-span-7">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                Thông tin đối tác
+              </p>
+              {selectedSupplierObj ? (
+                <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5 text-xs text-slate-700">
+                    <p className="font-bold text-slate-900 text-base flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                      {selectedSupplierObj.TenNhaSanXuat}
+                    </p>
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-slate-600">
+                      {selectedSupplierObj.SoDienThoai && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-blue-500" />
+                          {selectedSupplierObj.SoDienThoai}
+                        </span>
+                      )}
+                      {selectedSupplierObj.Email && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5 text-blue-500" />
+                          {selectedSupplierObj.Email}
+                        </span>
+                      )}
+                      {selectedSupplierObj.DiaChi && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                          {selectedSupplierObj.DiaChi}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shrink-0">
+                    {selectedSupplierObj.SoTaiKhoanNCC > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <UserCheck className="w-3.5 h-3.5" />
+                        Sẽ gửi thông báo tới {selectedSupplierObj.SoTaiKhoanNCC} TK NCC
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        Chưa có TK riêng (vẫn tạo thông báo NCC)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-sm text-slate-500">
+                  Chọn Nhà cung cấp ở bên trái để xem thông tin liên hệ đối tác (SĐT, Email, Địa chỉ) và lọc nhanh các biến thể SKU thuộc nhà cung cấp đó.
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ════════════════════════════════════════════════════════════════════
+            BỐ CỤC 2 CỘT: TRÁI (2. CHỌN SKU) — PHẢI (3. CHI TIẾT ĐƠN ĐẶT HÀNG)
+           ════════════════════════════════════════════════════════════════════ */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* ── CỘT TRÁI: 2. CHỌN BIẾN THỂ SKU (KHÔNG BỊ CẮT CHIỀU CAO) ── */}
+          <section className="xl:col-span-5 bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            <div className="p-4 sm:p-5 bg-slate-50/70 border-b border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    2. Chọn biến thể SKU
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
+                    {candidateVariants.length} SKU
+                  </span>
+                </div>
+
+                {formSupplierId && (
+                  <button
+                    type="button"
+                    onClick={handleAddAllLowStockOfSelectedSupplier}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-xl border border-rose-200 transition-colors cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    + Tất cả SKU sắp hết
+                  </button>
+                )}
+              </div>
+
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={variantSearch}
+                  onChange={(e) => setVariantSearch(e.target.value)}
+                  placeholder="Tìm sản phẩm, SKU, màu sắc, dung lượng..."
+                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 outline-none transition-all"
+                />
+              </div>
+
+              <div className="flex items-center gap-4 flex-wrap text-xs">
+                <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={onlySupplierVariants}
+                    onChange={(e) => setOnlySupplierVariants(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  Chỉ SKU của NCC này
+                </label>
+                <label className="inline-flex items-center gap-2 text-rose-700 font-medium cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={onlyLowStock}
+                    onChange={(e) => setOnlyLowStock(e.target.checked)}
+                    className="rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  Chỉ SKU sắp hết (≤ {lowStockThreshold})
+                </label>
+              </div>
+            </div>
+
+            <div className="p-3 sm:p-4 space-y-2">
+              {loadingOptions ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-sm">
+                  <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+                  Đang tải danh sách biến thể SKU...
+                </div>
+              ) : candidateVariants.length === 0 ? (
+                <div className="py-12 px-4 text-center text-sm text-slate-500">
+                  <Package className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                  <p className="font-medium text-slate-700">
+                    Không tìm thấy biến thể phù hợp
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Thử bỏ chọn bộ lọc &quot;Chỉ SKU của NCC này&quot; hoặc đổi từ khóa tìm kiếm.
+                  </p>
+                </div>
+              ) : (
+                candidateVariants.map((v) => (
+                  <button
+                    key={v.MaBienThe}
+                    type="button"
+                    onClick={() => handleToggleVariantInDraft(v)}
+                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                      v.isSelected
+                        ? 'bg-blue-50 border-blue-300 shadow-xs'
+                        : 'bg-white border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/30'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                        {v.Anh ? (
+                          <img
+                            src={formatImageUrl(v.Anh)}
+                            alt={v.TenSanPham}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Package className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-slate-900 truncate">
+                            {v.TenSanPham}
+                          </p>
+                          {v.CanhBaoTonThap && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">
+                              Tồn: {v.TonKho}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
+                            <Barcode className="w-3 h-3" />
+                            {v.MaSKU}
+                          </span>
+                          {(v.MauSac || v.DungLuong) && (
+                            <span className="truncate">
+                              {[v.MauSac, v.DungLuong].filter(Boolean).join(' / ')}
+                            </span>
+                          )}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1 flex-wrap">
+                          <span>{v.TenNhaSanXuat}</span>
+                          {!v.CanhBaoTonThap && <span>• Tồn: {v.TonKho}</span>}
+                          {v.GiaNhapGanNhat > 0 && (
+                            <span>• Giá nhập cũ: {formatVND(v.GiaNhapGanNhat)}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        v.isSelected
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {v.isSelected ? 'Đã chọn' : '+ Chọn'}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </section>
+
+          {/* ── CỘT PHẢI: 3. CHI TIẾT ĐƠN ĐẶT HÀNG ── */}
+          <section className="xl:col-span-7 xl:sticky xl:top-20 bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            <div className="px-5 py-4 bg-slate-50/80 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                3. Chi tiết đơn đặt hàng ({formItems.length} biến thể)
+              </span>
+              <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-3 py-1 rounded-full border border-blue-100">
+                Tổng SL: {draftTotals.totalQty} • Tạm tính:{' '}
+                {formatVND(draftTotals.totalAmount)}
+              </span>
+            </div>
+
+            {formItems.length === 0 ? (
+              <div className="min-h-[280px] flex flex-col items-center justify-center p-8 text-center text-slate-400">
+                <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
+                  <Package className="w-7 h-7 text-slate-400" />
+                </div>
+                <p className="text-base font-semibold text-slate-700">
+                  Chưa có biến thể nào được chọn
+                </p>
+                <p className="text-xs text-slate-500 mt-1 max-w-sm">
+                  Chọn các biến thể SKU ở danh sách bên trái để thêm vào đơn đặt hàng Nhà cung cấp.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="py-3 px-4">Biến thể SKU</th>
+                      <th className="py-3 px-3 w-28">SL đặt *</th>
+                      <th className="py-3 px-3 w-44">Đơn giá nhập (VNĐ) *</th>
+                      <th className="py-3 px-4 text-right">Thành tiền</th>
+                      <th className="py-3 px-2 w-10" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {formItems.map((item) => {
+                      const lineTotal =
+                        (Number(item.SoLuongDat) || 0) *
+                        (Number(item.DonGiaNhap) || 0);
+                      return (
+                        <tr
+                          key={item.MaBienThe}
+                          className="hover:bg-slate-50/70 transition-colors"
+                        >
+                          <td className="py-3 px-4">
+                            <p className="font-bold text-slate-900 text-sm line-clamp-1">
+                              {item.variant?.TenSanPham}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              <span className="font-mono text-slate-700">
+                                {item.variant?.MaSKU}
+                              </span>
+                              {item.variant?.MauSac || item.variant?.DungLuong
+                                ? ` • ${[
+                                    item.variant?.MauSac,
+                                    item.variant?.DungLuong,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' - ')}`
+                                : ''}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Tồn hiện tại:{' '}
+                              <strong className="text-slate-600">
+                                {item.variant?.TonKho ?? 0}
+                              </strong>
+                              {item.variant?.GiaNhapGanNhat > 0 &&
+                                ` • Giá nhập cũ: ${formatVND(
+                                  item.variant.GiaNhapGanNhat
+                                )}`}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              required
+                              value={item.SoLuongDat}
+                              onChange={(e) =>
+                                handleUpdateDraftItem(
+                                  item.MaBienThe,
+                                  'SoLuongDat',
+                                  e.target.value
+                                )
+                              }
+                              className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min={1000}
+                              step={1000}
+                              required
+                              placeholder="Nhập báo giá..."
+                              value={item.DonGiaNhap}
+                              onChange={(e) =>
+                                handleUpdateDraftItem(
+                                  item.MaBienThe,
+                                  'DonGiaNhap',
+                                  e.target.value
+                                )
+                              }
+                              className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none"
+                            />
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-sm text-slate-900 whitespace-nowrap">
+                            {formatVND(lineTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRemoveDraftItem(item.MaBienThe)
+                              }
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                              title="Xóa khỏi đơn"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Ghi chú Admin */}
+            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50/50 space-y-1.5">
+              <label
+                htmlFor="po-admin-note"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Ghi chú gửi Nhà cung cấp (số báo giá, yêu cầu thời gian giao...)
+              </label>
+              <textarea
+                id="po-admin-note"
+                rows={3}
+                value={formNote}
+                onChange={(e) => setFormNote(e.target.value)}
+                placeholder="VD: Theo báo giá ngày hôm nay, giao về kho SmartZone trong 3 ngày làm việc..."
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 outline-none resize-y"
+              />
+            </div>
+
+            {/* Footer Tổng kết & Nút Gửi đơn */}
+            <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <p className="text-xs text-slate-500">
+                  Tổng đơn PO:{' '}
+                  <strong className="text-slate-900">
+                    {formItems.length} SKU
+                  </strong>{' '}
+                  (
+                  <strong className="text-slate-900">
+                    {draftTotals.totalQty}
+                  </strong>{' '}
+                  sản phẩm)
+                </p>
+                <p className="text-lg font-bold text-blue-700">
+                  {formatVND(draftTotals.totalAmount)}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => navigate('/admin/purchase-orders')}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    submitting || !formSupplierId || formItems.length === 0
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Đang gửi đơn PO...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      Gửi đơn đặt hàng tới NCC
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export default AdminPurchaseOrderCreatePage;
