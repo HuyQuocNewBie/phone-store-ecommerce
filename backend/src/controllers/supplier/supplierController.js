@@ -1109,6 +1109,19 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
       variantIds
     });
 
+    const skuSummaryText =
+      updatedItems.length === 1
+        ? `SKU ${updatedItems[0].MaSKU} (${updatedItems[0].TenSanPham}) với đơn giá ${formatCurrencyVND(updatedItems[0].GiaBaoGia)}`
+        : `${updatedItems.length} biến thể SKU`;
+
+    await pushNotification({
+      vaiTroNhan: 1,
+      tieuDe: `${supplier.TenNhaCungCap} vừa cập nhật bảng báo giá sỉ mới`,
+      noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} vừa cập nhật báo giá sỉ cho ${skuSummaryText}. Admin có thể lên đơn đặt hàng theo bảng giá mới.`,
+      loaiThongBao: 'KhoVan',
+      lienKet: '/admin/purchase-orders/new'
+    });
+
     return res.status(200).json({
       success: true,
       message:

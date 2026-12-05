@@ -360,21 +360,30 @@ const SupplierCatalogPage = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {dirtyItems.length > 0 && (
-              <button
-                type="button"
-                onClick={handleSaveAllDirty}
-                disabled={batchSaving || loading}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-60"
-              >
-                {batchSaving ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4" />
-                )}
-                Lưu tất cả thay đổi ({dirtyItems.length})
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleSaveAllDirty}
+              disabled={dirtyItems.length === 0 || batchSaving || loading}
+              title={
+                dirtyItems.length > 0
+                  ? `Lưu ${dirtyItems.length} biến thể đã thay đổi vào bảng báo giá`
+                  : 'Nhập hoặc chỉnh sửa đơn giá của một hoặc nhiều biến thể để lưu hàng loạt'
+              }
+              className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                dirtyItems.length > 0
+                  ? 'bg-white text-emerald-700 hover:bg-emerald-50 shadow-md cursor-pointer disabled:opacity-60'
+                  : 'bg-white/15 text-white/75 border border-white/20 cursor-not-allowed'
+              }`}
+            >
+              {batchSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              {dirtyItems.length > 0
+                ? `Lưu bảng báo giá (${dirtyItems.length})`
+                : 'Lưu bảng báo giá'}
+            </button>
 
             <button
               type="button"
@@ -557,7 +566,7 @@ const SupplierCatalogPage = () => {
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                Lưu tất cả ({dirtyItems.length})
+                Lưu bảng báo giá ({dirtyItems.length})
               </button>
             </div>
           </div>
