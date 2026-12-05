@@ -21,6 +21,7 @@ import UserEditPage from '../pages/admin/users/UserEditPage';
 import CategoryListPage from '../pages/admin/categories/CategoryListPage';
 import ManufacturerListPage from '../pages/admin/manufacturers/ManufacturerListPage';
 import ManufacturerFormPage from '../pages/admin/manufacturers/ManufacturerFormPage';
+import AdminSuppliersPage from '../pages/admin/AdminSuppliersPage';
 import InventoryListPage from '../pages/admin/inventory/InventoryListPage';
 import AdminPurchaseOrdersPage from '../pages/admin/AdminPurchaseOrdersPage';
 import AdminPurchaseOrderCreatePage from '../pages/admin/AdminPurchaseOrderCreatePage';
@@ -173,6 +174,7 @@ const AppRoutes = () => {
         <Route path="manufacturers" element={<ManufacturerListPage />} />
         <Route path="manufacturers/new" element={<ManufacturerFormPage />} />
         <Route path="manufacturers/:id/edit" element={<ManufacturerFormPage />} />
+        <Route path="suppliers" element={<AdminSuppliersPage />} />
         <Route path="inventory" element={<InventoryListPage />} />
         <Route path="purchase-orders" element={<AdminPurchaseOrdersPage />} />
         <Route path="purchase-orders/new" element={<AdminPurchaseOrderCreatePage />} />

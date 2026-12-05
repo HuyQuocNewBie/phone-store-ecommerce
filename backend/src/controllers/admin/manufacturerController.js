@@ -5,25 +5,114 @@ const PHONE_REGEX = /^0\d{9}$/;
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 /**
+ * Chuẩn hóa danh sách ID nguyên dương (loại bỏ trùng lặp & giá trị không hợp lệ).
+ */
+const normalizeIdList = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set();
+  for (const item of raw) {
+    const num = Number(item);
+    if (Number.isInteger(num) && num > 0) {
+      unique.add(num);
+    }
+  }
+  return Array.from(unique);
+};
+
+/**
+ * Truy vấn danh sách Nhà cung cấp phân phối theo danh sách MaNhaSanXuat
+ * từ bảng trung gian `nhacungcap_nhasanxuat` JOIN `nhacungcap`.
+ */
+const fetchSuppliersByManufacturerIds = async (manufacturerIds) => {
+  const map = new Map();
+  if (!Array.isArray(manufacturerIds) || manufacturerIds.length === 0) {
+    return map;
+  }
+
+  const [rows] = await pool.query(
+    `SELECT
+       nn.MaNhaSanXuat,
+       nn.MaNhaCungCap,
+       ncc.TenNhaCungCap,
+       ncc.TrangThai
+     FROM nhacungcap_nhasanxuat nn
+     INNER JOIN nhacungcap ncc ON nn.MaNhaCungCap = ncc.MaNhaCungCap
+     WHERE nn.MaNhaSanXuat IN (?)
+     ORDER BY ncc.TrangThai DESC, ncc.TenNhaCungCap ASC, nn.MaNhaCungCap ASC`,
+    [manufacturerIds]
+  );
+
+  for (const row of rows) {
+    const nsxId = Number(row.MaNhaSanXuat);
+    if (!map.has(nsxId)) {
+      map.set(nsxId, []);
+    }
+    map.get(nsxId).push({
+      MaNhaCungCap: Number(row.MaNhaCungCap),
+      TenNhaCungCap: row.TenNhaCungCap,
+      TrangThai: Number(row.TrangThai) === 1 ? 1 : 0
+    });
+  }
+
+  return map;
+};
+
+/**
+ * Đồng bộ danh sách Nhà cung cấp phân phối (MaNhaCungCap) cho một Nhà sản xuất
+ * trong bảng trung gian `nhacungcap_nhasanxuat` (chạy trong transaction).
+ */
+const syncManufacturerSuppliers = async (conn, manufacturerId, supplierIds) => {
+  await conn.query('DELETE FROM nhacungcap_nhasanxuat WHERE MaNhaSanXuat = ?', [manufacturerId]);
+
+  if (!Array.isArray(supplierIds) || supplierIds.length === 0) {
+    return;
+  }
+
+  const [validRows] = await conn.query(
+    'SELECT MaNhaCungCap FROM nhacungcap WHERE MaNhaCungCap IN (?)',
+    [supplierIds]
+  );
+
+  if (validRows.length === 0) {
+    return;
+  }
+
+  const values = validRows.map((row) => [Number(row.MaNhaCungCap), manufacturerId]);
+  await conn.query(
+    'INSERT IGNORE INTO nhacungcap_nhasanxuat (MaNhaCungCap, MaNhaSanXuat) VALUES ?',
+    [values]
+  );
+};
+
+/**
  * 1. GET /api/v1/admin/manufacturers
- * Lấy danh sách nhà sản xuất
+ * Lấy danh sách nhà sản xuất kèm danh sách nhà cung cấp phân phối
  */
 const getAllManufacturers = async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email 
-       FROM nhasanxuat 
+      `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email
+       FROM nhasanxuat
        ORDER BY MaNhaSanXuat DESC`
     );
 
-    const manufacturers = rows.map((item, index) => ({
-      STT: index + 1,
-      MaNhaSanXuat: item.MaNhaSanXuat,
-      TenNhaSanXuat: item.TenNhaSanXuat,
-      DiaChi: item.DiaChi,
-      SoDienThoai: item.SoDienThoai,
-      Email: item.Email
-    }));
+    const manufacturerIds = rows.map((r) => Number(r.MaNhaSanXuat));
+    const suppliersMap = await fetchSuppliersByManufacturerIds(manufacturerIds);
+
+    const manufacturers = rows.map((item, index) => {
+      const id = Number(item.MaNhaSanXuat);
+      const suppliers = suppliersMap.get(id) || [];
+      return {
+        STT: index + 1,
+        MaNhaSanXuat: id,
+        TenNhaSanXuat: item.TenNhaSanXuat,
+        DiaChi: item.DiaChi,
+        SoDienThoai: item.SoDienThoai,
+        Email: item.Email,
+        supplierIds: suppliers.map((s) => s.MaNhaCungCap),
+        NhaCungCapPhanPhoi: suppliers
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -37,14 +126,14 @@ const getAllManufacturers = async (req, res, next) => {
 
 /**
  * 2. GET /api/v1/admin/manufacturers/:id
- * Lấy chi tiết nhà sản xuất theo ID
+ * Lấy chi tiết nhà sản xuất theo ID kèm danh sách nhà cung cấp phân phối
  */
 const getManufacturerById = async (req, res, next) => {
   try {
     const { id } = req.params;
     const manufacturerId = Number(id);
 
-    if (isNaN(manufacturerId)) {
+    if (!Number.isInteger(manufacturerId) || manufacturerId <= 0) {
       return res.status(400).json({
         success: false,
         message: 'Mã nhà sản xuất không hợp lệ'
@@ -52,8 +141,8 @@ const getManufacturerById = async (req, res, next) => {
     }
 
     const [rows] = await pool.query(
-      `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email 
-       FROM nhasanxuat 
+      `SELECT MaNhaSanXuat, TenNhaSanXuat, DiaChi, SoDienThoai, Email
+       FROM nhasanxuat
        WHERE MaNhaSanXuat = ?`,
       [manufacturerId]
     );
@@ -65,10 +154,18 @@ const getManufacturerById = async (req, res, next) => {
       });
     }
 
+    const suppliersMap = await fetchSuppliersByManufacturerIds([manufacturerId]);
+    const suppliers = suppliersMap.get(manufacturerId) || [];
+
     return res.status(200).json({
       success: true,
       message: 'Lấy chi tiết nhà sản xuất thành công',
-      data: rows[0]
+      data: {
+        ...rows[0],
+        MaNhaSanXuat: manufacturerId,
+        supplierIds: suppliers.map((s) => s.MaNhaCungCap),
+        NhaCungCapPhanPhoi: suppliers
+      }
     });
   } catch (error) {
     next(error);
@@ -77,11 +174,12 @@ const getManufacturerById = async (req, res, next) => {
 
 /**
  * 3. POST /api/v1/admin/manufacturers
- * Thêm mới nhà sản xuất (Validate SĐT đúng định dạng Việt Nam 10 chữ số và Email hợp lệ)
+ * Thêm mới nhà sản xuất và gán nhanh danh sách nhà cung cấp phân phối (`supplierIds`)
  */
 const createManufacturer = async (req, res, next) => {
+  const conn = await pool.getConnection();
   try {
-    const { TenNhaSanXuat, DiaChi, SoDienThoai, Email } = req.body;
+    const { TenNhaSanXuat, DiaChi, SoDienThoai, Email, supplierIds } = req.body || {};
 
     if (!TenNhaSanXuat || !String(TenNhaSanXuat).trim()) {
       return res.status(400).json({
@@ -131,7 +229,7 @@ const createManufacturer = async (req, res, next) => {
     const addressStr = String(DiaChi).trim();
 
     // Kiểm tra tên NSX trùng lặp
-    const [existing] = await pool.query(
+    const [existing] = await conn.query(
       `SELECT MaNhaSanXuat FROM nhasanxuat WHERE LOWER(TenNhaSanXuat) = LOWER(?)`,
       [nameStr]
     );
@@ -143,44 +241,68 @@ const createManufacturer = async (req, res, next) => {
       });
     }
 
-    const [result] = await pool.query(
+    const parsedSupplierIds = normalizeIdList(supplierIds);
+
+    await conn.beginTransaction();
+
+    const [result] = await conn.query(
       `INSERT INTO nhasanxuat (TenNhaSanXuat, DiaChi, SoDienThoai, Email) VALUES (?, ?, ?, ?)`,
       [nameStr, addressStr, phoneStr, emailStr]
     );
+
+    const newManufacturerId = result.insertId;
+    if (parsedSupplierIds.length > 0) {
+      await syncManufacturerSuppliers(conn, newManufacturerId, parsedSupplierIds);
+    }
+
+    await conn.commit();
+
+    const suppliersMap = await fetchSuppliersByManufacturerIds([newManufacturerId]);
+    const linkedSuppliers = suppliersMap.get(newManufacturerId) || [];
 
     return res.status(201).json({
       success: true,
       message: 'Thêm nhà sản xuất thành công',
       data: {
-        MaNhaSanXuat: result.insertId,
+        MaNhaSanXuat: newManufacturerId,
         TenNhaSanXuat: nameStr,
         DiaChi: addressStr,
         SoDienThoai: phoneStr,
-        Email: emailStr
+        Email: emailStr,
+        supplierIds: linkedSuppliers.map((s) => s.MaNhaCungCap),
+        NhaCungCapPhanPhoi: linkedSuppliers
       }
     });
   } catch (error) {
+    try {
+      await conn.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
     next(error);
+  } finally {
+    conn.release();
   }
 };
 
 /**
  * 4. PUT /api/v1/admin/manufacturers/:id
- * Cập nhật thông tin nhà sản xuất
+ * Cập nhật thông tin nhà sản xuất và đồng bộ danh sách nhà cung cấp phân phối (`supplierIds`)
  */
 const updateManufacturer = async (req, res, next) => {
+  const conn = await pool.getConnection();
   try {
     const { id } = req.params;
     const manufacturerId = Number(id);
 
-    if (isNaN(manufacturerId)) {
+    if (!Number.isInteger(manufacturerId) || manufacturerId <= 0) {
       return res.status(400).json({
         success: false,
         message: 'Mã nhà sản xuất không hợp lệ'
       });
     }
 
-    const [existing] = await pool.query(
+    const [existing] = await conn.query(
       `SELECT * FROM nhasanxuat WHERE MaNhaSanXuat = ?`,
       [manufacturerId]
     );
@@ -193,7 +315,7 @@ const updateManufacturer = async (req, res, next) => {
     }
 
     const currentData = existing[0];
-    const { TenNhaSanXuat, DiaChi, SoDienThoai, Email } = req.body;
+    const { TenNhaSanXuat, DiaChi, SoDienThoai, Email, supplierIds } = req.body || {};
 
     const newTen = TenNhaSanXuat !== undefined ? String(TenNhaSanXuat).trim() : currentData.TenNhaSanXuat;
     const newDiaChi = DiaChi !== undefined ? String(DiaChi).trim() : currentData.DiaChi;
@@ -229,7 +351,7 @@ const updateManufacturer = async (req, res, next) => {
     }
 
     // Kiểm tra trùng lặp tên với NSX khác
-    const [duplicates] = await pool.query(
+    const [duplicates] = await conn.query(
       `SELECT MaNhaSanXuat FROM nhasanxuat WHERE LOWER(TenNhaSanXuat) = LOWER(?) AND MaNhaSanXuat != ?`,
       [newTen, manufacturerId]
     );
@@ -241,7 +363,12 @@ const updateManufacturer = async (req, res, next) => {
       });
     }
 
-    await pool.query(
+    const shouldSyncSuppliers = supplierIds !== undefined;
+    const parsedSupplierIds = shouldSyncSuppliers ? normalizeIdList(supplierIds) : [];
+
+    await conn.beginTransaction();
+
+    await conn.query(
       `UPDATE nhasanxuat SET
          TenNhaSanXuat = ?,
          DiaChi = ?,
@@ -251,6 +378,15 @@ const updateManufacturer = async (req, res, next) => {
       [newTen, newDiaChi, newPhone, newEmail, manufacturerId]
     );
 
+    if (shouldSyncSuppliers) {
+      await syncManufacturerSuppliers(conn, manufacturerId, parsedSupplierIds);
+    }
+
+    await conn.commit();
+
+    const suppliersMap = await fetchSuppliersByManufacturerIds([manufacturerId]);
+    const linkedSuppliers = suppliersMap.get(manufacturerId) || [];
+
     return res.status(200).json({
       success: true,
       message: 'Cập nhật nhà sản xuất thành công',
@@ -259,11 +395,20 @@ const updateManufacturer = async (req, res, next) => {
         TenNhaSanXuat: newTen,
         DiaChi: newDiaChi,
         SoDienThoai: newPhone,
-        Email: newEmail
+        Email: newEmail,
+        supplierIds: linkedSuppliers.map((s) => s.MaNhaCungCap),
+        NhaCungCapPhanPhoi: linkedSuppliers
       }
     });
   } catch (error) {
+    try {
+      await conn.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
     next(error);
+  } finally {
+    conn.release();
   }
 };
 
@@ -276,7 +421,7 @@ const deleteManufacturer = async (req, res, next) => {
     const { id } = req.params;
     const manufacturerId = Number(id);
 
-    if (isNaN(manufacturerId)) {
+    if (!Number.isInteger(manufacturerId) || manufacturerId <= 0) {
       return res.status(400).json({
         success: false,
         message: 'Mã nhà sản xuất không hợp lệ'

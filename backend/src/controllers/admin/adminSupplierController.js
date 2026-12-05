@@ -1,5 +1,50 @@
 const { pool } = require('../../../config/db');
 
+const SUPPLIER_PHONE_REGEX = /^0\d{9,10}$/;
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+/**
+ * Chuẩn hóa danh sách ID nguyên dương (loại bỏ trùng lặp & giá trị không hợp lệ).
+ */
+const normalizeIdList = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set();
+  for (const item of raw) {
+    const num = Number(item);
+    if (Number.isInteger(num) && num > 0) {
+      unique.add(num);
+    }
+  }
+  return Array.from(unique);
+};
+
+/**
+ * Đồng bộ danh sách hãng phân phối (MaNhaSanXuat) cho một Nhà cung cấp
+ * trong bảng trung gian `nhacungcap_nhasanxuat` (chạy trong transaction).
+ */
+const syncSupplierManufacturers = async (conn, supplierId, manufacturerIds) => {
+  await conn.query('DELETE FROM nhacungcap_nhasanxuat WHERE MaNhaCungCap = ?', [supplierId]);
+
+  if (!Array.isArray(manufacturerIds) || manufacturerIds.length === 0) {
+    return;
+  }
+
+  const [validRows] = await conn.query(
+    'SELECT MaNhaSanXuat FROM nhasanxuat WHERE MaNhaSanXuat IN (?)',
+    [manufacturerIds]
+  );
+
+  if (validRows.length === 0) {
+    return;
+  }
+
+  const values = validRows.map((row) => [supplierId, Number(row.MaNhaSanXuat)]);
+  await conn.query(
+    'INSERT IGNORE INTO nhacungcap_nhasanxuat (MaNhaCungCap, MaNhaSanXuat) VALUES ?',
+    [values]
+  );
+};
+
 /**
  * Truy vấn danh sách Nhà cung cấp trực tiếp từ bảng `nhacungcap`,
  * đính kèm danh sách hãng phân phối (`nhacungcap_nhasanxuat` JOIN `nhasanxuat`)
@@ -149,6 +194,7 @@ const fetchSuppliersFromDb = async ({
       TrangThai: Number(s.TrangThai) === 1 ? 1 : 0,
       NgayTao: s.NgayTao || null,
       brandIds: brands.map((b) => b.MaNhaSanXuat),
+      manufacturerIds: brands.map((b) => b.MaNhaSanXuat),
       NhaSanXuatPhanPhoi: brands
     };
 
@@ -275,9 +321,305 @@ const getSupplierById = async (req, res, next) => {
   }
 };
 
+/**
+ * 4. POST /api/v1/admin/suppliers
+ * Thêm mới Nhà cung cấp và đồng bộ danh sách thương hiệu phân phối vào `nhacungcap_nhasanxuat`
+ */
+const createSupplier = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const {
+      TenNhaCungCap,
+      MaSoThue,
+      NguoiLienHe,
+      SoDienThoai,
+      Email,
+      DiaChi,
+      TrangThai,
+      manufacturerIds,
+      brandIds
+    } = req.body || {};
+
+    const nameStr = String(TenNhaCungCap || '').trim();
+    const taxStr = MaSoThue !== undefined && MaSoThue !== null && String(MaSoThue).trim() !== ''
+      ? String(MaSoThue).trim()
+      : null;
+    const contactStr = NguoiLienHe !== undefined && NguoiLienHe !== null && String(NguoiLienHe).trim() !== ''
+      ? String(NguoiLienHe).trim()
+      : null;
+    const phoneStr = String(SoDienThoai || '').trim();
+    const emailStr = String(Email || '').trim();
+    const addressStr = String(DiaChi || '').trim();
+    const statusVal =
+      TrangThai === undefined || TrangThai === null
+        ? 1
+        : Number(TrangThai) === 0 || TrangThai === false || String(TrangThai) === '0'
+          ? 0
+          : 1;
+
+    if (!nameStr) {
+      return res.status(400).json({ success: false, message: 'Tên nhà cung cấp không được để trống' });
+    }
+    if (!phoneStr) {
+      return res.status(400).json({ success: false, message: 'Số điện thoại không được để trống' });
+    }
+    if (!SUPPLIER_PHONE_REGEX.test(phoneStr)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số điện thoại không hợp lệ (gồm 10–11 chữ số, bắt đầu bằng số 0)'
+      });
+    }
+    if (!emailStr) {
+      return res.status(400).json({ success: false, message: 'Email không được để trống' });
+    }
+    if (!EMAIL_REGEX.test(emailStr)) {
+      return res.status(400).json({ success: false, message: 'Email không đúng định dạng' });
+    }
+    if (!addressStr) {
+      return res.status(400).json({ success: false, message: 'Địa chỉ không được để trống' });
+    }
+
+    const [existing] = await conn.query(
+      'SELECT MaNhaCungCap FROM nhacungcap WHERE LOWER(TenNhaCungCap) = LOWER(?)',
+      [nameStr]
+    );
+    if (existing.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên nhà cung cấp này đã tồn tại'
+      });
+    }
+
+    const parsedManufacturerIds = normalizeIdList(
+      manufacturerIds !== undefined ? manufacturerIds : brandIds
+    );
+
+    await conn.beginTransaction();
+
+    const [insertResult] = await conn.query(
+      `INSERT INTO nhacungcap
+         (TenNhaCungCap, MaSoThue, NguoiLienHe, SoDienThoai, Email, DiaChi, TrangThai)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [nameStr, taxStr, contactStr, phoneStr, emailStr, addressStr, statusVal]
+    );
+
+    const newSupplierId = insertResult.insertId;
+    await syncSupplierManufacturers(conn, newSupplierId, parsedManufacturerIds);
+
+    await conn.commit();
+
+    const createdRows = await fetchSuppliersFromDb({
+      statusFilter: 'all',
+      includeAccounts: true,
+      maNhaCungCap: newSupplierId
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Thêm nhà cung cấp thành công',
+      data: createdRows[0] || { MaNhaCungCap: newSupplierId }
+    });
+  } catch (error) {
+    try {
+      await conn.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
+    next(error);
+  } finally {
+    conn.release();
+  }
+};
+
+/**
+ * 5. PUT /api/v1/admin/suppliers/:id
+ * Cập nhật thông tin Nhà cung cấp và đồng bộ `manufacturerIds` vào `nhacungcap_nhasanxuat`
+ */
+const updateSupplier = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const supplierId = Number(req.params.id);
+    if (!Number.isInteger(supplierId) || supplierId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã nhà cung cấp không hợp lệ'
+      });
+    }
+
+    const [existingRows] = await conn.query(
+      'SELECT * FROM nhacungcap WHERE MaNhaCungCap = ?',
+      [supplierId]
+    );
+    if (existingRows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Nhà cung cấp không tồn tại'
+      });
+    }
+
+    const current = existingRows[0];
+    const {
+      TenNhaCungCap,
+      MaSoThue,
+      NguoiLienHe,
+      SoDienThoai,
+      Email,
+      DiaChi,
+      TrangThai,
+      manufacturerIds,
+      brandIds
+    } = req.body || {};
+
+    const newName =
+      TenNhaCungCap !== undefined ? String(TenNhaCungCap).trim() : current.TenNhaCungCap;
+    const newTax =
+      MaSoThue !== undefined
+        ? (MaSoThue !== null && String(MaSoThue).trim() !== '' ? String(MaSoThue).trim() : null)
+        : current.MaSoThue;
+    const newContact =
+      NguoiLienHe !== undefined
+        ? (NguoiLienHe !== null && String(NguoiLienHe).trim() !== '' ? String(NguoiLienHe).trim() : null)
+        : current.NguoiLienHe;
+    const newPhone =
+      SoDienThoai !== undefined ? String(SoDienThoai).trim() : current.SoDienThoai;
+    const newEmail =
+      Email !== undefined ? String(Email).trim() : current.Email;
+    const newAddress =
+      DiaChi !== undefined ? String(DiaChi).trim() : current.DiaChi;
+    const newStatus =
+      TrangThai !== undefined && TrangThai !== null
+        ? (Number(TrangThai) === 0 || TrangThai === false || String(TrangThai) === '0' ? 0 : 1)
+        : Number(current.TrangThai) === 1 ? 1 : 0;
+
+    if (!newName) {
+      return res.status(400).json({ success: false, message: 'Tên nhà cung cấp không được để trống' });
+    }
+    if (!newPhone || !SUPPLIER_PHONE_REGEX.test(newPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số điện thoại không hợp lệ (gồm 10–11 chữ số, bắt đầu bằng số 0)'
+      });
+    }
+    if (!newEmail || !EMAIL_REGEX.test(newEmail)) {
+      return res.status(400).json({ success: false, message: 'Email không đúng định dạng' });
+    }
+    if (!newAddress) {
+      return res.status(400).json({ success: false, message: 'Địa chỉ không được để trống' });
+    }
+
+    const [duplicates] = await conn.query(
+      'SELECT MaNhaCungCap FROM nhacungcap WHERE LOWER(TenNhaCungCap) = LOWER(?) AND MaNhaCungCap != ?',
+      [newName, supplierId]
+    );
+    if (duplicates.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên nhà cung cấp này trùng với một nhà cung cấp khác'
+      });
+    }
+
+    const shouldSyncManufacturers =
+      manufacturerIds !== undefined || brandIds !== undefined;
+    const parsedManufacturerIds = shouldSyncManufacturers
+      ? normalizeIdList(manufacturerIds !== undefined ? manufacturerIds : brandIds)
+      : [];
+
+    await conn.beginTransaction();
+
+    await conn.query(
+      `UPDATE nhacungcap SET
+         TenNhaCungCap = ?,
+         MaSoThue = ?,
+         NguoiLienHe = ?,
+         SoDienThoai = ?,
+         Email = ?,
+         DiaChi = ?,
+         TrangThai = ?
+       WHERE MaNhaCungCap = ?`,
+      [newName, newTax, newContact, newPhone, newEmail, newAddress, newStatus, supplierId]
+    );
+
+    if (shouldSyncManufacturers) {
+      await syncSupplierManufacturers(conn, supplierId, parsedManufacturerIds);
+    }
+
+    await conn.commit();
+
+    const updatedRows = await fetchSuppliersFromDb({
+      statusFilter: 'all',
+      includeAccounts: true,
+      maNhaCungCap: supplierId
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Cập nhật nhà cung cấp thành công',
+      data: updatedRows[0] || { MaNhaCungCap: supplierId }
+    });
+  } catch (error) {
+    try {
+      await conn.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
+    next(error);
+  } finally {
+    conn.release();
+  }
+};
+
+/**
+ * 6. DELETE /api/v1/admin/suppliers/:id
+ * Xóa Nhà cung cấp (bắt lỗi khóa ngoại 1451 nếu đã có PO hoặc tài khoản liên kết)
+ */
+const deleteSupplier = async (req, res, next) => {
+  try {
+    const supplierId = Number(req.params.id);
+    if (!Number.isInteger(supplierId) || supplierId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã nhà cung cấp không hợp lệ'
+      });
+    }
+
+    const [existing] = await pool.query(
+      'SELECT MaNhaCungCap FROM nhacungcap WHERE MaNhaCungCap = ?',
+      [supplierId]
+    );
+    if (existing.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Nhà cung cấp không tồn tại'
+      });
+    }
+
+    await pool.query('DELETE FROM nhacungcap WHERE MaNhaCungCap = ?', [supplierId]);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Xóa nhà cung cấp thành công'
+    });
+  } catch (error) {
+    if (
+      error.code === 'ER_ROW_IS_REFERENCED_2' ||
+      error.errno === 1451 ||
+      (error.message && error.message.includes('foreign key constraint'))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể xóa nhà cung cấp này do đã phát sinh đơn đặt hàng hoặc tài khoản liên kết. Hãy chuyển sang trạng thái Ngừng hợp tác.'
+      });
+    }
+    next(error);
+  }
+};
+
 module.exports = {
   fetchSuppliersFromDb,
   getActiveSuppliers,
   getAllSuppliers,
-  getSupplierById
+  getSupplierById,
+  createSupplier,
+  updateSupplier,
+  deleteSupplier
 };

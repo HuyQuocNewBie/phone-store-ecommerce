@@ -10,6 +10,7 @@ const ROUTE_TITLES = {
   '/admin/users':         'Người dùng',
   '/admin/categories':    'Danh mục',
   '/admin/manufacturers': 'Nhà sản xuất',
+  '/admin/suppliers':     'Quản lý Nhà cung cấp',
   '/admin/inventory':              'Theo dõi Tồn kho (Chỉ xem)',
   '/admin/purchase-orders':        'Đặt hàng Nhà cung cấp (PO)',
   '/admin/purchase-orders/new':    'Tạo Đơn Đặt Hàng NCC (PO)',

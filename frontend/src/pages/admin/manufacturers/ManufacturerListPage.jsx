@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  Building2, Plus, RefreshCw, Search, AlertCircle,
+  Building2, Truck, Plus, RefreshCw, Search, AlertCircle,
   Trash2, Edit3, Phone, Mail, MapPin
 } from 'lucide-react';
 import api from '../../../services/api';
@@ -54,11 +54,16 @@ const ManufacturerListPage = () => {
   const filteredManufacturers = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     return manufacturers.filter((m) => {
+      const supplierNames = (m.NhaCungCapPhanPhoi || [])
+        .map((s) => s.TenNhaCungCap || '')
+        .join(' ')
+        .toLowerCase();
       return (
         (m.TenNhaSanXuat || '').toLowerCase().includes(term) ||
         (m.Email || '').toLowerCase().includes(term) ||
         (m.SoDienThoai || '').includes(term) ||
-        (m.DiaChi || '').toLowerCase().includes(term)
+        (m.DiaChi || '').toLowerCase().includes(term) ||
+        supplierNames.includes(term)
       );
     });
   }, [manufacturers, searchTerm]);
@@ -138,6 +143,7 @@ const ManufacturerListPage = () => {
                   <th className="px-6 py-4">Địa chỉ</th>
                   <th className="px-6 py-4">Số điện thoại</th>
                   <th className="px-6 py-4">Email</th>
+                  <th className="px-6 py-4">Nhà cung cấp phân phối</th>
                   <th className="px-6 py-4 text-center w-28">Thao tác</th>
                 </tr>
               </thead>
@@ -150,12 +156,13 @@ const ManufacturerListPage = () => {
                       <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-40" /></td>
                       <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-24" /></td>
                       <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-32" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-28" /></td>
                       <td className="px-6 py-4 text-center"><div className="h-4 bg-slate-100 rounded w-12 mx-auto" /></td>
                     </tr>
                   ))
                 ) : filteredManufacturers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                    <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
                       <Building2 className="w-10 h-10 mx-auto mb-2 opacity-40" />
                       {searchTerm ? 'Không tìm thấy nhà sản xuất phù hợp' : 'Chưa có nhà sản xuất nào'}
                     </td>
@@ -166,9 +173,11 @@ const ManufacturerListPage = () => {
                       <td className="px-6 py-4 text-center font-medium text-slate-400">
                         {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
                       </td>
-                      <td className="px-6 py-4 font-bold text-slate-800 flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-sky-500 shrink-0" />
-                        <span>{m.TenNhaSanXuat}</span>
+                      <td className="px-6 py-4 font-bold text-slate-800">
+                        <span className="flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-sky-500 shrink-0" />
+                          <span>{m.TenNhaSanXuat}</span>
+                        </span>
                       </td>
                       <td className="px-6 py-4 text-slate-600 text-xs font-medium">
                         <span className="flex items-center gap-1.5">
@@ -187,6 +196,29 @@ const ManufacturerListPage = () => {
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           {m.Email}
                         </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        {Array.isArray(m.NhaCungCapPhanPhoi) && m.NhaCungCapPhanPhoi.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 max-w-[260px]">
+                            {m.NhaCungCapPhanPhoi.map((sup) => (
+                              <span
+                                key={sup.MaNhaCungCap}
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                  Number(sup.TrangThai) === 1
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                }`}
+                              >
+                                <Truck className="w-3 h-3 shrink-0" />
+                                <span className="truncate max-w-[160px]">{sup.TenNhaCungCap}</span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                            Chưa gán NCC
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">

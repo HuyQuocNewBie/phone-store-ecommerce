@@ -11,4 +11,13 @@ router.get('/', adminSupplierController.getAllSuppliers);
 // GET /api/v1/admin/suppliers/:id — Chi tiết một Nhà cung cấp
 router.get('/:id', adminSupplierController.getSupplierById);
 
+// POST /api/v1/admin/suppliers — Thêm mới Nhà cung cấp & đồng bộ hãng phân phối
+router.post('/', adminSupplierController.createSupplier);
+
+// PUT /api/v1/admin/suppliers/:id — Cập nhật Nhà cung cấp & đồng bộ hãng phân phối
+router.put('/:id', adminSupplierController.updateSupplier);
+
+// DELETE /api/v1/admin/suppliers/:id — Xóa Nhà cung cấp
+router.delete('/:id', adminSupplierController.deleteSupplier);
+
 module.exports = router;

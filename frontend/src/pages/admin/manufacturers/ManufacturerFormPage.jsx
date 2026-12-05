@@ -7,6 +7,7 @@ import {
   RefreshCw,
   AlertCircle,
   Building2,
+  Truck,
   Phone,
   Mail,
   MapPin,
@@ -36,9 +37,31 @@ const ManufacturerFormPage = () => {
   const [diaChi, setDiaChi] = useState('');
   const [soDienThoai, setSoDienThoai] = useState('');
   const [email, setEmail] = useState('');
+  const [supplierIds, setSupplierIds] = useState([]);
+
+  // Available Suppliers (nhacungcap)
+  const [suppliers, setSuppliers] = useState([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(true);
 
   // Validation Errors
   const [errors, setErrors] = useState({});
+
+  // Fetch danh sách Nhà cung cấp để gán nhanh
+  useEffect(() => {
+    const fetchSuppliers = async () => {
+      try {
+        setLoadingSuppliers(true);
+        const res = await api.get('/admin/suppliers');
+        setSuppliers(Array.isArray(res.data?.data) ? res.data.data : []);
+      } catch (err) {
+        console.error('Lỗi khi tải danh sách nhà cung cấp:', err);
+      } finally {
+        setLoadingSuppliers(false);
+      }
+    };
+
+    fetchSuppliers();
+  }, []);
 
   // Fetch Manufacturer detail if editing
   useEffect(() => {
@@ -56,6 +79,9 @@ const ManufacturerFormPage = () => {
           setDiaChi(m.DiaChi || '');
           setSoDienThoai(m.SoDienThoai || '');
           setEmail(m.Email || '');
+          setSupplierIds(
+            Array.isArray(m.supplierIds) ? m.supplierIds.map(Number) : []
+          );
         } else {
           setSubmitError('Không tìm thấy thông tin nhà sản xuất.');
         }
@@ -69,6 +95,25 @@ const ManufacturerFormPage = () => {
 
     fetchDetail();
   }, [id, isEditMode]);
+
+  const toggleSupplier = (supId) => {
+    const numId = Number(supId);
+    setSupplierIds((prev) =>
+      prev.includes(numId) ? prev.filter((item) => item !== numId) : [...prev, numId]
+    );
+  };
+
+  const handleSelectActiveSuppliers = () => {
+    setSupplierIds(
+      suppliers
+        .filter((s) => Number(s.TrangThai) === 1)
+        .map((s) => Number(s.MaNhaCungCap))
+    );
+  };
+
+  const handleClearSuppliers = () => {
+    setSupplierIds([]);
+  };
 
   // Validation
   const validateForm = () => {
@@ -115,6 +160,7 @@ const ManufacturerFormPage = () => {
       DiaChi: diaChi.trim(),
       SoDienThoai: soDienThoai.trim(),
       Email: email.trim(),
+      supplierIds: supplierIds.map(Number),
     };
 
     try {
@@ -370,6 +416,111 @@ const ManufacturerFormPage = () => {
               )}
             </div>
           </div>
+        </div>
+
+        {/* ── Nhà cung cấp phân phối hãng này ── */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                <Truck className="w-4 h-4 text-sky-600" />
+                Nhà cung cấp phân phối hãng này
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Chọn nhanh các Nhà cung cấp được phép phân phối thương hiệu này để tự động đồng bộ với bộ lọc tạo đơn đặt hàng nhập (PO).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg">
+                Đã chọn: {supplierIds.length} / {suppliers.length}
+              </span>
+              {suppliers.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSelectActiveSuppliers}
+                    className="text-xs font-semibold text-sky-600 hover:text-sky-700 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 transition-colors cursor-pointer"
+                  >
+                    Chọn tất cả đang hợp tác
+                  </button>
+                  {supplierIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearSuppliers}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-700 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                    >
+                      Bỏ chọn
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {loadingSuppliers ? (
+            <div className="flex items-center gap-2 py-4 text-xs text-slate-400">
+              <RefreshCw className="w-4 h-4 animate-spin text-sky-500" />
+              Đang tải danh sách nhà cung cấp...
+            </div>
+          ) : suppliers.length === 0 ? (
+            <p className="text-xs text-slate-400 italic py-2">
+              Chưa có nhà cung cấp nào trong hệ thống. Bạn có thể thêm tại mục Quản lý Nhà cung cấp.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {suppliers.map((sup) => {
+                const supId = Number(sup.MaNhaCungCap);
+                const checked = supplierIds.includes(supId);
+                const isActive = Number(sup.TrangThai) === 1;
+
+                return (
+                  <label
+                    key={supId}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
+                      checked
+                        ? 'bg-sky-50/80 border-sky-400 shadow-xs'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSupplier(supId)}
+                      className="sr-only"
+                    />
+                    <div
+                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        checked
+                          ? 'bg-sky-600 border-sky-600 text-white'
+                          : 'bg-white border-slate-300'
+                      }`}
+                    >
+                      {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-slate-800 truncate">
+                          {sup.TenNhaCungCap}
+                        </p>
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {isActive ? 'Đang hợp tác' : 'Ngừng hợp tác'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {sup.SoDienThoai} {sup.Email ? `• ${sup.Email}` : ''}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
       </form>
     </div>
