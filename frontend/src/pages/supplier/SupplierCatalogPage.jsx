@@ -1,0 +1,862 @@
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import toast from 'react-hot-toast';
+import {
+  Tags,
+  RefreshCw,
+  Search,
+  Building2,
+  Phone,
+  Mail,
+  MapPin,
+  Package,
+  CheckCircle2,
+  Clock,
+  Barcode,
+  Loader2,
+  Save,
+  RotateCcw,
+  AlertCircle,
+  ShieldCheck,
+  Check,
+} from 'lucide-react';
+import api from '../../services/api';
+import { formatVND, formatDateTime } from '../../utils/formatters';
+
+const QUOTE_FILTER_TABS = [
+  { id: 'ALL', label: 'Tất cả SKU' },
+  { id: 'QUOTED', label: 'Đã báo giá' },
+  { id: 'UNQUOTED', label: 'Chưa báo giá' },
+];
+
+const formatImageUrl = (url) => {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const base =
+    import.meta.env.VITE_BACKEND_URL ||
+    (import.meta.env.VITE_API_BASE_URL
+      ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+      : 'http://localhost:5000');
+  return `${base}${cleanPath}`;
+};
+
+const toPriceInputString = (price) => {
+  if (price === null || price === undefined || price === '') return '';
+  const num = Number(price);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  return Number.isInteger(num) ? String(num) : String(num);
+};
+
+const isRowDirty = (item, draft) => {
+  if (!draft) return false;
+  const savedPrice = item.GiaBaoGia !== null && item.GiaBaoGia !== undefined ? Number(item.GiaBaoGia) : null;
+  const draftPriceRaw = String(draft.GiaBaoGia ?? '').trim();
+
+  let priceChanged = false;
+  if (savedPrice === null) {
+    priceChanged = draftPriceRaw !== '';
+  } else if (draftPriceRaw === '') {
+    priceChanged = true;
+  } else {
+    const parsedDraft = Number(draftPriceRaw);
+    priceChanged = !Number.isFinite(parsedDraft) || Math.round(parsedDraft * 100) !== Math.round(savedPrice * 100);
+  }
+
+  const savedNote = String(item.GhiChu || '').trim();
+  const draftNote = String(draft.GhiChu ?? '').trim();
+  return priceChanged || savedNote !== draftNote;
+};
+
+const buildDraftsFromItems = (catalogItems = []) => {
+  const next = {};
+  for (const item of catalogItems) {
+    next[item.MaBienThe] = {
+      GiaBaoGia: toPriceInputString(item.GiaBaoGia),
+      GhiChu: item.GhiChu || '',
+    };
+  }
+  return next;
+};
+
+const SupplierCatalogPage = () => {
+  const [supplierInfo, setSupplierInfo] = useState(null);
+  const [brands, setBrands] = useState([]);
+  const [items, setItems] = useState([]);
+  const [drafts, setDrafts] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [savingIds, setSavingIds] = useState({});
+  const [batchSaving, setBatchSaving] = useState(false);
+
+  // Filters
+  const [activeQuoteTab, setActiveQuoteTab] = useState('ALL');
+  const [selectedBrandId, setSelectedBrandId] = useState('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const fetchCatalog = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/supplier/catalog');
+      const loadedItems = Array.isArray(res.data?.data) ? res.data.data : [];
+      setItems(loadedItems);
+      setDrafts(buildDraftsFromItems(loadedItems));
+      if (res.data?.supplier) setSupplierInfo(res.data.supplier);
+      if (Array.isArray(res.data?.brands)) setBrands(res.data.brands);
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+          'Không thể tải danh mục phân phối và bảng giá sỉ'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCatalog();
+  }, [fetchCatalog]);
+
+  const summary = useMemo(() => {
+    const totalSkus = items.length;
+    const quotedCount = items.filter((item) => item.DaBaoGia).length;
+    return {
+      ALL: totalSkus,
+      QUOTED: quotedCount,
+      UNQUOTED: totalSkus - quotedCount,
+      brandCount: brands.length,
+    };
+  }, [items, brands]);
+
+  const dirtyItems = useMemo(
+    () => items.filter((item) => isRowDirty(item, drafts[item.MaBienThe])),
+    [items, drafts]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return items.filter((item) => {
+      if (activeQuoteTab === 'QUOTED' && !item.DaBaoGia) return false;
+      if (activeQuoteTab === 'UNQUOTED' && item.DaBaoGia) return false;
+
+      if (
+        selectedBrandId !== 'ALL' &&
+        String(item.MaNhaSanXuat) !== String(selectedBrandId)
+      ) {
+        return false;
+      }
+
+      if (q) {
+        const matched =
+          (item.TenSanPham || '').toLowerCase().includes(q) ||
+          (item.MaSKU || '').toLowerCase().includes(q) ||
+          (item.MauSac || '').toLowerCase().includes(q) ||
+          (item.DungLuong || '').toLowerCase().includes(q) ||
+          (item.TenNhaSanXuat || '').toLowerCase().includes(q) ||
+          (item.GhiChu || '').toLowerCase().includes(q);
+        if (!matched) return false;
+      }
+
+      return true;
+    });
+  }, [items, activeQuoteTab, selectedBrandId, searchTerm]);
+
+  const handleDraftChange = (maBienThe, field, value) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [maBienThe]: {
+        ...(prev[maBienThe] || { GiaBaoGia: '', GhiChu: '' }),
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleResetAllDirty = () => {
+    setDrafts(buildDraftsFromItems(items));
+    toast.success('Đã hoàn tác các thay đổi chưa lưu');
+  };
+
+  const handleResetRow = (item) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [item.MaBienThe]: {
+        GiaBaoGia: toPriceInputString(item.GiaBaoGia),
+        GhiChu: item.GhiChu || '',
+      },
+    }));
+  };
+
+  const applySavedItems = (savedList) => {
+    const updatedMap = new Map(savedList.map((u) => [Number(u.MaBienThe), u]));
+    setItems((prev) =>
+      prev.map((item) => updatedMap.get(Number(item.MaBienThe)) || item)
+    );
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const updated of savedList) {
+        next[updated.MaBienThe] = {
+          GiaBaoGia: toPriceInputString(updated.GiaBaoGia),
+          GhiChu: updated.GhiChu || '',
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleSaveRow = async (item) => {
+    const draft = drafts[item.MaBienThe] || { GiaBaoGia: '', GhiChu: '' };
+    const rawPrice = String(draft.GiaBaoGia ?? '').trim();
+    const parsedPrice = Number(rawPrice);
+
+    if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      toast.error(`Vui lòng nhập đơn giá báo giá sỉ (> 0 ₫) cho SKU ${item.MaSKU}`);
+      return;
+    }
+
+    const trimmedNote = String(draft.GhiChu ?? '').trim();
+    if (trimmedNote.length > 255) {
+      toast.error(`Ghi chú của SKU ${item.MaSKU} không được vượt quá 255 ký tự`);
+      return;
+    }
+
+    setSavingIds((prev) => ({ ...prev, [item.MaBienThe]: true }));
+    try {
+      const res = await api.post('/supplier/catalog/quote', {
+        MaBienThe: item.MaBienThe,
+        GiaBaoGia: parsedPrice,
+        GhiChu: trimmedNote,
+      });
+      const saved = res.data?.data;
+      if (saved) {
+        applySavedItems(Array.isArray(saved) ? saved : [saved]);
+      }
+      toast.success(
+        res.data?.message || `Đã lưu báo giá sỉ cho SKU ${item.MaSKU}`
+      );
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+          `Không thể lưu báo giá cho SKU ${item.MaSKU}`
+      );
+    } finally {
+      setSavingIds((prev) => {
+        const next = { ...prev };
+        delete next[item.MaBienThe];
+        return next;
+      });
+    }
+  };
+
+  const handleSaveAllDirty = async () => {
+    if (dirtyItems.length === 0) return;
+
+    const payload = [];
+    for (const item of dirtyItems) {
+      const draft = drafts[item.MaBienThe] || { GiaBaoGia: '', GhiChu: '' };
+      const rawPrice = String(draft.GiaBaoGia ?? '').trim();
+      const parsedPrice = Number(rawPrice);
+
+      if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        toast.error(
+          `SKU ${item.MaSKU} (${item.TenSanPham}): Đơn giá báo giá sỉ phải lớn hơn 0`
+        );
+        return;
+      }
+
+      const trimmedNote = String(draft.GhiChu ?? '').trim();
+      if (trimmedNote.length > 255) {
+        toast.error(
+          `SKU ${item.MaSKU}: Ghi chú không được vượt quá 255 ký tự`
+        );
+        return;
+      }
+
+      payload.push({
+        MaBienThe: item.MaBienThe,
+        GiaBaoGia: parsedPrice,
+        GhiChu: trimmedNote,
+      });
+    }
+
+    setBatchSaving(true);
+    try {
+      const res = await api.post('/supplier/catalog/quote', {
+        quotes: payload,
+      });
+      const saved = res.data?.data;
+      if (saved) {
+        applySavedItems(Array.isArray(saved) ? saved : [saved]);
+      }
+      toast.success(
+        res.data?.message ||
+          `Đã lưu bảng giá sỉ cho ${payload.length} biến thể SKU`
+      );
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message ||
+          'Không thể lưu hàng loạt bảng giá sỉ'
+      );
+    } finally {
+      setBatchSaving(false);
+    }
+  };
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      {/* ── Banner Thông tin Nhà cung cấp & Hãng phân phối ── */}
+      <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 rounded-2xl p-5 sm:p-6 text-white shadow-lg shadow-emerald-600/15">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2 min-w-0">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-semibold">
+              <Tags className="w-3.5 h-3.5" />
+              <span>Bảng giá sỉ &amp; Danh mục phân phối SmartZone</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">
+              {supplierInfo?.TenNhaCungCap || 'Đơn vị Nhà cung cấp'}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-emerald-50/95">
+              {supplierInfo?.EmailNCC && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  {supplierInfo.EmailNCC}
+                </span>
+              )}
+              {supplierInfo?.SoDienThoaiNCC && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5" />
+                  {supplierInfo.SoDienThoaiNCC}
+                </span>
+              )}
+              {supplierInfo?.DiaChiNCC && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5" />
+                  {supplierInfo.DiaChiNCC}
+                </span>
+              )}
+            </div>
+
+            {brands.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-100">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Hãng được phép phân phối:
+                </span>
+                {brands.map((brand) => (
+                  <span
+                    key={brand.MaNhaSanXuat}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/20 border border-white/25 text-xs font-bold text-white"
+                  >
+                    {brand.TenNhaSanXuat}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {dirtyItems.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSaveAllDirty}
+                disabled={batchSaving || loading}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-60"
+              >
+                {batchSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                Lưu tất cả thay đổi ({dirtyItems.length})
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={fetchCatalog}
+              disabled={loading || batchSaving}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-semibold transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              Làm mới danh mục
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── KPI Cards ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => setActiveQuoteTab('ALL')}
+          className={`text-left p-4 rounded-2xl border bg-white transition-all cursor-pointer ${
+            activeQuoteTab === 'ALL'
+              ? 'border-emerald-400 ring-2 ring-emerald-100 shadow-sm'
+              : 'border-slate-200 hover:border-emerald-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-slate-500">Tổng SKU phân phối</span>
+            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+              <Package className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">{summary.ALL}</p>
+          <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+            Biến thể thuộc hãng được gán
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveQuoteTab('QUOTED')}
+          className={`text-left p-4 rounded-2xl border bg-white transition-all cursor-pointer ${
+            activeQuoteTab === 'QUOTED'
+              ? 'border-emerald-400 ring-2 ring-emerald-100 shadow-sm'
+              : 'border-slate-200 hover:border-emerald-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-slate-500">Đã niêm yết giá sỉ</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">{summary.QUOTED}</p>
+          <p className="text-[11px] text-emerald-600 font-medium mt-0.5">
+            Sẵn sàng cho SmartZone đặt hàng
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveQuoteTab('UNQUOTED')}
+          className={`text-left p-4 rounded-2xl border bg-white transition-all cursor-pointer ${
+            activeQuoteTab === 'UNQUOTED'
+              ? 'border-amber-400 ring-2 ring-amber-100 shadow-sm'
+              : 'border-slate-200 hover:border-amber-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-slate-500">Chưa báo giá</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">{summary.UNQUOTED}</p>
+          <p className="text-[11px] text-amber-600 font-medium mt-0.5">
+            Cần khai báo đơn giá sỉ
+          </p>
+        </button>
+
+        <div className="p-4 rounded-2xl border border-slate-200 bg-white">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-slate-500">Hãng phân phối</span>
+            <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">{summary.brandCount}</p>
+          <p className="text-[11px] text-teal-600 font-medium mt-0.5 truncate">
+            {brands.length > 0
+              ? brands.map((b) => b.TenNhaSanXuat).join(', ')
+              : 'Chưa gán hãng'}
+          </p>
+        </div>
+      </div>
+
+      {/* ── Thanh Bộ lọc & Tìm kiếm ── */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-2xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {QUOTE_FILTER_TABS.map((tab) => {
+              const isActive = activeQuoteTab === tab.id;
+              const count = summary[tab.id] ?? 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveQuoteTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+
+            {brands.length > 1 && (
+              <select
+                aria-label="Lọc theo hãng sản xuất"
+                value={selectedBrandId}
+                onChange={(e) => setSelectedBrandId(e.target.value)}
+                className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
+              >
+                <option value="ALL">Tất cả hãng ({brands.length})</option>
+                {brands.map((brand) => (
+                  <option key={brand.MaNhaSanXuat} value={String(brand.MaNhaSanXuat)}>
+                    {brand.TenNhaSanXuat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="relative w-full lg:w-80 shrink-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Tìm tên máy, mã SKU, dung lượng, màu sắc..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+            />
+          </div>
+        </div>
+
+        {/* Thanh thông báo thay đổi chưa lưu */}
+        {dirtyItems.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+            <span className="inline-flex items-center gap-2 font-semibold text-amber-800">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              Bạn đang có <strong>{dirtyItems.length}</strong> biến thể thay đổi đơn giá hoặc ghi chú chưa lưu vào bảng giá sỉ.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetAllDirty}
+                disabled={batchSaving}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Hoàn tác
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveAllDirty}
+                disabled={batchSaving}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs cursor-pointer disabled:opacity-60"
+              >
+                {batchSaving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                Lưu tất cả ({dirtyItems.length})
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Bảng Danh mục Sản phẩm & Niêm yết Giá sỉ ── */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
+          <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+          <p className="text-sm font-medium">
+            Đang tải danh mục sản phẩm phân phối &amp; bảng giá sỉ...
+          </p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 py-16 px-4 text-center">
+          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+            <Tags className="w-7 h-7" />
+          </div>
+          <h3 className="text-base font-bold text-slate-800">
+            Chưa có dòng sản phẩm phân phối nào
+          </h3>
+          <p className="text-sm text-slate-500 mt-1 max-w-lg mx-auto">
+            {brands.length === 0
+              ? 'Đơn vị của bạn hiện chưa được gắn thương hiệu phân phối trên hệ thống SmartZone. Vui lòng liên hệ Quản trị viên để cấu hình hãng phân phối.'
+              : 'Các thương hiệu bạn phân phối hiện chưa có biến thể SKU đang kinh doanh.'}
+          </p>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 py-14 px-4 text-center">
+          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+            <Search className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-bold text-slate-800">
+            Không tìm thấy biến thể phù hợp
+          </h3>
+          <p className="text-sm text-slate-500 mt-1">
+            Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái báo giá.
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="py-3.5 px-5 min-w-[260px]">Sản phẩm / Phiên bản</th>
+                  <th className="py-3.5 px-4 min-w-[165px]">Mã SKU</th>
+                  <th className="py-3.5 px-4 min-w-[210px]">Đơn giá báo giá sỉ (VNĐ)</th>
+                  <th className="py-3.5 px-4 min-w-[230px]">Ghi chú chào giá</th>
+                  <th className="py-3.5 px-4 min-w-[155px]">Trạng thái</th>
+                  <th className="py-3.5 px-5 text-right min-w-[140px]">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredItems.map((item) => {
+                  const draft = drafts[item.MaBienThe] || { GiaBaoGia: '', GhiChu: '' };
+                  const dirty = isRowDirty(item, draft);
+                  const isSaving = Boolean(savingIds[item.MaBienThe]) || batchSaving;
+                  const numericDraftPrice = Number(draft.GiaBaoGia);
+                  const hasValidDraftPrice =
+                    String(draft.GiaBaoGia ?? '').trim() !== '' &&
+                    Number.isFinite(numericDraftPrice) &&
+                    numericDraftPrice > 0;
+
+                  return (
+                    <tr
+                      key={item.MaBienThe}
+                      className={`transition-colors ${
+                        dirty
+                          ? 'bg-amber-50/45 hover:bg-amber-50/70'
+                          : 'hover:bg-slate-50/60'
+                      }`}
+                    >
+                      {/* Ảnh, Tên máy, Dung lượng, Màu sắc */}
+                      <td className="py-3.5 px-5 align-top">
+                        <div className="flex items-start gap-3">
+                          <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                            {item.Anh ? (
+                              <img
+                                src={formatImageUrl(item.Anh)}
+                                alt={item.TenSanPham}
+                                className="w-full h-full object-contain p-1"
+                              />
+                            ) : (
+                              <Package className="w-5 h-5 text-slate-300" />
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <p className="font-bold text-slate-900 leading-snug">
+                              {item.TenSanPham}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.TenNhaSanXuat && (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-semibold">
+                                  {item.TenNhaSanXuat}
+                                </span>
+                              )}
+                              {item.DungLuong && (
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-semibold">
+                                  {item.DungLuong}
+                                </span>
+                              )}
+                              {item.MauSac && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                  {item.MauSac}
+                                </span>
+                              )}
+                              {item.TrangThaiBienThe === 'HetHang' && (
+                                <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[11px] font-semibold">
+                                  SmartZone hết hàng
+                                </span>
+                              )}
+                            </div>
+                            {item.GiaBan > 0 && (
+                              <p className="text-[11px] text-slate-400">
+                                Giá bán lẻ SmartZone: {formatVND(item.GiaBan)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Mã SKU */}
+                      <td className="py-3.5 px-4 align-top">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">
+                          <Barcode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>{item.MaSKU}</span>
+                        </span>
+                      </td>
+
+                      {/* Đơn giá báo giá sỉ (VNĐ) */}
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="space-y-1">
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min="1"
+                              step="any"
+                              aria-label={`Đơn giá báo giá sỉ cho ${item.MaSKU}`}
+                              value={draft.GiaBaoGia}
+                              disabled={isSaving}
+                              onChange={(e) =>
+                                handleDraftChange(
+                                  item.MaBienThe,
+                                  'GiaBaoGia',
+                                  e.target.value
+                                )
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveRow(item);
+                                }
+                              }}
+                              placeholder="Nhập giá sỉ (VNĐ)..."
+                              className={`w-full pr-8 pl-3 py-2 text-right text-sm font-bold rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
+                                dirty
+                                  ? 'border-amber-400 focus:border-emerald-500 focus:ring-emerald-100'
+                                  : 'border-slate-200 focus:border-emerald-500 focus:ring-emerald-100'
+                              }`}
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                              ₫
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] px-0.5">
+                            {hasValidDraftPrice ? (
+                              <span className="font-semibold text-emerald-700">
+                                {formatVND(numericDraftPrice)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 italic">
+                                Chưa nhập giá sỉ
+                              </span>
+                            )}
+                            {hasValidDraftPrice &&
+                              item.GiaBan > 0 &&
+                              numericDraftPrice >= item.GiaBan && (
+                                <span className="text-amber-600 font-semibold">
+                                  ≥ giá lẻ
+                                </span>
+                              )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Ghi chú */}
+                      <td className="py-3.5 px-4 align-top">
+                        <input
+                          type="text"
+                          maxLength={255}
+                          aria-label={`Ghi chú báo giá cho ${item.MaSKU}`}
+                          value={draft.GhiChu}
+                          disabled={isSaving}
+                          onChange={(e) =>
+                            handleDraftChange(
+                              item.MaBienThe,
+                              'GhiChu',
+                              e.target.value
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveRow(item);
+                            }
+                          }}
+                          placeholder="VD: Áp dụng lô >= 5 máy, BH 12 tháng..."
+                          className={`w-full px-3 py-2 text-xs font-medium rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
+                            dirty
+                              ? 'border-amber-400 focus:border-emerald-500 focus:ring-emerald-100'
+                              : 'border-slate-200 focus:border-emerald-500 focus:ring-emerald-100'
+                          }`}
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1 text-right">
+                          {(draft.GhiChu || '').length}/255
+                        </p>
+                      </td>
+
+                      {/* Trạng thái & Thời gian cập nhật */}
+                      <td className="py-3.5 px-4 align-top space-y-1.5">
+                        {item.DaBaoGia ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            Đã báo giá
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold whitespace-nowrap">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            Chưa báo giá
+                          </span>
+                        )}
+
+                        {dirty && (
+                          <div>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              Có thay đổi chưa lưu
+                            </span>
+                          </div>
+                        )}
+
+                        {item.NgayCapNhat && (
+                          <p className="text-[11px] text-slate-400 leading-tight">
+                            Cập nhật: {formatDateTime(item.NgayCapNhat)}
+                          </p>
+                        )}
+                      </td>
+
+                      {/* Thao tác */}
+                      <td className="py-3.5 px-5 align-top text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {dirty && (
+                            <button
+                              type="button"
+                              onClick={() => handleResetRow(item)}
+                              disabled={isSaving}
+                              title="Hoàn tác dòng này"
+                              className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRow(item)}
+                            disabled={isSaving || (item.DaBaoGia && !dirty)}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                              item.DaBaoGia && !dirty
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20 cursor-pointer disabled:opacity-60'
+                            }`}
+                          >
+                            {isSaving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : item.DaBaoGia && !dirty ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" />
+                            )}
+                            {item.DaBaoGia
+                              ? dirty
+                                ? 'Cập nhật giá'
+                                : 'Đã niêm yết'
+                              : 'Lưu báo giá'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SupplierCatalogPage;

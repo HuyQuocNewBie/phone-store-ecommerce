@@ -87,6 +87,12 @@ const uploadInvoiceDocument = (req, res, next) => {
 // Bảo vệ toàn bộ phân hệ Nhà cung cấp: bắt buộc JWT hợp lệ & MaVaiTro === 4
 router.use(verifyToken, verifyRole([4]), verifySupplier);
 
+// GET /api/v1/supplier/catalog — Danh mục SKU được phép phân phối & bảng giá sỉ hiện tại
+router.get('/catalog', supplierController.getSupplierCatalog);
+
+// POST /api/v1/supplier/catalog/quote — Niêm yết / cập nhật đơn giá báo giá sỉ & ghi chú theo biến thể SKU
+router.post('/catalog/quote', supplierController.upsertSupplierCatalogQuote);
+
 // GET /api/v1/supplier/orders — Danh sách đơn đặt hàng riêng của Nhà cung cấp
 router.get('/orders', supplierController.getSupplierOrders);
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import {
   ClipboardList,
+  Tags,
   Building2,
   LogOut,
   ChevronLeft,
@@ -16,14 +17,25 @@ const SUPPLIER_NAV_ITEMS = [
   {
     icon: ClipboardList,
     label: 'Đơn đặt hàng SmartZone',
+    description: 'Xác nhận đơn, giao hàng & hóa đơn',
     path: '/supplier/orders',
+  },
+  {
+    icon: Tags,
+    label: 'Bảng giá sỉ & Danh mục phân phối',
+    description: 'Khai báo giá sỉ chào bán',
+    path: '/supplier/catalog',
   },
 ];
 
 const ROUTE_META = {
   '/supplier/orders': {
     title: 'Đơn đặt hàng từ SmartZone',
-    badge: 'Supplier Portal',
+    badge: 'Đơn đặt hàng',
+  },
+  '/supplier/catalog': {
+    title: 'Bảng giá sỉ & Danh mục phân phối',
+    badge: 'Bảng giá sỉ',
   },
 };
 
@@ -132,8 +144,8 @@ const SupplierLayout = ({ children }) => {
           border-r border-emerald-100/90
           shadow-[4px_0_24px_-12px_rgba(16,185,129,0.14)]
           transition-all duration-300 ease-in-out shrink-0
-          ${mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'}
-          ${collapsed ? 'lg:w-20' : 'lg:w-64'}
+          ${mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'}
+          ${collapsed ? 'lg:w-20' : 'lg:w-72'}
         `}
       >
         {/* Brand Logo & Portal Name */}
@@ -190,7 +202,7 @@ const SupplierLayout = ({ children }) => {
 
         {/* Navigation Menu */}
         <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
-          {SUPPLIER_NAV_ITEMS.map(({ icon: Icon, label, path }) => {
+          {SUPPLIER_NAV_ITEMS.map(({ icon: Icon, label, description, path }) => {
             const active = path === activeNavPath;
             return (
               <NavLink
@@ -200,7 +212,7 @@ const SupplierLayout = ({ children }) => {
                 title={collapsed ? label : undefined}
                 className={`
                   relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm
-                  transition-all duration-200 group min-h-[44px]
+                  transition-all duration-200 group min-h-[48px]
                   ${
                     active
                       ? 'bg-emerald-600 text-white font-semibold shadow-sm shadow-emerald-600/25'
@@ -214,18 +226,27 @@ const SupplierLayout = ({ children }) => {
                   }`}
                 />
 
-                <span
+                <div
                   className={`
-                    whitespace-nowrap overflow-hidden transition-all duration-300
+                    min-w-0 flex-1 overflow-hidden transition-all duration-300
                     ${
                       collapsed
-                        ? 'lg:w-0 lg:opacity-0 lg:pointer-events-none'
-                        : 'w-auto opacity-100'
+                        ? 'lg:hidden'
+                        : 'block opacity-100'
                     }
                   `}
                 >
-                  {label}
-                </span>
+                  <span className="block leading-snug">{label}</span>
+                  {description && (
+                    <span
+                      className={`block text-[11px] leading-tight mt-0.5 truncate ${
+                        active ? 'text-emerald-100 font-normal' : 'text-slate-400 font-normal'
+                      }`}
+                    >
+                      {description}
+                    </span>
+                  )}
+                </div>
 
                 {collapsed && (
                   <div className="hidden lg:block absolute left-full ml-3 px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200 z-50 shadow-xl">
@@ -248,7 +269,7 @@ const SupplierLayout = ({ children }) => {
                   Đối tác cung ứng SmartZone
                 </p>
                 <p className="text-[10px] text-slate-500 truncate">
-                  Đồng bộ đơn đặt hàng trực tiếp
+                  Đồng bộ báo giá &amp; đơn hàng
                 </p>
               </div>
             </div>
@@ -282,7 +303,7 @@ const SupplierLayout = ({ children }) => {
       <div
         className={`
           flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out
-          ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}
+          ${collapsed ? 'lg:pl-20' : 'lg:pl-72'}
         `}
       >
         {/* Sticky Top Header */}
