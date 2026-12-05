@@ -14,6 +14,9 @@ const PROCESSING_ORDER_STATUSES = [
   'DangXuLy',
   'DangDongGoi',
   'Đang đóng gói',
+  'ChoGiaoHang',
+  'Chờ giao hàng',
+  'Chờ Shipper nhận',
   'DangGiao',
   'Đang giao',
   'Đang giao hàng'

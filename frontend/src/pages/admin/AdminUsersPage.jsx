@@ -22,18 +22,24 @@ const ROLE_OPTIONS = [
   { value: 1, label: 'Quản trị viên (Admin)' },
   { value: 2, label: 'Khách hàng' },
   { value: 3, label: 'Nhân viên Kho' },
+  { value: 4, label: 'Nhà cung cấp' },
+  { value: 5, label: 'Nhân viên giao hàng (Shipper)' },
 ];
 
 const ROLE_SELECT_STYLE = {
   1: 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100/70',
   2: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100/70',
   3: 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100/70',
+  4: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70',
+  5: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100/70',
 };
 
 const ROLE_AVATAR_STYLE = {
   1: 'from-purple-500 to-indigo-600',
   2: 'from-sky-500 to-violet-600',
   3: 'from-amber-500 to-orange-600',
+  4: 'from-emerald-500 to-teal-600',
+  5: 'from-orange-500 to-rose-500',
 };
 
 const AdminUsersPage = () => {
@@ -70,12 +76,16 @@ const AdminUsersPage = () => {
   const stats = useMemo(() => {
     let adminCount = 0;
     let warehouseCount = 0;
+    let supplierCount = 0;
+    let shipperCount = 0;
     let customerCount = 0;
 
     users.forEach((u) => {
       const role = Number(u.MaVaiTro);
       if (role === 1) adminCount++;
       else if (role === 3) warehouseCount++;
+      else if (role === 4) supplierCount++;
+      else if (role === 5) shipperCount++;
       else customerCount++;
     });
 
@@ -83,6 +93,8 @@ const AdminUsersPage = () => {
       total: users.length,
       adminCount,
       warehouseCount,
+      supplierCount,
+      shipperCount,
       customerCount,
     };
   }, [users]);
@@ -192,6 +204,8 @@ const AdminUsersPage = () => {
         roleFilter === 'ALL' ||
         (roleFilter === 'ADMIN' && role === 1) ||
         (roleFilter === 'WAREHOUSE' && role === 3) ||
+        (roleFilter === 'SUPPLIER' && role === 4) ||
+        (roleFilter === 'SHIPPER' && role === 5) ||
         (roleFilter === 'USER' && role === 2);
 
       return matchSearch && matchRole;
@@ -350,6 +364,12 @@ const AdminUsersPage = () => {
             <option value="ADMIN">Quản trị viên ({stats.adminCount})</option>
             <option value="WAREHOUSE">
               Nhân viên Kho ({stats.warehouseCount})
+            </option>
+            <option value="SUPPLIER">
+              Nhà cung cấp ({stats.supplierCount})
+            </option>
+            <option value="SHIPPER">
+              Shipper ({stats.shipperCount})
             </option>
             <option value="USER">Khách hàng ({stats.customerCount})</option>
           </select>

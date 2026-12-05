@@ -15,7 +15,7 @@ router.put('/:id/confirm', warehouseOrderController.confirmOrder);
 // PUT /api/v1/warehouse/orders/:id/pack (DaXacNhan -> DangDongGoi)
 router.put('/:id/pack', warehouseOrderController.packOrder);
 
-// PUT /api/v1/warehouse/orders/:id/ship (DangDongGoi -> DangGiao)
+// PUT /api/v1/warehouse/orders/:id/ship (DangDongGoi -> ChoGiaoHang)
 router.put('/:id/ship', warehouseOrderController.shipOrder);
 
 // PUT /api/v1/warehouse/orders/:id/deliver (DangGiao -> DaGiao)

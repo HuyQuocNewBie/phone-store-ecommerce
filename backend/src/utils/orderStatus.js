@@ -4,8 +4,10 @@
  *   1. 'ChoXacNhan'   (Khách đặt COD hoặc đã thanh toán Online thành công - Bước 1)
  *   2. 'DaXacNhan'    (Admin xác nhận -> Tab "Chờ đóng gói" của Kho - Bước 2)
  *   3. 'DangDongGoi'  (Kho xác nhận đóng gói -> Tab "Sẵn sàng giao" của Kho - Bước 3)
- *   4. 'DangGiao'     (Kho bàn giao Shipper - Bước 4)
- *   5. 'DaGiao'       (Hoàn tất giao hàng - Bước 5)
+ *   4. 'ChoGiaoHang'  (Kho hoàn tất đóng gói -> Chuyển sang hàng chờ Shipper - Bước 4)
+ *   5. 'DangGiao'     (Shipper nhận đơn đi giao - Bước 5)
+ *   6. 'DaGiao'       (Shipper xác nhận giao hàng thành công - Bước 6)
+ *   *. 'GiaoThatBai'  (Shipper báo giao thất bại / khách từ chối nhận -> hoàn hàng về kho)
  */
 
 const ORDER_STATUS = {
@@ -13,8 +15,10 @@ const ORDER_STATUS = {
   CHO_XAC_NHAN: 'ChoXacNhan',
   DA_XAC_NHAN: 'DaXacNhan',
   DANG_DONG_GOI: 'DangDongGoi',
+  CHO_GIAO_HANG: 'ChoGiaoHang',
   DANG_GIAO: 'DangGiao',
   DA_GIAO: 'DaGiao',
+  GIAO_THAT_BAI: 'GiaoThatBai',
   DA_HUY: 'DaHuy',
   YEU_CAU_DOI_TRA: 'YeuCauDoiTra',
   DA_HOAN_TIEN: 'DaHoanTien',
@@ -24,6 +28,7 @@ const STANDARD_ORDER_FLOW = [
   ORDER_STATUS.CHO_XAC_NHAN,
   ORDER_STATUS.DA_XAC_NHAN,
   ORDER_STATUS.DANG_DONG_GOI,
+  ORDER_STATUS.CHO_GIAO_HANG,
   ORDER_STATUS.DANG_GIAO,
   ORDER_STATUS.DA_GIAO,
 ];
@@ -41,8 +46,10 @@ const ORDER_STATUS_LABELS = {
   [ORDER_STATUS.CHO_XAC_NHAN]: 'Chờ xác nhận',
   [ORDER_STATUS.DA_XAC_NHAN]: 'Đã xác nhận',
   [ORDER_STATUS.DANG_DONG_GOI]: 'Đang đóng gói',
+  [ORDER_STATUS.CHO_GIAO_HANG]: 'Chờ giao hàng',
   [ORDER_STATUS.DANG_GIAO]: 'Đang giao hàng',
   [ORDER_STATUS.DA_GIAO]: 'Đã giao',
+  [ORDER_STATUS.GIAO_THAT_BAI]: 'Giao thất bại',
   [ORDER_STATUS.DA_HUY]: 'Đã hủy',
   [ORDER_STATUS.YEU_CAU_DOI_TRA]: 'Yêu cầu đổi trả',
   [ORDER_STATUS.DA_HOAN_TIEN]: 'Đã hoàn tiền',
@@ -68,6 +75,13 @@ const ALIAS_MAP = {
   'đang đóng gói': ORDER_STATUS.DANG_DONG_GOI,
   'dang dong goi': ORDER_STATUS.DANG_DONG_GOI,
 
+  chogiaohang: ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ giao hàng': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho giao hang': ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ shipper nhận': ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ shipper': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho shipper': ORDER_STATUS.CHO_GIAO_HANG,
+
   danggiao: ORDER_STATUS.DANG_GIAO,
   'đang giao': ORDER_STATUS.DANG_GIAO,
   'đang giao hàng': ORDER_STATUS.DANG_GIAO,
@@ -78,6 +92,12 @@ const ALIAS_MAP = {
   'da giao': ORDER_STATUS.DA_GIAO,
   'đã hoàn thành': ORDER_STATUS.DA_GIAO,
   hoantat: ORDER_STATUS.DA_GIAO,
+
+  giaothatbai: ORDER_STATUS.GIAO_THAT_BAI,
+  'giao thất bại': ORDER_STATUS.GIAO_THAT_BAI,
+  'giao that bai': ORDER_STATUS.GIAO_THAT_BAI,
+  'hoàn hàng': ORDER_STATUS.GIAO_THAT_BAI,
+  'hoan hang': ORDER_STATUS.GIAO_THAT_BAI,
 
   dahuy: ORDER_STATUS.DA_HUY,
   'đã hủy': ORDER_STATUS.DA_HUY,
@@ -96,8 +116,10 @@ const STATUS_DB_GROUPS = {
   [ORDER_STATUS.CHO_XAC_NHAN]: [ORDER_STATUS.CHO_XAC_NHAN, 'Chờ xác nhận', 'ChoDuyet'],
   [ORDER_STATUS.DA_XAC_NHAN]: [ORDER_STATUS.DA_XAC_NHAN, 'Đã xác nhận', 'Đang xử lý', 'DangXuLy'],
   [ORDER_STATUS.DANG_DONG_GOI]: [ORDER_STATUS.DANG_DONG_GOI, 'Đang đóng gói'],
+  [ORDER_STATUS.CHO_GIAO_HANG]: [ORDER_STATUS.CHO_GIAO_HANG, 'Chờ giao hàng', 'Chờ Shipper nhận'],
   [ORDER_STATUS.DANG_GIAO]: [ORDER_STATUS.DANG_GIAO, 'Đang giao', 'Đang giao hàng'],
   [ORDER_STATUS.DA_GIAO]: [ORDER_STATUS.DA_GIAO, 'Đã giao', 'Đã hoàn thành', 'HoanTat'],
+  [ORDER_STATUS.GIAO_THAT_BAI]: [ORDER_STATUS.GIAO_THAT_BAI, 'Giao thất bại', 'Hoàn hàng'],
   [ORDER_STATUS.DA_HUY]: [ORDER_STATUS.DA_HUY, 'Đã hủy'],
   [ORDER_STATUS.YEU_CAU_DOI_TRA]: [ORDER_STATUS.YEU_CAU_DOI_TRA, 'Yêu cầu đổi trả'],
   [ORDER_STATUS.DA_HOAN_TIEN]: [ORDER_STATUS.DA_HOAN_TIEN, 'Đã hoàn tiền'],
@@ -110,6 +132,7 @@ const USER_TAB_STATUS_GROUPS = {
   PROCESSING: [
     ...STATUS_DB_GROUPS[ORDER_STATUS.DA_XAC_NHAN],
     ...STATUS_DB_GROUPS[ORDER_STATUS.DANG_DONG_GOI],
+    ...STATUS_DB_GROUPS[ORDER_STATUS.CHO_GIAO_HANG],
   ],
   SHIPPING: STATUS_DB_GROUPS[ORDER_STATUS.DANG_GIAO],
   DELIVERED: STATUS_DB_GROUPS[ORDER_STATUS.DA_GIAO],
@@ -117,8 +140,14 @@ const USER_TAB_STATUS_GROUPS = {
     ...STATUS_DB_GROUPS[ORDER_STATUS.YEU_CAU_DOI_TRA],
     ...STATUS_DB_GROUPS[ORDER_STATUS.DA_HOAN_TIEN],
   ],
-  CANCELLED: STATUS_DB_GROUPS[ORDER_STATUS.DA_HUY],
-  CANCELED: STATUS_DB_GROUPS[ORDER_STATUS.DA_HUY],
+  CANCELLED: [
+    ...STATUS_DB_GROUPS[ORDER_STATUS.DA_HUY],
+    ...STATUS_DB_GROUPS[ORDER_STATUS.GIAO_THAT_BAI],
+  ],
+  CANCELED: [
+    ...STATUS_DB_GROUPS[ORDER_STATUS.DA_HUY],
+    ...STATUS_DB_GROUPS[ORDER_STATUS.GIAO_THAT_BAI],
+  ],
 };
 
 // Luật chuyển trạng thái hợp lệ (từng nấc chuẩn, không nhảy cóc; đơn ChoThanhToan không thể duyệt bởi Admin)
@@ -126,10 +155,12 @@ const ALLOWED_TRANSITIONS = {
   [ORDER_STATUS.CHO_THANH_TOAN]: [ORDER_STATUS.DA_HUY],
   [ORDER_STATUS.CHO_XAC_NHAN]: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DA_HUY],
   [ORDER_STATUS.DA_XAC_NHAN]: [ORDER_STATUS.DANG_DONG_GOI, ORDER_STATUS.DA_HUY],
-  [ORDER_STATUS.DANG_DONG_GOI]: [ORDER_STATUS.DANG_GIAO],
-  [ORDER_STATUS.DANG_GIAO]: [ORDER_STATUS.DA_GIAO],
+  [ORDER_STATUS.DANG_DONG_GOI]: [ORDER_STATUS.CHO_GIAO_HANG],
+  [ORDER_STATUS.CHO_GIAO_HANG]: [ORDER_STATUS.DANG_GIAO],
+  [ORDER_STATUS.DANG_GIAO]: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.GIAO_THAT_BAI],
   [ORDER_STATUS.DA_GIAO]: [ORDER_STATUS.YEU_CAU_DOI_TRA],
   [ORDER_STATUS.YEU_CAU_DOI_TRA]: [ORDER_STATUS.DA_HOAN_TIEN, ORDER_STATUS.DA_GIAO],
+  [ORDER_STATUS.GIAO_THAT_BAI]: [],
   [ORDER_STATUS.DA_HOAN_TIEN]: [],
   [ORDER_STATUS.DA_HUY]: [],
 };

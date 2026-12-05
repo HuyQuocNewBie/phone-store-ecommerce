@@ -6,8 +6,10 @@ const { pushNotification } = require('../../utils/notificationHelper');
 const {
   resolveVariant,
   formatVariantLabel,
-  ensureReturnVariantColumn
+  ensureReturnVariantColumn,
+  ensureOrderDeliveryColumns
 } = require('../../utils/variantStockHelper');
+const { ORDER_STATUS, normalizeOrderStatus } = require('../../utils/orderStatus');
 
 /**
  * Helper: đọc số nguyên dương từ body (trả về null nếu không truyền, NaN nếu sai định dạng)
@@ -218,15 +220,16 @@ const createReturnRequest = async (req, res, next) => {
       });
     }
 
-    // Đảm bảo cột phieudoitra.MaBienThe sẵn sàng trước khi mở Transaction (tránh DDL gây implicit commit)
+    // Đảm bảo cột phieudoitra.MaBienThe và cột giao hàng trên donhang sẵn sàng trước khi mở Transaction
     const saveVariant = await ensureReturnVariantColumn(pool);
+    await ensureOrderDeliveryColumns(pool);
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
     // 1. Khóa & kiểm tra đơn hàng tồn tại, thuộc về user và đang ở trạng thái 'DaGiao'
     const [orderRows] = await connection.query(
-      `SELECT d.MaDonHang, d.MaNguoiDung, d.NgayMuaHang, d.TrangThaiDonHang,
+      `SELECT d.MaDonHang, d.MaNguoiDung, d.NgayMuaHang, d.TrangThaiDonHang, d.NgayGiaoThanhCong,
          COALESCE(
            (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
            (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
@@ -256,12 +259,25 @@ const createReturnRequest = async (req, res, next) => {
       });
     }
 
-    if (!VALID_DELIVERED_STATUSES.includes(order.TrangThaiDonHang)) {
+    const canonicalStatus = normalizeOrderStatus(order.TrangThaiDonHang);
+    if (canonicalStatus !== ORDER_STATUS.DA_GIAO && !VALID_DELIVERED_STATUSES.includes(order.TrangThaiDonHang)) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
         message: `Chỉ cho phép yêu cầu đổi trả khi đơn hàng có trạng thái 'DaGiao'. Trạng thái hiện tại: '${order.TrangThaiDonHang}'`
       });
+    }
+
+    if (order.NgayGiaoThanhCong) {
+      const deliveredAtMs = new Date(order.NgayGiaoThanhCong).getTime();
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      if (!Number.isNaN(deliveredAtMs) && Date.now() - deliveredAtMs > sevenDaysMs) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'Đã quá thời hạn 7 ngày kể từ ngày giao hàng thành công để gửi yêu cầu đổi trả'
+        });
+      }
     }
 
     // Validation: Nếu đơn hàng gốc thanh toán tiền mặt (COD), bắt buộc phải có file anhQRHoanTien

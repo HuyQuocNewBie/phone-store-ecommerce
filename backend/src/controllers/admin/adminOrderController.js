@@ -6,7 +6,7 @@ const {
   canTransitionOrderStatus
 } = require('../../utils/orderStatus');
 const { pushNotification } = require('../../utils/notificationHelper');
-const { restoreOrderItemStock, formatVariantLabel } = require('../../utils/variantStockHelper');
+const { restoreOrderItemStock, formatVariantLabel, ensureOrderDeliveryColumns } = require('../../utils/variantStockHelper');
 
 /**
  * 1. GET /api/v1/admin/orders
@@ -15,6 +15,7 @@ const { restoreOrderItemStock, formatVariantLabel } = require('../../utils/varia
  */
 const getAllOrders = async (req, res, next) => {
   try {
+    await ensureOrderDeliveryColumns(pool);
     const [rows] = await pool.query(
       `SELECT 
          d.MaDonHang,
@@ -26,9 +27,14 @@ const getAllOrders = async (req, res, next) => {
          d.SoDienThoai,
          d.DiaChiGiaoHang,
          d.GhiChu,
-         d.TrangThaiDonHang
+         d.TrangThaiDonHang,
+         d.MaShipper,
+         d.AnhBangChungGiao,
+         d.NgayGiaoThanhCong,
+         s.TaiKhoan AS TenShipper
        FROM donhang d
        LEFT JOIN nguoidung u ON d.MaNguoiDung = u.MaNguoiDung
+       LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
        ORDER BY d.MaDonHang DESC`
     );
 
@@ -93,7 +99,11 @@ const getAllOrders = async (req, res, next) => {
         SoTienGiamDon: soTienGiamDon,
         SoTienGiamShip: soTienGiamShip,
         vouchers: appliedList,
-        TrangThaiDonHang: row.TrangThaiDonHang
+        TrangThaiDonHang: row.TrangThaiDonHang,
+        MaShipper: row.MaShipper || null,
+        TenShipper: row.TenShipper || null,
+        AnhBangChungGiao: row.AnhBangChungGiao || null,
+        NgayGiaoThanhCong: row.NgayGiaoThanhCong || null
       };
     });
 
@@ -113,6 +123,7 @@ const getAllOrders = async (req, res, next) => {
  */
 const getOrderDetail = async (req, res, next) => {
   try {
+    await ensureOrderDeliveryColumns(pool);
     const { id } = req.params;
     const orderId = Number(id);
 
@@ -136,6 +147,11 @@ const getOrderDetail = async (req, res, next) => {
          d.TongTien,
          d.PhiShip,
          d.SoTienGiam,
+         d.MaShipper,
+         d.AnhBangChungGiao,
+         d.NgayGiaoThanhCong,
+         s.TaiKhoan AS TenShipper,
+         s.SoDienThoai AS SoDienThoaiShipper,
          COALESCE(
            (SELECT pt1.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt1 ON tt.MaPhuongThucThanhToan = pt1.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
            pt.TenPhuongThucThanhToan
@@ -144,6 +160,7 @@ const getOrderDetail = async (req, res, next) => {
          u.TaiKhoan
        FROM donhang d
        LEFT JOIN nguoidung u ON d.MaNguoiDung = u.MaNguoiDung
+       LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
        LEFT JOIN phuongthucthanhtoan pt ON pt.MaPhuongThucThanhToan = (
          SELECT lsm.MaPhuongThucThanhToan
          FROM lichsumuahang lsm
@@ -258,6 +275,11 @@ const getOrderDetail = async (req, res, next) => {
         vouchers: appliedVouchers,
         appliedVouchers,
         TrangThaiDonHang: order.TrangThaiDonHang,
+        MaShipper: order.MaShipper || null,
+        TenShipper: order.TenShipper || null,
+        SoDienThoaiShipper: order.SoDienThoaiShipper || null,
+        AnhBangChungGiao: order.AnhBangChungGiao || null,
+        NgayGiaoThanhCong: order.NgayGiaoThanhCong || null,
         items: formattedItems,
         chitietdonhang: formattedItems
       }
@@ -269,14 +291,15 @@ const getOrderDetail = async (req, res, next) => {
 
 /**
  * 3. PUT /api/v1/admin/orders/:id/status
- * Cập nhật TrangThaiDonHang theo đúng thứ tự 5 bước chuẩn:
- *   ChoXacNhan -> DaXacNhan -> DangDongGoi -> DangGiao -> DaGiao (hoặc DaHuy trước khi đóng gói)
+ * Cập nhật TrangThaiDonHang theo đúng thứ tự chuẩn:
+ *   ChoXacNhan -> DaXacNhan -> DangDongGoi -> ChoGiaoHang -> DangGiao -> DaGiao (hoặc DaHuy / GiaoThatBai)
  * - Khi Admin xác nhận đơn (ChoXacNhan -> DaXacNhan): gửi thông báo tự động cho Kho (VaiTroNhan = 3).
  * - Khi Admin hủy đơn (-> DaHuy): hoàn trả TonKho theo đúng MaBienThe.
  */
 const updateOrderStatus = async (req, res, next) => {
   let connection;
   try {
+    await ensureOrderDeliveryColumns(pool);
     const { id } = req.params;
     const orderId = Number(id);
 
@@ -301,7 +324,7 @@ const updateOrderStatus = async (req, res, next) => {
     if (!targetStatus) {
       return res.status(400).json({
         success: false,
-        message: `Trạng thái '${rawTarget}' không hợp lệ. Các trạng thái chuẩn: ChoThanhToan, ChoXacNhan, DaXacNhan, DangDongGoi, DangGiao, DaGiao, DaHuy`
+        message: `Trạng thái '${rawTarget}' không hợp lệ. Các trạng thái chuẩn: ChoThanhToan, ChoXacNhan, DaXacNhan, DangDongGoi, ChoGiaoHang, DangGiao, DaGiao, GiaoThatBai, DaHuy`
       });
     }
 
@@ -344,21 +367,30 @@ const updateOrderStatus = async (req, res, next) => {
     }
 
     // Cập nhật trạng thái đơn hàng ở cả `donhang` và `lichsumuahang`
-    await connection.query(
-      `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
-      [targetStatus, orderId]
-    );
+    if (targetStatus === ORDER_STATUS.DA_GIAO) {
+      await connection.query(
+        `UPDATE donhang SET TrangThaiDonHang = ?, NgayGiaoThanhCong = COALESCE(NgayGiaoThanhCong, NOW()) WHERE MaDonHang = ?`,
+        [targetStatus, orderId]
+      );
+    } else {
+      await connection.query(
+        `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
+        [targetStatus, orderId]
+      );
+    }
 
     await connection.query(
       `UPDATE lichsumuahang SET TrangThai = ? WHERE MaDonHang = ?`,
       [targetStatus, orderId]
     );
 
-    // Nếu chuyển từ trạng thái chưa hủy sang 'DaHuy', hoàn trả tồn kho đúng theo MaBienThe & voucher
-    if (
-      targetStatus === ORDER_STATUS.DA_HUY &&
-      transition.fromStatus !== ORDER_STATUS.DA_HUY
-    ) {
+    // Nếu chuyển từ trạng thái chưa hủy/chưa hoàn sang 'DaHuy' hoặc 'GiaoThatBai', hoàn trả tồn kho đúng theo MaBienThe & voucher
+    const isRestorableCancel =
+      (targetStatus === ORDER_STATUS.DA_HUY || targetStatus === ORDER_STATUS.GIAO_THAT_BAI) &&
+      transition.fromStatus !== ORDER_STATUS.DA_HUY &&
+      transition.fromStatus !== ORDER_STATUS.GIAO_THAT_BAI;
+
+    if (isRestorableCancel) {
       const [items] = await connection.query(
         `SELECT MaSanPham, MaBienThe, SoLuong, DungLuong, MauSac FROM chitietdonhang WHERE MaDonHang = ?`,
         [orderId]

@@ -16,7 +16,9 @@ import {
   Lock,
   X,
   AlertTriangle,
-  Warehouse
+  Warehouse,
+  Truck,
+  Building2
 } from 'lucide-react';
 import api from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
@@ -274,6 +276,16 @@ const UserEditPage = () => {
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
                   <Warehouse className="w-4 h-4" />
                   Nhân viên Kho
+                </span>
+              ) : Number(maVaiTro) === 4 ? (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                  <Building2 className="w-4 h-4" />
+                  Nhà cung cấp
+                </span>
+              ) : Number(maVaiTro) === 5 ? (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200 shadow-2xs">
+                  <Truck className="w-4 h-4" />
+                  Nhân viên giao hàng (Shipper)
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs">
@@ -562,6 +574,64 @@ const UserEditPage = () => {
                   </div>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                     Tài khoản khách hàng thông thường, mua hàng, lưu giỏ hàng và theo dõi đơn đã đặt.
+                  </p>
+                </div>
+              </label>
+
+              {/* Option 4: Nhà cung cấp */}
+              <label
+                className={`flex items-start gap-3.5 p-4 rounded-xl border transition-all ${
+                  isSelf
+                    ? 'opacity-50 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
+                    : Number(maVaiTro) === 4
+                    ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900 cursor-pointer shadow-xs ring-1 ring-emerald-300'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/50 cursor-pointer'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="MaVaiTro"
+                  disabled={isSelf}
+                  checked={Number(maVaiTro) === 4}
+                  onChange={() => !isSelf && setMaVaiTro(4)}
+                  className="mt-1 text-emerald-600 focus:ring-emerald-500"
+                />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    <span className="text-sm font-bold text-slate-800">Nhà cung cấp</span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Truy cập cổng Nhà cung cấp B2B: xác nhận đơn nhập, báo giá và gửi chứng từ giao kho.
+                  </p>
+                </div>
+              </label>
+
+              {/* Option 5: Nhân viên giao hàng (Shipper) */}
+              <label
+                className={`flex items-start gap-3.5 p-4 rounded-xl border transition-all ${
+                  isSelf
+                    ? 'opacity-50 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
+                    : Number(maVaiTro) === 5
+                    ? 'bg-orange-50/80 border-orange-300 text-orange-900 cursor-pointer shadow-xs ring-1 ring-orange-300'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/50 cursor-pointer'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="MaVaiTro"
+                  disabled={isSelf}
+                  checked={Number(maVaiTro) === 5}
+                  onChange={() => !isSelf && setMaVaiTro(5)}
+                  className="mt-1 text-orange-600 focus:ring-orange-500"
+                />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Truck className="w-4 h-4 text-orange-600" />
+                    <span className="text-sm font-bold text-slate-800">Nhân viên giao hàng (Shipper)</span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Truy cập cổng Giao hàng: nhận đơn từ Kho, thu hộ COD và xác nhận giao hàng thành công.
                   </p>
                 </div>
               </label>

@@ -509,8 +509,16 @@ export const OrderStatusCard = ({ orders = [], onNavigate }) => {
       return { stepIndex: -1, isCancelled: true, badgeText: 'Đã hủy', badgeColor: 'rose' };
     }
 
+    if (status.includes('giao thất bại') || status === 'giaothatbai' || status.includes('hoàn hàng')) {
+      return { stepIndex: -1, isCancelled: true, badgeText: 'Giao thất bại', badgeColor: 'rose' };
+    }
+
     if (status.includes('đã giao') || status.includes('hoàn thành') || status === 'dagiao') {
       return { stepIndex: 3, isCancelled: false, badgeText: 'Đã giao thành công', badgeColor: 'emerald' };
+    }
+
+    if (status.includes('chờ giao hàng') || status === 'chogiaohang' || status.includes('chờ shipper')) {
+      return { stepIndex: 1, isCancelled: false, badgeText: 'Chờ giao hàng', badgeColor: 'indigo' };
     }
 
     if (status.includes('đang giao') || status.includes('vận chuyển') || status.includes('đang vận chuyển') || status === 'danggiao') {

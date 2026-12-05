@@ -453,6 +453,7 @@ const AnalyticsPage = () => {
           ORDER_STATUS.CHO_XAC_NHAN,
           ORDER_STATUS.DA_XAC_NHAN,
           ORDER_STATUS.DANG_DONG_GOI,
+          ORDER_STATUS.CHO_GIAO_HANG,
           ORDER_STATUS.DANG_GIAO,
         ].includes(canonical)
       ) {
@@ -464,7 +465,12 @@ const AnalyticsPage = () => {
       ) {
         return false;
       }
-      if (orderStatusFilter === 'CANCELLED' && canonical !== ORDER_STATUS.DA_HUY) return false;
+      if (
+        orderStatusFilter === 'CANCELLED' &&
+        ![ORDER_STATUS.DA_HUY, ORDER_STATUS.GIAO_THAT_BAI].includes(canonical)
+      ) {
+        return false;
+      }
 
       if (!keyword) return true;
       const code = formatOrderCode(order.MaDonHang, order.NgayMuaHang).toLowerCase();

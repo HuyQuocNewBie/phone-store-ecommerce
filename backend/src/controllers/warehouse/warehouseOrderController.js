@@ -5,6 +5,8 @@ const {
   STATUS_DB_GROUPS,
   normalizeOrderStatus
 } = require('../../utils/orderStatus');
+const { pushNotification } = require('../../utils/notificationHelper');
+const { formatVariantLabel, formatVND } = require('../../utils/variantStockHelper');
 
 const STAGE_STATUS_MAP = {
   pending_pack: ORDER_STATUS.DA_XAC_NHAN,
@@ -20,7 +22,7 @@ const STAGE_STATUS_MAP = {
  * Nếu không truyền stage hoặc stage=all -> lấy tất cả đơn thuộc 2 nấc tác nghiệp của Kho.
  * Lưu ý:
  *   - Đơn 'ChoXacNhan' do Admin duyệt tại /admin/orders (không hiển thị tại Kho).
- *   - Sau khi bàn giao Shipper ('DangGiao'), đơn rời khỏi hàng đợi của Kho.
+ *   - Sau khi Kho bấm "Sẵn sàng giao / Chuyển Shipper" ('ChoGiaoHang'), đơn rời khỏi hàng đợi của Kho và chuyển sang cổng Shipper.
  */
 const getFulfillmentOrders = async (req, res, next) => {
   try {
@@ -153,9 +155,18 @@ const getFulfillmentOrders = async (req, res, next) => {
 };
 
 /**
- * Helper chuyển nấc trạng thái Kho nghiêm ngặt theo đúng thứ tự 5 bước
+ * Helper chuyển nấc trạng thái Kho nghiêm ngặt theo đúng thứ tự
  */
-const transitionWarehouseOrderStage = async ({ req, res, next, expectedStatus, nextStatus, successMessage, invalidMessage }) => {
+const transitionWarehouseOrderStage = async ({
+  req,
+  res,
+  next,
+  expectedStatus,
+  nextStatus,
+  successMessage,
+  invalidMessage,
+  afterCommit
+}) => {
   let connection;
   try {
     const { id } = req.params;
@@ -172,7 +183,7 @@ const transitionWarehouseOrderStage = async ({ req, res, next, expectedStatus, n
     await connection.beginTransaction();
 
     const [orders] = await connection.query(
-      `SELECT MaDonHang, NgayMuaHang, TrangThaiDonHang
+      `SELECT MaDonHang, NgayMuaHang, TrangThaiDonHang, TenNguoiNhan, SoDienThoai, DiaChiGiaoHang, TongTien
        FROM donhang
        WHERE MaDonHang = ?
        FOR UPDATE`,
@@ -210,13 +221,24 @@ const transitionWarehouseOrderStage = async ({ req, res, next, expectedStatus, n
 
     await connection.commit();
 
+    const orderCode = formatOrderCode(orderId, order.NgayMuaHang);
+    let extraData = {};
+    if (typeof afterCommit === 'function') {
+      try {
+        extraData = (await afterCommit({ orderId, order, orderCode })) || {};
+      } catch (hookErr) {
+        console.error('[warehouseOrderController] Lỗi sau khi commit:', hookErr.message);
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: successMessage,
       data: {
         MaDonHang: orderId,
-        CodeDonHang: formatOrderCode(orderId, order.NgayMuaHang),
-        TrangThaiDonHang: nextStatus
+        CodeDonHang: orderCode,
+        TrangThaiDonHang: nextStatus,
+        ...extraData
       }
     });
   } catch (error) {
@@ -261,9 +283,10 @@ const packOrder = async (req, res, next) =>
 
 /**
  * 4. PUT /api/v1/warehouse/orders/:id/ship
- * Nhân viên Kho bàn giao đơn hàng cho shipper:
- * Chuyển TrangThaiDonHang từ 'DangDongGoi' -> 'DangGiao'.
- * Sau khi bàn giao, đơn rời khỏi hàng đợi xử lý của Kho.
+ * Nhân viên Kho hoàn tất đóng gói và chuyển đơn hàng sang hàng chờ Shipper:
+ * Chuyển TrangThaiDonHang từ 'DangDongGoi' -> 'ChoGiaoHang'.
+ * Bắn thông báo tự động tới tài khoản Nhân viên giao hàng (MaVaiTro = 5).
+ * Sau khi chuyển, đơn rời khỏi hàng đợi xử lý của Kho.
  */
 const shipOrder = async (req, res, next) =>
   transitionWarehouseOrderStage({
@@ -271,19 +294,70 @@ const shipOrder = async (req, res, next) =>
     res,
     next,
     expectedStatus: ORDER_STATUS.DANG_DONG_GOI,
-    nextStatus: ORDER_STATUS.DANG_GIAO,
-    successMessage: 'Bàn giao Shipper thành công — đơn hàng đã chuyển sang trạng thái Đang giao và rời hàng đợi Kho',
-    invalidMessage: `Chỉ có thể giao shipper đơn hàng ở trạng thái '${ORDER_STATUS.DANG_DONG_GOI}'`
+    nextStatus: ORDER_STATUS.CHO_GIAO_HANG,
+    successMessage: 'Đã chuyển đơn hàng sang Sẵn sàng giao (ChoGiaoHang) và gửi thông báo cho Shipper!',
+    invalidMessage: `Chỉ có thể chuyển Shipper đơn hàng ở trạng thái '${ORDER_STATUS.DANG_DONG_GOI}'`,
+    afterCommit: async ({ orderId, order, orderCode }) => {
+      const [[payRow]] = await pool.query(
+        `SELECT COALESCE(
+           (SELECT pt.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE tt.MaDonHang = ? ORDER BY tt.MaThanhToan DESC LIMIT 1),
+           (SELECT pt.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan WHERE lsm.MaDonHang = ? ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
+           'COD'
+         ) AS PhuongThucThanhToan`,
+        [orderId, orderId]
+      );
+
+      const [detailRows] = await pool.query(
+        `SELECT ct.SoLuong, ct.DungLuong, ct.MauSac, sp.TenSanPham, bt.MaSKU,
+                bt.MauSac AS MauSacBienThe, bt.DungLuong AS DungLuongBienThe
+         FROM chitietdonhang ct
+         LEFT JOIN sanpham sp ON ct.MaSanPham = sp.MaSanPham
+         LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         WHERE ct.MaDonHang = ?
+         ORDER BY ct.MaChiTietDonHang ASC`,
+        [orderId]
+      );
+
+      const pttt = String(payRow?.PhuongThucThanhToan || 'COD').toUpperCase();
+      const isCOD = !pttt.includes('VNPAY') && !pttt.includes('VN PAY') && !pttt.includes('ZALO');
+      const codText = isCOD ? `Thu hộ COD: ${formatVND(order.TongTien)}` : `Đã thanh toán ${payRow?.PhuongThucThanhToan} (COD: 0đ)`;
+
+      const totalQty = detailRows.reduce((sum, r) => sum + Number(r.SoLuong || 0), 0);
+      const itemSummary = detailRows
+        .slice(0, 2)
+        .map((r) => {
+          const label = formatVariantLabel(
+            r.TenSanPham || 'Sản phẩm',
+            r.MauSacBienThe || r.MauSac,
+            r.DungLuongBienThe || r.DungLuong,
+            r.MaSKU
+          );
+          return `${label} x${r.SoLuong}`;
+        })
+        .join(', ');
+
+      const notification = await pushNotification({
+        vaiTroNhan: 5,
+        tieuDe: `Đơn hàng ${orderCode} sẵn sàng giao — chờ Shipper nhận đơn`,
+        noiDung: `Kho đã đóng gói xong đơn ${orderCode} cho ${order.TenNguoiNhan || 'khách hàng'} (${order.DiaChiGiaoHang || 'Chưa có địa chỉ'}). ${totalQty} máy${itemSummary ? `: ${itemSummary}${detailRows.length > 2 ? ', ...' : ''}` : ''}. ${codText}.`,
+        loaiThongBao: 'DonHang',
+        lienKet: '/shipper/deliveries'
+      });
+
+      return {
+        NotificationSent: Boolean(notification)
+      };
+    }
   });
 
 /**
  * 5. PUT /api/v1/warehouse/orders/:id/deliver (Vô hiệu hóa tác nghiệp tại Kho)
- * Sau khi Kho bàn giao Shipper, đơn rời khỏi hàng đợi của Kho; việc hoàn tất giao do đơn vị vận chuyển/Admin xử lý.
+ * Sau khi Kho chuyển đơn sang ChoGiaoHang, việc nhận giao và chốt hoàn tất giao hàng do Shipper (MaVaiTro = 5) xử lý.
  */
 const deliverOrder = async (req, res) => {
   return res.status(403).json({
     success: false,
-    message: 'Nhân viên Kho không có quyền hoàn tất đơn hàng. Sau khi bàn giao Shipper, việc hoàn tất giao do đơn vị vận chuyển hoặc Admin xử lý.'
+    message: 'Nhân viên Kho không có quyền hoàn tất đơn hàng. Sau khi chuyển Shipper, việc xác nhận giao hàng thành công do Nhân viên giao hàng (Shipper) xử lý.'
   });
 };
 

@@ -40,10 +40,10 @@ const ORDER_TABS = [
   { id: 'ALL',        label: 'Tất cả',         icon: Package,      statuses: null },
   { id: 'UNPAID',     label: 'Chờ thanh toán', icon: CreditCard,   statuses: [ORDER_STATUS.CHO_THANH_TOAN] },
   { id: 'PENDING',    label: 'Chờ xác nhận',   icon: Clock,        statuses: [ORDER_STATUS.CHO_XAC_NHAN] },
-  { id: 'PROCESSING', label: 'Đang xử lý',     icon: Settings,     statuses: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DANG_DONG_GOI] },
+  { id: 'PROCESSING', label: 'Đang xử lý',     icon: Settings,     statuses: [ORDER_STATUS.DA_XAC_NHAN, ORDER_STATUS.DANG_DONG_GOI, ORDER_STATUS.CHO_GIAO_HANG] },
   { id: 'SHIPPING',   label: 'Đang giao',      icon: Truck,        statuses: [ORDER_STATUS.DANG_GIAO] },
   { id: 'DELIVERED',  label: 'Đã giao',        icon: CheckCircle2, statuses: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.YEU_CAU_DOI_TRA, ORDER_STATUS.DA_HOAN_TIEN] },
-  { id: 'CANCELLED',  label: 'Đã hủy',         icon: XCircle,      statuses: [ORDER_STATUS.DA_HUY] },
+  { id: 'CANCELLED',  label: 'Đã hủy',         icon: XCircle,      statuses: [ORDER_STATUS.DA_HUY, ORDER_STATUS.GIAO_THAT_BAI] },
 ];
 
 // ── Map Badge Trạng thái (Pill bo tròn màu sắc tương ứng từng trạng thái) ──
@@ -64,6 +64,10 @@ const STATUS_BADGE_MAP = {
     label: 'Đang đóng gói',
     style: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   },
+  [ORDER_STATUS.CHO_GIAO_HANG]: {
+    label: 'Chờ giao hàng',
+    style: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  },
   [ORDER_STATUS.DANG_GIAO]: {
     label: 'Đang giao',
     style: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -71,6 +75,10 @@ const STATUS_BADGE_MAP = {
   [ORDER_STATUS.DA_GIAO]: {
     label: 'Đã giao',
     style: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  [ORDER_STATUS.GIAO_THAT_BAI]: {
+    label: 'Giao thất bại',
+    style: 'bg-rose-50 text-rose-700 border-rose-200',
   },
   [ORDER_STATUS.YEU_CAU_DOI_TRA]: {
     label: 'Yêu cầu đổi trả',
@@ -241,7 +249,7 @@ const OrderListPage = () => {
       const st = normalizeOrderStatus(o.TrangThaiDonHang);
       if (st === ORDER_STATUS.CHO_THANH_TOAN) counts.UNPAID++;
       else if (st === ORDER_STATUS.CHO_XAC_NHAN) counts.PENDING++;
-      else if (st === ORDER_STATUS.DA_XAC_NHAN || st === ORDER_STATUS.DANG_DONG_GOI) counts.PROCESSING++;
+      else if (st === ORDER_STATUS.DA_XAC_NHAN || st === ORDER_STATUS.DANG_DONG_GOI || st === ORDER_STATUS.CHO_GIAO_HANG) counts.PROCESSING++;
       else if (st === ORDER_STATUS.DANG_GIAO) counts.SHIPPING++;
       else if (st === ORDER_STATUS.DA_GIAO || st === ORDER_STATUS.YEU_CAU_DOI_TRA || st === ORDER_STATUS.DA_HOAN_TIEN) {
         counts.DELIVERED++;
@@ -249,7 +257,7 @@ const OrderListPage = () => {
           totalDeliveredRevenue += Number(o.TongTien || 0);
         }
       }
-      else if (st === ORDER_STATUS.DA_HUY) counts.CANCELLED++;
+      else if (st === ORDER_STATUS.DA_HUY || st === ORDER_STATUS.GIAO_THAT_BAI) counts.CANCELLED++;
     });
 
     return { counts, totalDeliveredRevenue };
@@ -736,6 +744,46 @@ const OrderListPage = () => {
                       </div>
                     </div>
                   </div>
+
+                  {/* Thông tin Shipper & Bằng chứng giao hàng (nếu có) */}
+                  {(modalDetail?.TenShipper || modalDetail?.NgayGiaoThanhCong || modalDetail?.AnhBangChungGiao) && (
+                    <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                      <div className="space-y-1">
+                        <h4 className="font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                          <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                          Thông tin Shipper &amp; Giao nhận
+                        </h4>
+                        {modalDetail?.TenShipper && (
+                          <p className="text-emerald-900">
+                            <span className="text-emerald-700">Shipper phụ trách:</span>{' '}
+                            <strong>{modalDetail.TenShipper}</strong>
+                            {modalDetail.SoDienThoaiShipper ? ` (${modalDetail.SoDienThoaiShipper})` : ''}
+                          </p>
+                        )}
+                        {modalDetail?.NgayGiaoThanhCong && (
+                          <p className="text-emerald-900">
+                            <span className="text-emerald-700">Giao thành công lúc:</span>{' '}
+                            <strong>{formatDate(modalDetail.NgayGiaoThanhCong)}</strong>
+                          </p>
+                        )}
+                      </div>
+                      {modalDetail?.AnhBangChungGiao && (
+                        <a
+                          href={modalDetail.AnhBangChungGiao}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 p-1.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors shrink-0"
+                        >
+                          <img
+                            src={modalDetail.AnhBangChungGiao}
+                            alt="Ảnh bằng chứng giao hàng"
+                            className="w-12 h-12 rounded-lg object-cover border border-emerald-100"
+                          />
+                          <span className="font-semibold text-emerald-700 pr-2">Xem bằng chứng giao</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
 
                   {/* Danh sách Sản phẩm Chi Tiết */}
                   <div>

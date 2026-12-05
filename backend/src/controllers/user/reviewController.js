@@ -242,6 +242,27 @@ const createReview = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Thiếu thông tin đánh giá bắt buộc" });
     }
 
+    // Chỉ mở khóa đánh giá khi user (không phải Admin) có đơn hàng chứa sản phẩm đã giao thành công
+    if (Number(req.user?.MaVaiTro) !== 1) {
+      const [deliveredOrders] = await pool.query(
+        `SELECT d.MaDonHang
+         FROM donhang d
+         JOIN chitietdonhang c ON d.MaDonHang = c.MaDonHang
+         WHERE d.MaNguoiDung = ?
+           AND c.MaSanPham = ?
+           AND d.TrangThaiDonHang IN ('DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat', 'YeuCauDoiTra', 'DaHoanTien')
+         LIMIT 1`,
+        [MaNguoiDung, MaSanPham]
+      );
+
+      if (deliveredOrders.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: "Bạn chỉ có thể đánh giá sản phẩm sau khi đơn hàng đã được giao thành công",
+        });
+      }
+    }
+
     // Xử lý danh sách ảnh đính kèm
     let imageUrls = [];
     if (req.files && req.files.length > 0) {
@@ -365,12 +386,14 @@ const checkEligibility = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra xem người dùng đã từng mua sản phẩm này chưa
+    // Kiểm tra xem người dùng đã từng mua & nhận hàng thành công sản phẩm này chưa
     const [orders] = await pool.query(
       `SELECT d.MaDonHang 
        FROM donhang d
        JOIN chitietdonhang c ON d.MaDonHang = c.MaDonHang
-       WHERE d.MaNguoiDung = ? AND c.MaSanPham = ?
+       WHERE d.MaNguoiDung = ?
+         AND c.MaSanPham = ?
+         AND d.TrangThaiDonHang IN ('DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat', 'YeuCauDoiTra', 'DaHoanTien')
        LIMIT 1`,
       [MaNguoiDung, productId]
     );
@@ -381,10 +404,10 @@ const checkEligibility = async (req, res, next) => {
       success: true,
       data: {
         canReview: hasPurchased,
-        reason: hasPurchased ? null : "not_purchased",
+        reason: hasPurchased ? null : "not_delivered",
         message: hasPurchased
           ? "Bạn có thể đánh giá sản phẩm này"
-          : "Bạn cần mua sản phẩm này để có thể đánh giá",
+          : "Bạn cần nhận hàng thành công sản phẩm này để có thể đánh giá",
       },
     });
   } catch (error) {

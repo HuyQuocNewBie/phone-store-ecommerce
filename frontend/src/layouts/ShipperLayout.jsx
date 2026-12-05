@@ -1,0 +1,388 @@
+import { useState, useEffect } from 'react';
+import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
+import {
+  Truck,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import NotificationBell from '../components/common/NotificationBell';
+
+const SHIPPER_NAV_ITEMS = [
+  {
+    icon: Truck,
+    label: 'Đơn giao hàng',
+    path: '/shipper/deliveries',
+  },
+];
+
+const ROUTE_META = {
+  '/shipper/deliveries': {
+    title: 'Điều phối Giao hàng',
+    badge: 'Shipper Portal',
+  },
+};
+
+const getRouteMeta = (pathname) => {
+  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
+  const matched = Object.keys(ROUTE_META)
+    .sort((a, b) => b.length - a.length)
+    .find((key) => pathname.startsWith(key));
+  return (
+    ROUTE_META[matched] || {
+      title: 'Cổng Nhân viên Giao hàng',
+      badge: 'Shipper Portal',
+    }
+  );
+};
+
+const resolveAvatarUrl = (url) => {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const base =
+    import.meta.env.VITE_BACKEND_URL ||
+    (import.meta.env.VITE_API_BASE_URL
+      ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+      : 'http://localhost:5000');
+  return `${base}${cleanPath}`;
+};
+
+/**
+ * ShipperLayout — Cổng giao diện riêng dành cho Nhân viên giao hàng (MaVaiTro = 5)
+ */
+const ShipperLayout = ({ children }) => {
+  const { user, logout } = useAuth();
+  const location = useLocation();
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+
+  const routeMeta = getRouteMeta(location.pathname);
+
+  const shipperName = user?.HoTen || user?.TaiKhoan || 'Nhân viên giao hàng';
+  const avatarLetter = shipperName[0]?.toUpperCase() || 'S';
+  const avatarUrl = resolveAvatarUrl(user?.AnhDaiDien);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.AnhDaiDien]);
+
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  const activeNavPath = SHIPPER_NAV_ITEMS.map((item) => item.path)
+    .filter((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))
+    .sort((a, b) => b.length - a.length)[0];
+
+  return (
+    <div className="flex min-h-screen bg-[#f8fafc] text-slate-900">
+      {/* Backdrop Overlay cho Mobile Drawer */}
+      <div
+        onClick={() => setMobileOpen(false)}
+        className={`
+          fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 lg:hidden
+          transition-opacity duration-300 ease-in-out
+          ${mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
+        `}
+      />
+
+      {/* Left Sidebar */}
+      <aside
+        aria-label="Thanh điều hướng phân hệ Giao hàng"
+        className={`
+          fixed inset-y-0 left-0 z-50 lg:z-30 flex flex-col
+          bg-gradient-to-b from-white/95 via-amber-50/50 to-orange-50/75 backdrop-blur-xl
+          border-r border-amber-100/90
+          shadow-[4px_0_24px_-12px_rgba(245,158,11,0.16)]
+          transition-all duration-300 ease-in-out shrink-0
+          ${mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'}
+          ${collapsed ? 'lg:w-20' : 'lg:w-64'}
+        `}
+      >
+        {/* Brand Logo & Portal Name */}
+        <div className="flex items-center justify-between px-5 py-5 border-b border-amber-100/80 overflow-hidden">
+          <Link to="/shipper/deliveries" className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shadow-md shadow-amber-500/25 shrink-0 overflow-hidden bg-gradient-to-br from-amber-500 to-orange-600 text-white">
+              {!logoError ? (
+                <img
+                  src="/assets/logo.png"
+                  alt="SmartZone Logo"
+                  onError={() => setLogoError(true)}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <Truck className="w-5 h-5 text-white" />
+              )}
+            </div>
+            <div
+              className={`
+                flex flex-col overflow-hidden transition-all duration-300
+                ${collapsed ? 'lg:w-0 lg:opacity-0' : 'w-auto opacity-100'}
+              `}
+            >
+              <span className="text-base font-bold text-slate-900 whitespace-nowrap leading-tight">
+                SmartZone
+              </span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 whitespace-nowrap">
+                Shipper Portal
+              </span>
+            </div>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-white/80 transition-colors shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
+            aria-label="Đóng menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Section Label */}
+        <div
+          className={`
+            px-5 pt-4 pb-1 transition-all duration-300 overflow-hidden
+            ${collapsed ? 'lg:opacity-0 lg:h-0 lg:pt-0 lg:pb-0' : 'opacity-100'}
+          `}
+        >
+          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">
+            Vận chuyển &amp; Giao nhận
+          </p>
+        </div>
+
+        {/* Navigation Menu */}
+        <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
+          {SHIPPER_NAV_ITEMS.map(({ icon: Icon, label, path }) => {
+            const active = path === activeNavPath;
+            return (
+              <NavLink
+                key={path}
+                to={path}
+                onClick={() => setMobileOpen(false)}
+                title={collapsed ? label : undefined}
+                className={`
+                  relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm
+                  transition-all duration-200 group min-h-[44px]
+                  ${
+                    active
+                      ? 'bg-amber-600 text-white font-semibold shadow-sm shadow-amber-600/25'
+                      : 'text-slate-600 hover:text-amber-700 hover:bg-white/85 hover:shadow-2xs font-medium'
+                  }
+                `}
+              >
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 transition-colors duration-200 ${
+                    active ? 'text-white' : 'text-slate-400 group-hover:text-amber-600'
+                  }`}
+                />
+
+                <span
+                  className={`
+                    whitespace-nowrap overflow-hidden transition-all duration-300
+                    ${
+                      collapsed
+                        ? 'lg:w-0 lg:opacity-0 lg:pointer-events-none'
+                        : 'w-auto opacity-100'
+                    }
+                  `}
+                >
+                  {label}
+                </span>
+
+                {collapsed && (
+                  <div className="hidden lg:block absolute left-full ml-3 px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200 z-50 shadow-xl">
+                    {label}
+                    <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900" />
+                  </div>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar Footer */}
+        <div className="p-3 border-t border-amber-100/80 space-y-2">
+          {!collapsed && (
+            <div className="px-3 py-2.5 rounded-xl bg-white/80 border border-amber-100/90 flex items-center gap-2.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-bold text-slate-700 truncate">
+                  Đội Giao hàng SmartZone
+                </p>
+                <p className="text-[10px] text-slate-500 truncate">
+                  Nhận đơn &amp; chốt giao trực tuyến
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Toggle Collapse Button */}
+        <button
+          id="btn-shipper-sidebar-toggle"
+          type="button"
+          onClick={() => setCollapsed((prev) => !prev)}
+          aria-label={collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'}
+          className="
+            hidden lg:flex
+            absolute top-1/2 -translate-y-1/2 -right-3.5
+            w-7 h-7 bg-white border border-amber-200
+            rounded-full items-center justify-center
+            text-slate-500 hover:text-amber-600 hover:border-amber-400
+            shadow-md transition-all duration-200 hover:scale-110 z-10 cursor-pointer
+          "
+        >
+          {collapsed ? (
+            <ChevronRight className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronLeft className="w-3.5 h-3.5" />
+          )}
+        </button>
+      </aside>
+
+      {/* Main Content Area */}
+      <div
+        className={`
+          flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out
+          ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}
+        `}
+      >
+        {/* Sticky Top Header */}
+        <header
+          className="
+            sticky top-0 z-20
+            flex items-center justify-between gap-3
+            px-4 sm:px-6 py-3.5
+            bg-white/95 backdrop-blur-md
+            border-b border-slate-200
+          "
+        >
+          {/* Left: Mobile Hamburger + Route Title */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              id="btn-shipper-hamburger"
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-label="Mở menu điều hướng giao hàng"
+              className="
+                lg:hidden flex items-center justify-center
+                p-2.5 min-w-[44px] min-h-[44px]
+                bg-slate-50 border border-slate-200
+                rounded-xl text-slate-600 hover:text-amber-600 hover:border-amber-300 hover:bg-amber-50/50
+                transition-all duration-200 cursor-pointer shrink-0
+              "
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
+                {routeMeta.title}
+              </h1>
+              <span className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                {routeMeta.badge}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: NotificationBell + Account + Logout */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <NotificationBell />
+
+            <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+
+            <div className="flex items-center gap-2.5 pl-1.5 pr-2 sm:pr-3 py-1.5 rounded-full sm:rounded-xl bg-slate-50 border border-slate-200/90">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm ring-2 ring-amber-500/20 overflow-hidden">
+                {avatarUrl && !avatarError ? (
+                  <img
+                    src={avatarUrl}
+                    alt={shipperName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarError(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  avatarLetter
+                )}
+              </div>
+
+              <div className="hidden sm:block leading-tight">
+                <p className="text-xs font-bold text-slate-900 truncate max-w-[160px]">
+                  {shipperName}
+                </p>
+                <p className="text-[11px] font-semibold text-amber-600 truncate">
+                  Nhân viên giao hàng
+                </p>
+              </div>
+            </div>
+
+            <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+
+            <button
+              id="btn-shipper-logout"
+              type="button"
+              onClick={logout}
+              title="Đăng xuất khỏi hệ thống"
+              className="
+                inline-flex items-center justify-center gap-2
+                px-3 sm:px-3.5 py-2 rounded-xl
+                bg-white hover:bg-rose-50
+                border border-slate-200 hover:border-rose-200
+                text-slate-600 hover:text-rose-600
+                text-xs font-semibold transition-all shadow-2xs
+                min-h-[40px] cursor-pointer
+              "
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 bg-[#f8fafc]">
+          {children || <Outlet />}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default ShipperLayout;

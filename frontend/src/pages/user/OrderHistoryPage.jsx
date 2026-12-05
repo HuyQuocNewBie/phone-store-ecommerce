@@ -63,17 +63,27 @@ const isOrderWaitingPayment = (status) =>
 const isOrderCancellable = (status) =>
   ['Chờ xác nhận', 'ChoXacNhan', 'Chờ thanh toán', 'ChoThanhToan'].includes(status);
 
-const isOrderShipping = (status) =>
-  ['DangGiao', 'Đang giao', 'Đang giao hàng'].includes(status);
-
 const isOrderDelivered = (status) =>
   ['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status);
+
+const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const canRequestReturn = (status) =>
   ['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status);
 
+const isWithinSevenDayReturnWindow = (order) => {
+  if (!order || !canRequestReturn(order.TrangThaiDonHang)) return false;
+  if (!order.NgayGiaoThanhCong) return true;
+  const deliveredMs = new Date(order.NgayGiaoThanhCong).getTime();
+  if (Number.isNaN(deliveredMs)) return true;
+  return Date.now() - deliveredMs <= RETURN_WINDOW_MS;
+};
+
+const isOrderFailedDelivery = (status) =>
+  ['GiaoThatBai', 'Giao thất bại', 'Hoàn hàng'].includes(status);
+
 const isOrderCancelled = (status) =>
-  ['Đã hủy', 'DaHuy'].includes(status);
+  ['Đã hủy', 'DaHuy'].includes(status) || isOrderFailedDelivery(status);
 
 const getTabKeyForStatus = (status) => {
   if (['Chờ thanh toán', 'ChoThanhToan'].includes(status)) {
@@ -82,7 +92,17 @@ const getTabKeyForStatus = (status) => {
   if (['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status)) {
     return 'PENDING';
   }
-  if (['Đang xử lý', 'DangXuLy', 'DaXacNhan', 'Đã xác nhận', 'DangDongGoi', 'Đang đóng gói'].includes(status)) {
+  if ([
+    'Đang xử lý',
+    'DangXuLy',
+    'DaXacNhan',
+    'Đã xác nhận',
+    'DangDongGoi',
+    'Đang đóng gói',
+    'ChoGiaoHang',
+    'Chờ giao hàng',
+    'Chờ Shipper nhận',
+  ].includes(status)) {
     return 'PROCESSING';
   }
   if (['Đang giao', 'DangGiao', 'Đang giao hàng'].includes(status)) {
@@ -94,17 +114,27 @@ const getTabKeyForStatus = (status) => {
   if (['YeuCauDoiTra', 'Yêu cầu đổi trả', 'DaHoanTien', 'Đã hoàn tiền'].includes(status)) {
     return 'RETURN';
   }
-  if (['Đã hủy', 'DaHuy'].includes(status)) {
+  if (['Đã hủy', 'DaHuy', 'GiaoThatBai', 'Giao thất bại', 'Hoàn hàng'].includes(status)) {
     return 'CANCELLED';
   }
   return 'ALL';
 };
 
 const getTimelineProgress = (status) => {
+  if (isOrderFailedDelivery(status)) {
+    return {
+      step: 4,
+      isCancelled: true,
+      isFailedDelivery: true,
+      isCompleted: false,
+      hint: 'Đơn hàng giao thất bại và đang được hoàn về kho',
+    };
+  }
   if (isOrderCancelled(status)) {
     return {
       step: 1,
       isCancelled: true,
+      isFailedDelivery: false,
       isCompleted: false,
       hint: 'Đơn hàng đã bị hủy',
     };
@@ -141,12 +171,20 @@ const getTimelineProgress = (status) => {
       hint: 'Nhân viên kho đang kiểm tra và đóng gói kiện hàng',
     };
   }
+  if (['ChoGiaoHang', 'Chờ giao hàng', 'Chờ Shipper nhận'].includes(status)) {
+    return {
+      step: 3,
+      isCancelled: false,
+      isCompleted: false,
+      hint: 'Kho đã đóng gói xong — đang chờ nhân viên giao hàng (Shipper) nhận đơn',
+    };
+  }
   if (['DangGiao', 'Đang giao', 'Đang giao hàng'].includes(status)) {
     return {
       step: 4,
       isCancelled: false,
       isCompleted: false,
-      hint: 'Kiện hàng đã bàn giao cho đơn vị vận chuyển và đang trên đường đến bạn',
+      hint: 'Shipper đã nhận kiện hàng và đang trên đường giao đến bạn',
     };
   }
   if (['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status)) {
@@ -154,7 +192,7 @@ const getTimelineProgress = (status) => {
       step: 5,
       isCancelled: false,
       isCompleted: true,
-      hint: 'Đơn hàng đã được giao thành công và hoàn tất',
+      hint: 'Shipper đã xác nhận giao hàng thành công',
     };
   }
   if (['YeuCauDoiTra', 'Yêu cầu đổi trả'].includes(status)) {
@@ -215,6 +253,15 @@ const getStatusInfo = (status) => {
         badgeClass: 'bg-sky-500/10 text-sky-600 border border-sky-500/20',
         dotClass: 'bg-sky-500 animate-pulse',
       };
+    case 'ChoGiaoHang':
+    case 'Chờ giao hàng':
+    case 'Chờ Shipper nhận':
+      return {
+        label: 'CHỜ GIAO HÀNG',
+        icon: 'package_2',
+        badgeClass: 'bg-indigo-500/10 text-indigo-700 border border-indigo-500/25',
+        dotClass: 'bg-indigo-500 animate-pulse',
+      };
     case 'Đang giao':
     case 'DangGiao':
     case 'Đang giao hàng':
@@ -233,6 +280,15 @@ const getStatusInfo = (status) => {
         icon: 'task_alt',
         badgeClass: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20',
         dotClass: 'bg-emerald-500',
+      };
+    case 'GiaoThatBai':
+    case 'Giao thất bại':
+    case 'Hoàn hàng':
+      return {
+        label: 'GIAO THẤT BẠI',
+        icon: 'assignment_return',
+        badgeClass: 'bg-rose-500/15 text-rose-700 border border-rose-500/30',
+        dotClass: 'bg-rose-500',
       };
     case 'YeuCauDoiTra':
     case 'Yêu cầu đổi trả':
@@ -270,7 +326,7 @@ const getStatusInfo = (status) => {
 
 /* ─── OrderTimelineStepper (5 Bước Trực Quan) ────────────────────────────── */
 const OrderTimelineStepper = ({ status }) => {
-  const { step: currentStep, isCancelled, isCompleted, returnStatus, hint } = getTimelineProgress(status);
+  const { step: currentStep, isCancelled, isFailedDelivery, isCompleted, returnStatus, hint } = getTimelineProgress(status);
   const progressPercent = isCancelled ? 0 : Math.min(100, Math.max(0, ((currentStep - 1) / 4) * 100));
 
   return (
@@ -311,11 +367,19 @@ const OrderTimelineStepper = ({ status }) => {
       {isCancelled ? (
         <div className="flex items-center gap-3 p-3.5 rounded-xl bg-error-container/20 border border-error/20 text-error">
           <div className="w-9 h-9 rounded-full bg-error text-on-error flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-lg leading-none">cancel</span>
+            <span className="material-symbols-outlined text-lg leading-none">
+              {isFailedDelivery ? 'assignment_return' : 'cancel'}
+            </span>
           </div>
           <div>
-            <p className="text-sm font-bold">Đơn hàng đã hủy</p>
-            <p className="text-xs opacity-90">Đơn hàng đã dừng xử lý tại bước đặt hàng.</p>
+            <p className="text-sm font-bold">
+              {isFailedDelivery ? 'Giao hàng thất bại / Hoàn hàng' : 'Đơn hàng đã hủy'}
+            </p>
+            <p className="text-xs opacity-90">
+              {isFailedDelivery
+                ? 'Shipper không thể giao kiện hàng thành công; đơn hàng được hoàn về kho.'
+                : 'Đơn hàng đã dừng xử lý tại bước đặt hàng.'}
+            </p>
           </div>
         </div>
       ) : (
@@ -773,87 +837,6 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
   );
 };
 
-/* ─── ConfirmReceivedModal (Modal Xác Nhận Đã Nhận Được Hàng) ──────────────── */
-const ConfirmReceivedModal = ({ isOpen, onClose, order, onConfirm, isConfirming }) => {
-  if (!isOpen || !order) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-md animate-fade-in">
-      <div
-        className="relative w-full max-w-md bg-surface-container-lowest border border-surface-container rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header with Icon */}
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0 text-emerald-600">
-            <span className="material-symbols-outlined text-2xl leading-none">task_alt</span>
-          </div>
-          <div className="flex-1">
-            <h3 className="font-title-card text-title-card font-bold text-on-surface">
-              Xác nhận đã nhận hàng
-            </h3>
-            <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Bạn xác nhận đã nhận được đầy đủ kiện hàng <strong className="text-on-surface font-mono">#{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}</strong>?
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            disabled={isConfirming}
-            className="p-1.5 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors"
-          >
-            <span className="material-symbols-outlined text-lg leading-none">close</span>
-          </button>
-        </div>
-
-        {/* Order Brief Info */}
-        <div className="mt-5 p-4 rounded-2xl bg-surface-container-low text-body-sm space-y-2">
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Mã đơn hàng:</span>
-            <span className="font-bold text-on-surface font-mono">
-              #{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
-            </span>
-          </div>
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Ngày đặt:</span>
-            <span className="text-on-surface">{formatDateTime(order.NgayMuaHang)}</span>
-          </div>
-          <div className="flex justify-between text-on-surface-variant">
-            <span>Tổng thanh toán:</span>
-            <span className="font-bold text-emerald-600">{formatVND(order.TongTien)}</span>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="mt-6 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isConfirming}
-            className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-50"
-          >
-            Chưa nhận được
-          </button>
-          <button
-            type="button"
-            onClick={() => onConfirm(order.MaDonHang)}
-            disabled={isConfirming}
-            className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50"
-          >
-            {isConfirming ? (
-              <span>Đang xử lý...</span>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-base leading-none">task_alt</span>
-                <span>Xác nhận đã nhận hàng</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 /* ─── OrderPaymentBreakdown (Chi Tiết Thanh Toán & Từng Mã Voucher) ────────── */
 const OrderPaymentBreakdown = ({ order, items }) => {
   const orderItems = items || order.ChiTietDonHang || order.chitietdonhang || order.items || [];
@@ -1048,6 +1031,46 @@ const OrderAccordionDetail = ({ order, user }) => {
           <OrderPaymentBreakdown order={order} items={items} />
         </div>
       </div>
+
+      {/* 4. Thông tin giao hàng từ Shipper (nếu có) */}
+      {(order.TenShipper || order.NgayGiaoThanhCong || order.AnhBangChungGiao) && (
+        <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1.5">
+            <h4 className="font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-sm text-emerald-600">local_shipping</span>
+              Thông tin vận chuyển &amp; Giao nhận
+            </h4>
+            {order.TenShipper && (
+              <p className="text-emerald-900">
+                <span className="text-emerald-700">Nhân viên giao hàng:</span>{' '}
+                <strong>{order.TenShipper}</strong>
+                {order.SoDienThoaiShipper ? ` (${order.SoDienThoaiShipper})` : ''}
+              </p>
+            )}
+            {order.NgayGiaoThanhCong && (
+              <p className="text-emerald-900">
+                <span className="text-emerald-700">Thời gian giao thành công:</span>{' '}
+                <strong>{formatDateTime(order.NgayGiaoThanhCong)}</strong>
+              </p>
+            )}
+          </div>
+          {order.AnhBangChungGiao && (
+            <a
+              href={order.AnhBangChungGiao}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2.5 p-2 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors shrink-0"
+            >
+              <img
+                src={order.AnhBangChungGiao}
+                alt="Bằng chứng giao hàng"
+                className="w-12 h-12 rounded-lg object-cover border border-emerald-100"
+              />
+              <span className="font-semibold text-emerald-700 pr-1">Xem ảnh giao hàng</span>
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -1797,8 +1820,6 @@ const OrderHistoryPage = () => {
   const [reviewOrder, setReviewOrder] = useState(null);
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [confirmReceivedTargetOrder, setConfirmReceivedTargetOrder] = useState(null);
-  const [isConfirmingReceived, setIsConfirmingReceived] = useState(false);
   const [expandedOrderIds, setExpandedOrderIds] = useState([]);
 
   const historySectionRef = useRef(null);
@@ -1891,20 +1912,18 @@ const OrderHistoryPage = () => {
 
   // Khóa cuộn body khi có bất kỳ modal nào đang mở
   useEffect(() => {
-    const hasOpenModal = !!(returnTargetOrder || reviewOrder || cancelTargetOrder || confirmReceivedTargetOrder);
+    const hasOpenModal = !!(returnTargetOrder || reviewOrder || cancelTargetOrder);
     document.body.style.overflow = hasOpenModal ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [returnTargetOrder, reviewOrder, cancelTargetOrder, confirmReceivedTargetOrder]);
+  }, [returnTargetOrder, reviewOrder, cancelTargetOrder]);
 
   // Đóng modal trên cùng bằng phím Escape
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
-      if (confirmReceivedTargetOrder && !isConfirmingReceived) {
-        setConfirmReceivedTargetOrder(null);
-      } else if (returnTargetOrder) {
+      if (returnTargetOrder) {
         setReturnTargetOrder(null);
       } else if (cancelTargetOrder && !isCancelling) {
         setCancelTargetOrder(null);
@@ -1914,7 +1933,7 @@ const OrderHistoryPage = () => {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [returnTargetOrder, cancelTargetOrder, isCancelling, reviewOrder, confirmReceivedTargetOrder, isConfirmingReceived]);
+  }, [returnTargetOrder, cancelTargetOrder, isCancelling, reviewOrder]);
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
@@ -2083,50 +2102,6 @@ const OrderHistoryPage = () => {
       toast.error(error.response?.data?.message || 'Hủy đơn hàng thất bại. Vui lòng thử lại!');
     } finally {
       setIsCancelling(false);
-    }
-  };
-
-  /* ── 10. Xác nhận đã nhận được hàng (DangGiao -> DaGiao) ── */
-  const handleConfirmReceived = async (orderId) => {
-    if (!orderId) return;
-    setIsConfirmingReceived(true);
-    try {
-      // Gọi API PUT /api/v1/user/orders/:id/confirm-received
-      let res;
-      try {
-        res = await api.put(`/user/orders/${orderId}/confirm-received`);
-      } catch (firstErr) {
-        if (firstErr.response?.status === 404) {
-          res = await api.put(`/orders/${orderId}/confirm-received`);
-        } else {
-          throw firstErr;
-        }
-      }
-
-      if (res.data?.success) {
-        toast.success(res.data?.message || 'Xác nhận đã nhận hàng thành công!');
-        // Cập nhật trạng thái tức thì trên state cục bộ
-        setOrders((prev) =>
-          prev.map((o) =>
-            o.MaDonHang === orderId ? { ...o, TrangThaiDonHang: 'DaGiao' } : o
-          )
-        );
-        setAllOrdersForCounts((prev) =>
-          prev.map((o) =>
-            o.MaDonHang === orderId ? { ...o, TrangThaiDonHang: 'DaGiao' } : o
-          )
-        );
-        setConfirmReceivedTargetOrder(null);
-        notifyOrderStatusChanged({ orderId, status: 'DaGiao', source: 'user' });
-        await fetchOrders({ silent: true, force: true });
-      } else {
-        toast.error(res.data?.message || 'Không thể xác nhận nhận hàng.');
-      }
-    } catch (error) {
-      console.error('Lỗi khi xác nhận nhận hàng:', error);
-      toast.error(error.response?.data?.message || 'Xác nhận nhận hàng thất bại. Vui lòng thử lại!');
-    } finally {
-      setIsConfirmingReceived(false);
     }
   };
 
@@ -2415,29 +2390,26 @@ const OrderHistoryPage = () => {
                             </button>
                           )}
 
-                          {/* Đã nhận được hàng (Màu xanh lá) khi đơn đang giao (DangGiao) */}
-                          {isOrderShipping(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmReceivedTargetOrder(order)}
-                              className="px-unit-md py-unit-xs bg-emerald-600 hover:bg-emerald-700 text-white font-body-md text-body-md font-bold rounded-xl transition-all flex items-center gap-unit-2xs shadow-sm hover:shadow active:scale-95"
-                              title="Xác nhận bạn đã nhận được kiện hàng này"
-                            >
-                              <span className="material-symbols-outlined text-base leading-none">task_alt</span>
-                              Đã nhận được hàng
-                            </button>
-                          )}
-
-                          {/* Yêu cầu Đổi trả / Bảo hành khi đơn đã giao */}
+                          {/* Yêu cầu Đổi trả / Bảo hành khi đơn đã giao trong vòng 7 ngày */}
                           {canRequestReturn(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => setReturnTargetOrder(order)}
-                              className="px-unit-md py-unit-xs bg-orange-500/15 hover:bg-orange-500/25 text-orange-700 border border-orange-500/30 font-body-md text-body-md font-bold rounded-xl transition-colors flex items-center gap-unit-2xs shadow-xs"
-                            >
-                              <span className="material-symbols-outlined text-base leading-none">assignment_return</span>
-                              Yêu cầu Đổi trả / Bảo hành
-                            </button>
+                            isWithinSevenDayReturnWindow(order) ? (
+                              <button
+                                type="button"
+                                onClick={() => setReturnTargetOrder(order)}
+                                className="px-unit-md py-unit-xs bg-orange-500/15 hover:bg-orange-500/25 text-orange-700 border border-orange-500/30 font-body-md text-body-md font-bold rounded-xl transition-colors flex items-center gap-unit-2xs shadow-xs"
+                              >
+                                <span className="material-symbols-outlined text-base leading-none">assignment_return</span>
+                                Yêu cầu Đổi trả / Bảo hành
+                              </button>
+                            ) : (
+                              <span
+                                className="px-unit-md py-unit-xs bg-surface-container-low text-outline border border-surface-container font-body-sm text-body-sm font-medium rounded-xl flex items-center gap-unit-2xs"
+                                title="Đã quá thời hạn đổi trả 7 ngày kể từ ngày giao thành công"
+                              >
+                                <span className="material-symbols-outlined text-base leading-none">event_busy</span>
+                                Hết hạn đổi trả (7 ngày)
+                              </span>
+                            )
                           )}
 
                           {/* Đánh giá khi Đã giao */}
@@ -2560,14 +2532,6 @@ const OrderHistoryPage = () => {
         order={cancelTargetOrder}
         onConfirm={handleCancelOrder}
         isCancelling={isCancelling}
-      />
-
-      <ConfirmReceivedModal
-        isOpen={!!confirmReceivedTargetOrder}
-        onClose={() => setConfirmReceivedTargetOrder(null)}
-        order={confirmReceivedTargetOrder}
-        onConfirm={handleConfirmReceived}
-        isConfirming={isConfirmingReceived}
       />
     </>
   );

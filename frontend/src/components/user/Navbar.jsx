@@ -11,7 +11,7 @@ const STORAGE_KEY = 'search_history';
 const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, isWarehouse, isSupplier, isShipper, logout } = useAuth();
   const { totalCartCount } = useCart();
   const isVouchersActive = location.pathname.startsWith('/vouchers');
 
@@ -397,6 +397,39 @@ const Navbar = () => {
                     >
                       <span className="material-symbols-outlined text-sm">dashboard</span>
                       <span>Trang Quản trị Admin</span>
+                    </Link>
+                  )}
+
+                  {isWarehouse && !isAdmin && (
+                    <Link
+                      to="/warehouse/fulfillment"
+                      onClick={() => setIsUserMenuOpen(false)}
+                      className="flex items-center gap-unit-sm px-unit-sm py-unit-xs rounded-lg text-sky-600 hover:bg-surface-container-low transition-colors font-medium font-body-md text-body-md"
+                    >
+                      <span className="material-symbols-outlined text-sm">inventory_2</span>
+                      <span>Cổng Kho vận</span>
+                    </Link>
+                  )}
+
+                  {isSupplier && (
+                    <Link
+                      to="/supplier/orders"
+                      onClick={() => setIsUserMenuOpen(false)}
+                      className="flex items-center gap-unit-sm px-unit-sm py-unit-xs rounded-lg text-emerald-600 hover:bg-surface-container-low transition-colors font-medium font-body-md text-body-md"
+                    >
+                      <span className="material-symbols-outlined text-sm">store</span>
+                      <span>Cổng Nhà cung cấp</span>
+                    </Link>
+                  )}
+
+                  {isShipper && (
+                    <Link
+                      to="/shipper/deliveries"
+                      onClick={() => setIsUserMenuOpen(false)}
+                      className="flex items-center gap-unit-sm px-unit-sm py-unit-xs rounded-lg text-amber-600 hover:bg-surface-container-low transition-colors font-medium font-body-md text-body-md"
+                    >
+                      <span className="material-symbols-outlined text-sm">local_shipping</span>
+                      <span>Cổng Giao hàng (Shipper)</span>
                     </Link>
                   )}
 

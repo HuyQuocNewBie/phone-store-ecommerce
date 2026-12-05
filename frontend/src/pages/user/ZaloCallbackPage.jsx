@@ -43,6 +43,8 @@ const getRedirectPathByRole = (userData, jwtToken) => {
   const roleId = getRoleFromAuth(userData, jwtToken);
   if (roleId === 1) return '/admin/dashboard';
   if (roleId === 3) return '/warehouse/fulfillment';
+  if (roleId === 4) return '/supplier/orders';
+  if (roleId === 5) return '/shipper/deliveries';
   return '/';
 };
 

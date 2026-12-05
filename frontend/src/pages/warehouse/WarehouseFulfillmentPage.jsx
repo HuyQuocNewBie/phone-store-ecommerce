@@ -434,7 +434,7 @@ const WarehouseFulfillmentPage = () => {
     }
   };
 
-  // Gọi API PUT /api/v1/warehouse/orders/:id/ship (DangDongGoi -> DangGiao)
+  // Gọi API PUT /api/v1/warehouse/orders/:id/ship (DangDongGoi -> ChoGiaoHang)
   const handleShipOrder = async (order) => {
     const orderId = order.MaDonHang;
     if (processingIds[orderId]) return;
@@ -445,18 +445,21 @@ const WarehouseFulfillmentPage = () => {
     setProcessingIds((prev) => ({ ...prev, [orderId]: 'ship' }));
     try {
       const res = await api.put(`/warehouse/orders/${orderId}/ship`);
-      const nextStatus = res.data?.data?.TrangThaiDonHang || 'DangGiao';
+      const nextStatus = res.data?.data?.TrangThaiDonHang || 'ChoGiaoHang';
 
       setOrders((prev) => prev.filter((o) => o.MaDonHang !== orderId));
       notifyOrderStatusChanged({ orderId, status: nextStatus, source: 'warehouse' });
 
-      toast.success(`Đã bàn giao đơn ${orderCode} cho Shipper! Đơn đã rời hàng đợi kho.`, {
-        id: `ship-${orderId}`,
-      });
+      toast.success(
+        `Đơn ${orderCode} đã chuyển sang Chờ giao hàng và gửi thông báo cho Shipper!`,
+        {
+          id: `ship-${orderId}`,
+        }
+      );
     } catch (err) {
       const msg =
         err.response?.data?.message ||
-        `Không thể bàn giao đơn ${orderCode} cho Shipper`;
+        `Không thể chuyển đơn ${orderCode} sang Shipper`;
       toast.error(msg, { id: `ship-${orderId}` });
       if (err.response?.status === 400 || err.response?.status === 404) {
         fetchFulfillmentOrders({ silent: true, force: true });
@@ -1104,7 +1107,7 @@ const WarehouseFulfillmentPage = () => {
                       ) : (
                         <span className="inline-flex items-center gap-1.5 font-medium text-indigo-700">
                           <PackageCheck className="w-4 h-4 text-indigo-600" />
-                          Kiện hàng đã niêm phong — sẵn sàng bàn giao đơn vị vận chuyển.
+                          Kiện hàng đã niêm phong — bấm &quot;Sẵn sàng giao / Chuyển Shipper&quot; để thông báo Shipper nhận đơn.
                         </span>
                       )}
                     </div>
@@ -1144,7 +1147,7 @@ const WarehouseFulfillmentPage = () => {
                           ) : (
                             <>
                               <Truck className="w-4 h-4" />
-                              <span>Bàn giao Shipper</span>
+                              <span>Sẵn sàng giao / Chuyển Shipper</span>
                             </>
                           )}
                         </button>

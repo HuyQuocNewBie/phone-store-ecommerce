@@ -246,6 +246,7 @@ CREATE TABLE `donhang` (
   `SoTienGiam` decimal(18,2) DEFAULT 0.00,
   `MaShipper` int(11) DEFAULT NULL COMMENT 'Nhân viên giao hàng phụ trách đơn (nguoidung.MaNguoiDung)',
   `AnhBangChungGiao` varchar(255) DEFAULT NULL COMMENT 'Ảnh bằng chứng giao hàng do Shipper tải lên',
+  `NgayGiaoThanhCong` datetime DEFAULT NULL COMMENT 'Thời điểm Shipper xác nhận giao hàng thành công',
   PRIMARY KEY (`MaDonHang`),
   KEY `MaNguoiDung` (`MaNguoiDung`),
   KEY `fk_donhang_voucher` (`MaVoucher`),

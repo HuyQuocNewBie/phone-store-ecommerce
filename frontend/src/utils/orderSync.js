@@ -6,8 +6,10 @@ export const ORDER_STATUS = {
   CHO_XAC_NHAN: 'ChoXacNhan',
   DA_XAC_NHAN: 'DaXacNhan',
   DANG_DONG_GOI: 'DangDongGoi',
+  CHO_GIAO_HANG: 'ChoGiaoHang',
   DANG_GIAO: 'DangGiao',
   DA_GIAO: 'DaGiao',
+  GIAO_THAT_BAI: 'GiaoThatBai',
   DA_HUY: 'DaHuy',
   YEU_CAU_DOI_TRA: 'YeuCauDoiTra',
   DA_HOAN_TIEN: 'DaHoanTien',
@@ -31,6 +33,12 @@ const ALIAS_MAP = {
   dangdonggoi: ORDER_STATUS.DANG_DONG_GOI,
   'đang đóng gói': ORDER_STATUS.DANG_DONG_GOI,
 
+  chogiaohang: ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ giao hàng': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho giao hang': ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ shipper nhận': ORDER_STATUS.CHO_GIAO_HANG,
+  'chờ shipper': ORDER_STATUS.CHO_GIAO_HANG,
+
   danggiao: ORDER_STATUS.DANG_GIAO,
   'đang giao': ORDER_STATUS.DANG_GIAO,
   'đang giao hàng': ORDER_STATUS.DANG_GIAO,
@@ -39,6 +47,11 @@ const ALIAS_MAP = {
   'đã giao': ORDER_STATUS.DA_GIAO,
   'đã hoàn thành': ORDER_STATUS.DA_GIAO,
   hoantat: ORDER_STATUS.DA_GIAO,
+
+  giaothatbai: ORDER_STATUS.GIAO_THAT_BAI,
+  'giao thất bại': ORDER_STATUS.GIAO_THAT_BAI,
+  'giao that bai': ORDER_STATUS.GIAO_THAT_BAI,
+  'hoàn hàng': ORDER_STATUS.GIAO_THAT_BAI,
 
   dahuy: ORDER_STATUS.DA_HUY,
   'đã hủy': ORDER_STATUS.DA_HUY,
@@ -69,10 +82,14 @@ export const getOrderStatusDisplayLabel = (rawStatus) => {
       return 'Đã xác nhận';
     case ORDER_STATUS.DANG_DONG_GOI:
       return 'Đang đóng gói';
+    case ORDER_STATUS.CHO_GIAO_HANG:
+      return 'Chờ giao hàng';
     case ORDER_STATUS.DANG_GIAO:
       return 'Đang giao hàng';
     case ORDER_STATUS.DA_GIAO:
       return 'Đã giao';
+    case ORDER_STATUS.GIAO_THAT_BAI:
+      return 'Giao thất bại';
     case ORDER_STATUS.DA_HUY:
       return 'Đã hủy';
     case ORDER_STATUS.YEU_CAU_DOI_TRA:

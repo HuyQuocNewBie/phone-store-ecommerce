@@ -169,10 +169,24 @@ const verifySupplier = (req, res, next) => {
   next();
 };
 
+/**
+ * Middleware kiểm tra quyền Nhân viên giao hàng (verifyShipper: MaVaiTro === 5)
+ */
+const verifyShipper = (req, res, next) => {
+  if (!req.user || Number(req.user.MaVaiTro) !== 5) {
+    return res.status(403).json({
+      success: false,
+      message: 'Chỉ tài khoản Nhân viên giao hàng (Shipper) mới có quyền truy cập tài nguyên này!'
+    });
+  }
+  next();
+};
+
 module.exports = {
   verifyToken,
   verifyRole,
   verifyAdmin,
-  verifySupplier
+  verifySupplier,
+  verifyShipper
 };
 

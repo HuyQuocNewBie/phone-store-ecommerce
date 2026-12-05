@@ -296,6 +296,56 @@ const ensureReturnVariantColumn = async (conn) => {
   }
 };
 
+/**
+ * Đảm bảo bảng `donhang` có đủ các cột phục vụ cổng Shipper:
+ * `MaShipper`, `AnhBangChungGiao`, `NgayGiaoThanhCong`.
+ */
+let orderDeliveryColsReady = false;
+const ensureOrderDeliveryColumns = async (conn) => {
+  if (orderDeliveryColsReady) return true;
+
+  const [rows] = await conn.query(
+    `SELECT COLUMN_NAME
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'donhang'
+       AND COLUMN_NAME IN ('MaShipper', 'AnhBangChungGiao', 'NgayGiaoThanhCong')`
+  );
+
+  const existing = new Set(rows.map((r) => r.COLUMN_NAME));
+  const alters = [];
+  if (!existing.has('MaShipper')) {
+    alters.push(
+      `ADD COLUMN MaShipper INT(11) NULL COMMENT 'Nhân viên giao hàng phụ trách đơn'`,
+      `ADD KEY idx_donhang_shipper (MaShipper)`
+    );
+  }
+  if (!existing.has('AnhBangChungGiao')) {
+    alters.push(
+      `ADD COLUMN AnhBangChungGiao VARCHAR(255) NULL COMMENT 'Ảnh bằng chứng giao hàng do Shipper tải lên'`
+    );
+  }
+  if (!existing.has('NgayGiaoThanhCong')) {
+    alters.push(
+      `ADD COLUMN NgayGiaoThanhCong DATETIME NULL COMMENT 'Thời điểm giao hàng thành công'`
+    );
+  }
+
+  if (alters.length === 0) {
+    orderDeliveryColsReady = true;
+    return true;
+  }
+
+  try {
+    await conn.query(`ALTER TABLE donhang ${alters.join(', ')}`);
+    orderDeliveryColsReady = true;
+    return true;
+  } catch (err) {
+    console.warn('[variantStockHelper] Không thể tự động bổ sung cột giao hàng cho donhang:', err.message);
+    return false;
+  }
+};
+
 module.exports = {
   normalizeAttr,
   formatVariantLabel,
@@ -307,5 +357,6 @@ module.exports = {
   deductVariantStock,
   restoreOrderItemStock,
   formatVND,
-  ensureReturnVariantColumn
+  ensureReturnVariantColumn,
+  ensureOrderDeliveryColumns
 };

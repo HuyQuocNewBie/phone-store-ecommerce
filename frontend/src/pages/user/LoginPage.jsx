@@ -58,16 +58,18 @@ const getRoleFromAuth = (userData, jwtToken) => {
 
 /**
  * Xác định đường dẫn điều hướng sau khi đăng nhập dựa theo MaVaiTro:
- *  - 1 (Admin)         -> /admin/dashboard
- *  - 3 (Nhân viên Kho) -> /warehouse/fulfillment
- *  - 4 (Nhà cung cấp)  -> /supplier/orders
- *  - 2 (Khách hàng)    -> /
+ *  - 1 (Admin)              -> /admin/dashboard
+ *  - 3 (Nhân viên Kho)      -> /warehouse/fulfillment
+ *  - 4 (Nhà cung cấp)       -> /supplier/orders
+ *  - 5 (Nhân viên giao hàng)-> /shipper/deliveries
+ *  - 2 (Khách hàng)         -> /
  */
 const getRedirectPathByRole = (userData, jwtToken) => {
   const roleId = getRoleFromAuth(userData, jwtToken);
   if (roleId === 1) return '/admin/dashboard';
   if (roleId === 3) return '/warehouse/fulfillment';
   if (roleId === 4) return '/supplier/orders';
+  if (roleId === 5) return '/shipper/deliveries';
   return '/';
 };
 

@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import AdminRoute from '../components/AdminRoute';
 import WarehouseRoute from '../components/common/WarehouseRoute';
 import SupplierRoute from '../components/common/SupplierRoute';
+import ShipperRoute from '../components/common/ShipperRoute';
 import UserProtectedRoute from '../components/user/UserProtectedRoute';
 import { useAuth } from '../context/AuthContext';
 import { Package, LogOut, LayoutDashboard } from 'lucide-react';
@@ -9,6 +10,7 @@ import AdminLayout from '../layouts/AdminLayout';
 import MainLayout from '../layouts/MainLayout';
 import WarehouseLayout from '../layouts/WarehouseLayout';
 import SupplierLayout from '../layouts/SupplierLayout';
+import ShipperLayout from '../layouts/ShipperLayout';
 import LoginPage from '../pages/user/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import DashboardPage from '../pages/admin/dashboard/DashboardPage';
@@ -53,6 +55,7 @@ import WarehouseFulfillmentPage from '../pages/warehouse/WarehouseFulfillmentPag
 import WarehouseInventoryPage from '../pages/warehouse/WarehouseInventoryPage';
 import WarehouseReturnsPage from '../pages/warehouse/WarehouseReturnsPage';
 import SupplierOrdersPage from '../pages/supplier/SupplierOrdersPage';
+import ShipperDeliveriesPage from '../pages/shipper/ShipperDeliveriesPage';
 
 /**
  * Placeholder tạm thời cho các màn hình kho trước khi module Warehouse UI được hoàn thiện.
@@ -219,6 +222,20 @@ const AppRoutes = () => {
         <Route path="orders" element={<SupplierOrdersPage />} />
         <Route path="purchase-orders" element={<Navigate to="/supplier/orders" replace />} />
         <Route path="*" element={<Navigate to="/supplier/orders" replace />} />
+      </Route>
+
+      {/* ── Shipper Routes (Protected: MaVaiTro === 5) ── */}
+      <Route
+        path="/shipper"
+        element={
+          <ShipperRoute>
+            <ShipperLayout />
+          </ShipperRoute>
+        }
+      >
+        <Route index element={<Navigate to="deliveries" replace />} />
+        <Route path="deliveries" element={<ShipperDeliveriesPage />} />
+        <Route path="*" element={<Navigate to="/shipper/deliveries" replace />} />
       </Route>
 
       {/* ── Fallback Routes ── */}
