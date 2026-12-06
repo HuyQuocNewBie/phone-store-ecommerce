@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Tags,
@@ -20,16 +21,9 @@ import {
   Check,
   Plus,
   Sparkles,
-  X,
   XCircle,
-  Upload,
-  Link2,
-  Trash2,
   Image as ImageIcon,
   Layers,
-  Cpu,
-  Send,
-  Copy,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND, formatDateTime } from '../../utils/formatters';
@@ -46,8 +40,6 @@ const PROPOSAL_STATUS_TABS = [
   { id: 'DaDuyet', label: 'Đã duyệt' },
   { id: 'TuChoi', label: 'Từ chối' },
 ];
-
-const STORAGE_QUICK_OPTIONS = ['64GB', '128GB', '256GB', '512GB', '1TB'];
 
 const formatImageUrl = (url) => {
   if (!url) return '';
@@ -112,17 +104,6 @@ const buildDraftsFromItems = (catalogItems = []) => {
   return next;
 };
 
-const createEmptyVariantRow = (defaultStorage = '', defaultPrice = '') => ({
-  localId: `prop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-  MauSac: '',
-  DungLuong: defaultStorage,
-  GiaBaoGiaSi: defaultPrice,
-  imageMode: 'file', // 'file' | 'url'
-  imageFile: null,
-  imagePreview: '',
-  AnhSanPham: '',
-});
-
 const getProposalStatusMeta = (status) => {
   switch (status) {
     case 'DaDuyet':
@@ -148,8 +129,33 @@ const getProposalStatusMeta = (status) => {
 };
 
 const SupplierCatalogPage = () => {
-  // ── Main 2-Tab Navigation ──
-  const [activeMainTab, setActiveMainTab] = useState('existing'); // 'existing' | 'proposals'
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ── Main 2-Tab Navigation (đồng bộ với query ?tab=proposals) ──
+  const initialTab =
+    searchParams.get('tab') === 'proposals' ? 'proposals' : 'existing';
+  const [activeMainTab, setActiveMainTab] = useState(initialTab);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'proposals' && activeMainTab !== 'proposals') {
+      setActiveMainTab('proposals');
+    } else if (tabParam === 'existing' && activeMainTab !== 'existing') {
+      setActiveMainTab('existing');
+    }
+  }, [searchParams, activeMainTab]);
+
+  const handleSwitchMainTab = (tabId) => {
+    setActiveMainTab(tabId);
+    const nextParams = new URLSearchParams(searchParams);
+    if (tabId === 'proposals') {
+      nextParams.set('tab', 'proposals');
+    } else {
+      nextParams.delete('tab');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   // ── Shared Supplier Info & Authorized Brands ──
   const [supplierInfo, setSupplierInfo] = useState(null);
@@ -172,20 +178,6 @@ const SupplierCatalogPage = () => {
   const [proposalStatusFilter, setProposalStatusFilter] = useState('ALL');
   const [proposalBrandFilter, setProposalBrandFilter] = useState('ALL');
   const [proposalSearchTerm, setProposalSearchTerm] = useState('');
-
-  // ── Proposal Creation Modal State ──
-  const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
-  const [submittingProposal, setSubmittingProposal] = useState(false);
-  const [proposalFormError, setProposalFormError] = useState('');
-  const [proposalForm, setProposalForm] = useState({
-    TenSanPham: '',
-    NhomSanPham: '',
-    MaNhaSanXuat: '',
-    DungLuong: '',
-    ThongSoTomTat: '',
-    GhiChuNCC: '',
-  });
-  const [variantRows, setVariantRows] = useState(() => [createEmptyVariantRow()]);
 
   const fetchCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -233,12 +225,15 @@ const SupplierCatalogPage = () => {
     fetchProposals();
   }, [fetchCatalog, fetchProposals]);
 
-  // Cleanup object URLs on unmount or modal close
-  const revokeVariantPreviews = (rows) => {
-    rows.forEach((r) => {
-      if (r.imagePreview && r.imagePreview.startsWith('blob:')) {
-        URL.revokeObjectURL(r.imagePreview);
-      }
+  const handleGoToCreateProposal = () => {
+    if (brands.length === 0) {
+      toast.error(
+        'Tài khoản của bạn chưa được gán hãng phân phối nào. Vui lòng liên hệ Quản trị viên SmartZone.'
+      );
+      return;
+    }
+    navigate('/supplier/catalog/proposals/new', {
+      state: { brands, supplierInfo },
     });
   };
 
@@ -472,319 +467,6 @@ const SupplierCatalogPage = () => {
     }
   };
 
-  // ── Tab 2 Modal Handlers ──
-  const openProposalModal = () => {
-    if (brands.length === 0) {
-      toast.error(
-        'Tài khoản của bạn chưa được gán hãng phân phối nào. Vui lòng liên hệ Quản trị viên SmartZone.'
-      );
-      return;
-    }
-    revokeVariantPreviews(variantRows);
-    setProposalForm({
-      TenSanPham: '',
-      NhomSanPham: '',
-      MaNhaSanXuat: String(brands[0]?.MaNhaSanXuat || ''),
-      DungLuong: '',
-      ThongSoTomTat: '',
-      GhiChuNCC: '',
-    });
-    setVariantRows([createEmptyVariantRow()]);
-    setProposalFormError('');
-    setIsProposalModalOpen(true);
-  };
-
-  const closeProposalModal = () => {
-    if (submittingProposal) return;
-    revokeVariantPreviews(variantRows);
-    setIsProposalModalOpen(false);
-    setProposalFormError('');
-  };
-
-  const handleProposalFieldChange = (field, value) => {
-    setProposalForm((prev) => ({ ...prev, [field]: value }));
-    if (proposalFormError) setProposalFormError('');
-  };
-
-  const handleAddVariantRow = () => {
-    const lastRow = variantRows[variantRows.length - 1];
-    const defaultPrice = lastRow?.GiaBaoGiaSi || '';
-    const defaultStorage = lastRow?.DungLuong || proposalForm.DungLuong || '';
-    setVariantRows((prev) => [
-      ...prev,
-      createEmptyVariantRow(defaultStorage, defaultPrice),
-    ]);
-  };
-
-  const handleRemoveVariantRow = (localId) => {
-    setVariantRows((prev) => {
-      if (prev.length <= 1) return prev;
-      const target = prev.find((r) => r.localId === localId);
-      if (target?.imagePreview?.startsWith('blob:')) {
-        URL.revokeObjectURL(target.imagePreview);
-      }
-      return prev.filter((r) => r.localId !== localId);
-    });
-  };
-
-  const handleVariantChange = (localId, field, value) => {
-    setVariantRows((prev) =>
-      prev.map((row) =>
-        row.localId === localId ? { ...row, [field]: value } : row
-      )
-    );
-    if (proposalFormError) setProposalFormError('');
-  };
-
-  const handleVariantImageModeSwitch = (localId, mode) => {
-    setVariantRows((prev) =>
-      prev.map((row) => {
-        if (row.localId !== localId) return row;
-        if (mode === 'url') {
-          if (row.imagePreview?.startsWith('blob:')) {
-            URL.revokeObjectURL(row.imagePreview);
-          }
-          return {
-            ...row,
-            imageMode: 'url',
-            imageFile: null,
-            imagePreview: row.AnhSanPham || '',
-          };
-        }
-        return {
-          ...row,
-          imageMode: 'file',
-          AnhSanPham: '',
-          imagePreview: row.imageFile ? URL.createObjectURL(row.imageFile) : '',
-        };
-      })
-    );
-  };
-
-  const handleVariantFileSelect = (localId, e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const allowedTypes = [
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-    ];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error('Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF');
-      e.target.value = '';
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Kích thước ảnh vượt quá giới hạn tối đa 10MB');
-      e.target.value = '';
-      return;
-    }
-
-    const previewUrl = URL.createObjectURL(file);
-    setVariantRows((prev) =>
-      prev.map((row) => {
-        if (row.localId !== localId) return row;
-        if (row.imagePreview?.startsWith('blob:')) {
-          URL.revokeObjectURL(row.imagePreview);
-        }
-        return {
-          ...row,
-          imageMode: 'file',
-          imageFile: file,
-          imagePreview: previewUrl,
-          AnhSanPham: '',
-        };
-      })
-    );
-  };
-
-  const handleVariantUrlInput = (localId, url) => {
-    setVariantRows((prev) =>
-      prev.map((row) =>
-        row.localId === localId
-          ? {
-              ...row,
-              imageMode: 'url',
-              imageFile: null,
-              AnhSanPham: url,
-              imagePreview: url.trim(),
-            }
-          : row
-      )
-    );
-  };
-
-  const handleClearVariantImage = (localId) => {
-    setVariantRows((prev) =>
-      prev.map((row) => {
-        if (row.localId !== localId) return row;
-        if (row.imagePreview?.startsWith('blob:')) {
-          URL.revokeObjectURL(row.imagePreview);
-        }
-        return {
-          ...row,
-          imageFile: null,
-          AnhSanPham: '',
-          imagePreview: '',
-        };
-      })
-    );
-  };
-
-  const handleApplyPriceToAllRows = (priceVal) => {
-    if (!String(priceVal || '').trim()) return;
-    setVariantRows((prev) =>
-      prev.map((row) => ({ ...row, GiaBaoGiaSi: priceVal }))
-    );
-    toast.success('Đã áp dụng mức giá sỉ này cho tất cả dòng màu sắc');
-  };
-
-  const handleSubmitProposal = async (e) => {
-    e.preventDefault();
-    setProposalFormError('');
-
-    const tenSanPham = proposalForm.TenSanPham.trim();
-    const nhomSanPham = proposalForm.NhomSanPham.trim();
-    const maNhaSanXuat = Number(proposalForm.MaNhaSanXuat);
-    const sharedDungLuong = proposalForm.DungLuong.trim();
-    const thongSoTomTat = proposalForm.ThongSoTomTat.trim();
-    const ghiChuNCC = proposalForm.GhiChuNCC.trim();
-
-    if (!tenSanPham) {
-      setProposalFormError('Vui lòng nhập Tên sản phẩm mới chào bán.');
-      return;
-    }
-    if (!Number.isInteger(maNhaSanXuat) || maNhaSanXuat <= 0) {
-      setProposalFormError('Vui lòng chọn Hãng phân phối.');
-      return;
-    }
-
-    const preparedVariants = [];
-    const seenPairs = new Set();
-
-    for (let idx = 0; idx < variantRows.length; idx += 1) {
-      const row = variantRows[idx];
-      const rowNum = idx + 1;
-      const mauSac = String(row.MauSac || '').trim();
-      const dungLuong = String(row.DungLuong || '').trim() || sharedDungLuong;
-      const rawPrice = String(row.GiaBaoGiaSi ?? '').trim();
-      const parsedPrice = Number(rawPrice);
-
-      if (!dungLuong) {
-        setProposalFormError(
-          `Dòng #${rowNum}: Vui lòng nhập Dung lượng (ở mục thông tin chung hoặc trực tiếp trên dòng phiên bản).`
-        );
-        return;
-      }
-
-      if (!mauSac) {
-        setProposalFormError(`Dòng #${rowNum}: Vui lòng nhập tên Màu sắc.`);
-        return;
-      }
-
-      const pairKey = `${dungLuong.toLowerCase()}::${mauSac.toLowerCase()}`;
-      if (seenPairs.has(pairKey)) {
-        setProposalFormError(
-          `Dòng #${rowNum}: Phiên bản "${dungLuong} - ${mauSac}" bị trùng lặp với dòng khác.`
-        );
-        return;
-      }
-      seenPairs.add(pairKey);
-
-      if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-        setProposalFormError(
-          `Dòng #${rowNum} (${mauSac}): Vui lòng nhập Giá sỉ chào bán lớn hơn 0 ₫.`
-        );
-        return;
-      }
-
-      const imageUrl = row.imageFile ? '' : String(row.AnhSanPham || '').trim();
-      if (imageUrl && imageUrl.length > 500) {
-        setProposalFormError(
-          `Dòng #${rowNum} (${mauSac}): Link ảnh không được vượt quá 500 ký tự.`
-        );
-        return;
-      }
-
-      preparedVariants.push({
-        MauSac: mauSac,
-        DungLuong: dungLuong,
-        GiaBaoGiaSi: parsedPrice,
-        AnhSanPham: imageUrl || null,
-        imageFile: row.imageFile || null,
-      });
-    }
-
-    if (preparedVariants.length === 0) {
-      setProposalFormError('Vui lòng thêm ít nhất 1 dòng màu sắc / phiên bản.');
-      return;
-    }
-
-    setSubmittingProposal(true);
-    try {
-      const hasFiles = preparedVariants.some((v) => Boolean(v.imageFile));
-      let res;
-
-      if (hasFiles) {
-        const formData = new FormData();
-        formData.append('MaNhaSanXuat', String(maNhaSanXuat));
-        formData.append('TenSanPham', tenSanPham);
-        if (nhomSanPham) formData.append('NhomSanPham', nhomSanPham);
-        if (sharedDungLuong) formData.append('DungLuong', sharedDungLuong);
-        if (thongSoTomTat) formData.append('ThongSoTomTat', thongSoTomTat);
-        if (ghiChuNCC) formData.append('GhiChuNCC', ghiChuNCC);
-
-        const cleanVariantsJson = preparedVariants.map(
-          ({ imageFile: _ignored, ...rest }) => rest
-        );
-        formData.append('variants', JSON.stringify(cleanVariantsJson));
-
-        preparedVariants.forEach((v, idx) => {
-          if (v.imageFile) {
-            formData.append(`variantImage_${idx}`, v.imageFile);
-          }
-        });
-
-        res = await api.post('/supplier/proposals', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          timeout: 30000,
-        });
-      } else {
-        res = await api.post('/supplier/proposals', {
-          MaNhaSanXuat: maNhaSanXuat,
-          TenSanPham: tenSanPham,
-          NhomSanPham: nhomSanPham || null,
-          DungLuong: sharedDungLuong || preparedVariants[0].DungLuong,
-          ThongSoTomTat: thongSoTomTat || null,
-          GhiChuNCC: ghiChuNCC || null,
-          variants: preparedVariants.map(({ imageFile: _ignored, ...rest }) => rest),
-        });
-      }
-
-      toast.success(
-        res.data?.message ||
-          `Đã gửi ${preparedVariants.length} đề xuất sản phẩm mới chờ SmartZone duyệt!`
-      );
-
-      revokeVariantPreviews(variantRows);
-      setIsProposalModalOpen(false);
-      setActiveMainTab('proposals');
-      await fetchProposals();
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        'Không thể gửi đề xuất sản phẩm mới. Vui lòng thử lại.';
-      setProposalFormError(msg);
-      toast.error(msg);
-    } finally {
-      setSubmittingProposal(false);
-    }
-  };
-
   const isRefreshing =
     activeMainTab === 'existing' ? loadingCatalog : loadingProposals;
 
@@ -869,7 +551,7 @@ const SupplierCatalogPage = () => {
             ) : (
               <button
                 type="button"
-                onClick={openProposalModal}
+                onClick={handleGoToCreateProposal}
                 disabled={brands.length === 0}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 text-sm font-extrabold shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -895,7 +577,7 @@ const SupplierCatalogPage = () => {
       <div className="bg-white rounded-2xl border border-slate-200 p-2 shadow-2xs flex flex-col sm:flex-row gap-2">
         <button
           type="button"
-          onClick={() => setActiveMainTab('existing')}
+          onClick={() => handleSwitchMainTab('existing')}
           className={`flex-1 flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-left transition-all cursor-pointer ${
             activeMainTab === 'existing'
               ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20'
@@ -945,7 +627,7 @@ const SupplierCatalogPage = () => {
 
         <button
           type="button"
-          onClick={() => setActiveMainTab('proposals')}
+          onClick={() => handleSwitchMainTab('proposals')}
           className={`flex-1 flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-left transition-all cursor-pointer ${
             activeMainTab === 'proposals'
               ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20'
@@ -1226,10 +908,7 @@ const SupplierCatalogPage = () => {
               {brands.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveMainTab('proposals');
-                    openProposalModal();
-                  }}
+                  onClick={handleGoToCreateProposal}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -1430,7 +1109,7 @@ const SupplierCatalogPage = () => {
                                   handleSaveRow(item);
                                 }
                               }}
-                              placeholder="VD: Áp dụng lô >= 5 máy, BH 12 tháng..."
+                              placeholder="Nhập ghi chú chào giá, bảo hành..."
                               className={`w-full px-3 py-2 text-xs font-medium rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
                                 dirty
                                   ? 'border-amber-400 focus:border-emerald-500 focus:ring-emerald-100'
@@ -1548,7 +1227,7 @@ const SupplierCatalogPage = () => {
 
             <button
               type="button"
-              onClick={openProposalModal}
+              onClick={handleGoToCreateProposal}
               disabled={brands.length === 0}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -1749,7 +1428,7 @@ const SupplierCatalogPage = () => {
               {brands.length > 0 && (
                 <button
                   type="button"
-                  onClick={openProposalModal}
+                  onClick={handleGoToCreateProposal}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -1924,532 +1603,6 @@ const SupplierCatalogPage = () => {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* =====================================================================
-          MODAL: CHÀO BÁN SẢN PHẨM / PHIÊN BẢN MỚI
-         ===================================================================== */}
-      {isProposalModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/55 backdrop-blur-xs overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="proposal-modal-title"
-        >
-          <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <h3
-                    id="proposal-modal-title"
-                    className="text-base sm:text-lg font-extrabold leading-tight truncate"
-                  >
-                    Chào bán sản phẩm / phiên bản mới
-                  </h3>
-                  <p className="text-xs text-emerald-100 mt-0.5 truncate">
-                    Gửi 1 hoặc nhiều phiên bản màu sắc, dung lượng kèm giá sỉ tới
-                    Quản trị viên SmartZone
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={closeProposalModal}
-                disabled={submittingProposal}
-                aria-label="Đóng cửa sổ"
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Form Body */}
-            <form
-              id="supplier-proposal-form"
-              onSubmit={handleSubmitProposal}
-              className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6"
-            >
-              {proposalFormError && (
-                <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-medium">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{proposalFormError}</span>
-                </div>
-              )}
-
-              {/* Section 1: Thông tin sản phẩm chung */}
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                  <Package className="w-4 h-4 text-emerald-600" />
-                  <h4 className="text-sm font-extrabold text-slate-800">
-                    1. Thông tin sản phẩm chung
-                  </h4>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Tên sản phẩm */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Tên sản phẩm <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={255}
-                      required
-                      value={proposalForm.TenSanPham}
-                      onChange={(e) =>
-                        handleProposalFieldChange('TenSanPham', e.target.value)
-                      }
-                      placeholder="VD: iPhone 17 Pro Max 256GB"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
-                    />
-                  </div>
-
-                  {/* Nhóm dòng máy */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Nhóm dòng máy
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={100}
-                      value={proposalForm.NhomSanPham}
-                      onChange={(e) =>
-                        handleProposalFieldChange('NhomSanPham', e.target.value)
-                      }
-                      placeholder="VD: iPhone 17 Pro Max (để gom nhóm dung lượng)"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
-                    />
-                  </div>
-
-                  {/* Hãng phân phối (chỉ hiện các hãng của NCC) */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Hãng phân phối <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      required
-                      value={proposalForm.MaNhaSanXuat}
-                      onChange={(e) =>
-                        handleProposalFieldChange('MaNhaSanXuat', e.target.value)
-                      }
-                      className="w-full px-3.5 py-2.5 text-sm font-semibold bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all cursor-pointer"
-                    >
-                      <option value="">-- Chọn hãng được phép phân phối --</option>
-                      {brands.map((brand) => (
-                        <option
-                          key={brand.MaNhaSanXuat}
-                          value={String(brand.MaNhaSanXuat)}
-                        >
-                          {brand.TenNhaSanXuat}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Chỉ hiển thị các thương hiệu đơn vị của bạn được cấp quyền
-                      phân phối.
-                    </p>
-                  </div>
-
-                  {/* Dung lượng mặc định */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Dung lượng <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={50}
-                      value={proposalForm.DungLuong}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        handleProposalFieldChange('DungLuong', val);
-                      }}
-                      placeholder="VD: 256GB"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
-                    />
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      {STORAGE_QUICK_OPTIONS.map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => {
-                            handleProposalFieldChange('DungLuong', opt);
-                            setVariantRows((prev) =>
-                              prev.map((row) =>
-                                !row.DungLuong.trim()
-                                  ? { ...row, DungLuong: opt }
-                                  : row
-                              )
-                            );
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            proposalForm.DungLuong === opt
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 2: Danh sách phiên bản màu sắc, ảnh & giá sỉ */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-emerald-600" />
-                    <h4 className="text-sm font-extrabold text-slate-800">
-                      2. Phiên bản màu sắc, hình ảnh &amp; giá sỉ chào bán (
-                      {variantRows.length})
-                    </h4>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAddVariantRow}
-                    disabled={submittingProposal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Thêm dòng màu sắc
-                  </button>
-                </div>
-
-                <div className="space-y-3">
-                  {variantRows.map((row, idx) => {
-                    const numericPrice = Number(row.GiaBaoGiaSi);
-                    const hasValidPrice =
-                      String(row.GiaBaoGiaSi ?? '').trim() !== '' &&
-                      Number.isFinite(numericPrice) &&
-                      numericPrice > 0;
-
-                    return (
-                      <div
-                        key={row.localId}
-                        className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
-                            <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] flex items-center justify-center">
-                              {idx + 1}
-                            </span>
-                            Phiên bản màu sắc #{idx + 1}
-                          </span>
-
-                          <div className="flex items-center gap-2">
-                            {variantRows.length > 1 && hasValidPrice && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleApplyPriceToAllRows(row.GiaBaoGiaSi)
-                                }
-                                title="Áp dụng mức giá sỉ này cho tất cả các dòng màu"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-emerald-300 hover:text-emerald-700 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
-                              >
-                                <Copy className="w-3 h-3" />
-                                Áp giá cho tất cả màu
-                              </button>
-                            )}
-
-                            {variantRows.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveVariantRow(row.localId)}
-                                disabled={submittingProposal}
-                                title="Xóa dòng màu sắc này"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Xóa
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                          {/* Màu sắc */}
-                          <div className="md:col-span-4">
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                              Màu sắc <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              maxLength={100}
-                              required
-                              value={row.MauSac}
-                              onChange={(e) =>
-                                handleVariantChange(
-                                  row.localId,
-                                  'MauSac',
-                                  e.target.value
-                                )
-                              }
-                              placeholder="VD: Titan Sa Mạc, Đen Titan..."
-                              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                            />
-                          </div>
-
-                          {/* Dung lượng riêng (mặc định theo dung lượng chung) */}
-                          <div className="md:col-span-3">
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                              Dung lượng dòng này
-                            </label>
-                            <input
-                              type="text"
-                              maxLength={50}
-                              value={row.DungLuong}
-                              onChange={(e) =>
-                                handleVariantChange(
-                                  row.localId,
-                                  'DungLuong',
-                                  e.target.value
-                                )
-                              }
-                              placeholder={
-                                proposalForm.DungLuong
-                                  ? `Mặc định: ${proposalForm.DungLuong}`
-                                  : 'VD: 256GB'
-                              }
-                              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                            />
-                          </div>
-
-                          {/* Giá sỉ chào bán */}
-                          <div className="md:col-span-5">
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                              Giá sỉ chào bán (VNĐ){' '}
-                              <span className="text-rose-500">*</span>
-                            </label>
-                            <div className="relative">
-                              <input
-                                type="number"
-                                min="1"
-                                step="any"
-                                required
-                                value={row.GiaBaoGiaSi}
-                                onChange={(e) =>
-                                  handleVariantChange(
-                                    row.localId,
-                                    'GiaBaoGiaSi',
-                                    e.target.value
-                                  )
-                                }
-                                placeholder="VD: 26500000"
-                                className="w-full pr-8 pl-3 py-2 text-right text-sm font-bold bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                              />
-                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
-                                ₫
-                              </span>
-                            </div>
-                            <p className="text-[11px] mt-1 text-right font-semibold text-emerald-700 min-h-[16px]">
-                              {hasValidPrice ? formatVND(numericPrice) : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Upload / Dán link ảnh cho từng màu */}
-                        <div className="pt-2 border-t border-slate-200/70">
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                            {/* Preview */}
-                            <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center relative">
-                              {row.imagePreview ? (
-                                <>
-                                  <img
-                                    src={formatImageUrl(row.imagePreview)}
-                                    alt={row.MauSac || `Ảnh màu #${idx + 1}`}
-                                    className="w-full h-full object-contain p-1"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleClearVariantImage(row.localId)
-                                    }
-                                    title="Xóa ảnh"
-                                    className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </>
-                              ) : (
-                                <ImageIcon className="w-6 h-6 text-slate-300" />
-                              )}
-                            </div>
-
-                            <div className="flex-1 min-w-0 space-y-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] font-bold text-slate-600 mr-1">
-                                  Ảnh phiên bản màu:
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleVariantImageModeSwitch(
-                                      row.localId,
-                                      'file'
-                                    )
-                                  }
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                    row.imageMode === 'file'
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  <Upload className="w-3 h-3" />
-                                  Tải ảnh lên
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleVariantImageModeSwitch(
-                                      row.localId,
-                                      'url'
-                                    )
-                                  }
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                    row.imageMode === 'url'
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  <Link2 className="w-3 h-3" />
-                                  Dán link ảnh
-                                </button>
-                              </div>
-
-                              {row.imageMode === 'file' ? (
-                                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-white hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors cursor-pointer">
-                                  <span className="text-xs text-slate-600 truncate">
-                                    {row.imageFile
-                                      ? `Đã chọn: ${row.imageFile.name}`
-                                      : 'Chọn ảnh từ máy tính (JPG, PNG, WEBP, tối đa 10MB)'}
-                                  </span>
-                                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0">
-                                    Chọn tệp
-                                  </span>
-                                  <input
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp,image/gif"
-                                    onChange={(e) =>
-                                      handleVariantFileSelect(row.localId, e)
-                                    }
-                                    className="hidden"
-                                  />
-                                </label>
-                              ) : (
-                                <input
-                                  type="url"
-                                  maxLength={500}
-                                  value={row.AnhSanPham}
-                                  onChange={(e) =>
-                                    handleVariantUrlInput(
-                                      row.localId,
-                                      e.target.value
-                                    )
-                                  }
-                                  placeholder="https://example.com/iphone-17-titan.jpg"
-                                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                                />
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Section 3: Thông số kỹ thuật tóm tắt & Ghi chú NCC */}
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                  <Cpu className="w-4 h-4 text-emerald-600" />
-                  <h4 className="text-sm font-extrabold text-slate-800">
-                    3. Thông số kỹ thuật tóm tắt &amp; Ghi chú chào hàng
-                  </h4>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Thông số kỹ thuật tóm tắt
-                  </label>
-                  <textarea
-                    rows={3}
-                    maxLength={5000}
-                    value={proposalForm.ThongSoTomTat}
-                    onChange={(e) =>
-                      handleProposalFieldChange('ThongSoTomTat', e.target.value)
-                    }
-                    placeholder="VD: Màn hình 6.9 inch Super Retina XDR 120Hz, Chip A19 Pro, RAM 12GB, Camera 48MP Fusion, Pin 4800mAh, sạc nhanh 45W..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all resize-y"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Ghi chú của Nhà cung cấp
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={255}
-                    value={proposalForm.GhiChuNCC}
-                    onChange={(e) =>
-                      handleProposalFieldChange('GhiChuNCC', e.target.value)
-                    }
-                    placeholder="VD: Hàng chính hãng VN/A nguyên seal, bảo hành 12 tháng, sẵn kho giao ngay..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1 text-right">
-                    {proposalForm.GhiChuNCC.length}/255
-                  </p>
-                </div>
-              </div>
-            </form>
-
-            {/* Modal Sticky Footer */}
-            <div className="px-5 sm:px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <p className="text-xs text-slate-500">
-                Sẽ gửi{' '}
-                <strong className="text-slate-800">{variantRows.length}</strong>{' '}
-                phiên bản chào bán tới Admin SmartZone để xét duyệt.
-              </p>
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={closeProposalModal}
-                  disabled={submittingProposal}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  form="supplier-proposal-form"
-                  disabled={submittingProposal}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-sm font-extrabold shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {submittingProposal ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Đang gửi đề xuất...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      Gửi đề xuất chào bán ({variantRows.length})
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>

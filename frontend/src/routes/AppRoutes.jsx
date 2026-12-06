@@ -58,6 +58,7 @@ import WarehouseInventoryPage from '../pages/warehouse/WarehouseInventoryPage';
 import WarehouseReturnsPage from '../pages/warehouse/WarehouseReturnsPage';
 import SupplierOrdersPage from '../pages/supplier/SupplierOrdersPage';
 import SupplierCatalogPage from '../pages/supplier/SupplierCatalogPage';
+import SupplierProposalCreatePage from '../pages/supplier/SupplierProposalCreatePage';
 import ShipperDeliveriesPage from '../pages/shipper/ShipperDeliveriesPage';
 
 /**
@@ -226,6 +227,7 @@ const AppRoutes = () => {
         <Route index element={<Navigate to="orders" replace />} />
         <Route path="orders" element={<SupplierOrdersPage />} />
         <Route path="catalog" element={<SupplierCatalogPage />} />
+        <Route path="catalog/proposals/new" element={<SupplierProposalCreatePage />} />
         <Route path="purchase-orders" element={<Navigate to="/supplier/orders" replace />} />
         <Route path="*" element={<Navigate to="/supplier/orders" replace />} />
       </Route>

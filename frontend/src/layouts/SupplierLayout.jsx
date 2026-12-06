@@ -37,6 +37,10 @@ const ROUTE_META = {
     title: 'Bảng giá sỉ & Danh mục phân phối',
     badge: 'Bảng giá sỉ',
   },
+  '/supplier/catalog/proposals/new': {
+    title: 'Chào bán sản phẩm / phiên bản mới',
+    badge: 'Đề xuất mới',
+  },
 };
 
 const getRouteMeta = (pathname) => {
