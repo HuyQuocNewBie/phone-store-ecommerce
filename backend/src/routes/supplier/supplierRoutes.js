@@ -84,6 +84,91 @@ const uploadInvoiceDocument = (req, res, next) => {
   });
 };
 
+const uploadProposalImages = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+
+  const multerAny = upload.any();
+
+  multerAny(req, res, async (err) => {
+    if (err) {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({
+            success: false,
+            message: 'Ảnh sản phẩm vượt quá giới hạn cho phép (tối đa 10MB mỗi ảnh).'
+          });
+        }
+        return res.status(400).json({
+          success: false,
+          message: `Lỗi upload ảnh sản phẩm đề xuất: ${err.message}`
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Lỗi tải ảnh sản phẩm đề xuất: ${err.message}`
+      });
+    }
+
+    const files = Array.isArray(req.files) ? req.files : [];
+    if (files.length === 0) {
+      req.uploadedProposalImages = {};
+      return next();
+    }
+
+    const allowedImageMimeTypes = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'image/gif'
+    ];
+
+    for (const file of files) {
+      if (!file.mimetype || !allowedImageMimeTypes.includes(file.mimetype)) {
+        return res.status(400).json({
+          success: false,
+          message: `Tệp "${file.originalname}" không hợp lệ. Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF.`
+        });
+      }
+    }
+
+    try {
+      const uploadedMap = {};
+      await Promise.all(
+        files.map(async (file) => {
+          const uploadResult = await new Promise((resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+              {
+                folder: 'supplier_proposals',
+                resource_type: 'image'
+              },
+              (error, result) => {
+                if (error) return reject(error);
+                resolve(result);
+              }
+            );
+            stream.end(file.buffer);
+          });
+
+          file.path = uploadResult.secure_url;
+          file.cloudinaryId = uploadResult.public_id;
+          uploadedMap[file.fieldname] = uploadResult.secure_url;
+        })
+      );
+
+      req.uploadedProposalImages = uploadedMap;
+      return next();
+    } catch (uploadError) {
+      return res.status(500).json({
+        success: false,
+        message: `Không thể tải ảnh sản phẩm đề xuất lên hệ thống lưu trữ: ${uploadError.message}`
+      });
+    }
+  });
+};
+
 // Bảo vệ toàn bộ phân hệ Nhà cung cấp: bắt buộc JWT hợp lệ & MaVaiTro === 4
 router.use(verifyToken, verifyRole([4]), verifySupplier);
 
@@ -92,6 +177,12 @@ router.get('/catalog', supplierController.getSupplierCatalog);
 
 // POST /api/v1/supplier/catalog/quote — Niêm yết / cập nhật đơn giá báo giá sỉ & ghi chú theo biến thể SKU
 router.post('/catalog/quote', supplierController.upsertSupplierCatalogQuote);
+
+// GET /api/v1/supplier/proposals — Danh sách đề xuất sản phẩm / phiên bản mới của Nhà cung cấp
+router.get('/proposals', supplierController.getSupplierProposals);
+
+// POST /api/v1/supplier/proposals — Gửi đề xuất sản phẩm / phiên bản mới chào bán cho SmartZone
+router.post('/proposals', uploadProposalImages, supplierController.createSupplierProposals);
 
 // GET /api/v1/supplier/orders — Danh sách đơn đặt hàng riêng của Nhà cung cấp
 router.get('/orders', supplierController.getSupplierOrders);

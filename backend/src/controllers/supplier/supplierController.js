@@ -1143,11 +1143,484 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
   }
 };
 
+const VALID_PROPOSAL_STATUSES = ['ChoDuyet', 'DaDuyet', 'TuChoi'];
+
+const formatProposalRow = (row) => ({
+  MaDeXuat: Number(row.MaDeXuat),
+  MaNhaCungCap: Number(row.MaNhaCungCap),
+  MaNhaSanXuat: Number(row.MaNhaSanXuat),
+  TenNhaSanXuat: row.TenNhaSanXuat || null,
+  TenSanPham: row.TenSanPham,
+  NhomSanPham: row.NhomSanPham || null,
+  DungLuong: row.DungLuong,
+  MauSac: row.MauSac,
+  AnhSanPham: row.AnhSanPham || null,
+  ThongSoTomTat: row.ThongSoTomTat || null,
+  GiaBaoGiaSi: Number(row.GiaBaoGiaSi) || 0,
+  GhiChuNCC: row.GhiChuNCC || null,
+  TrangThai: row.TrangThai,
+  LyDoTuChoi: row.LyDoTuChoi || null,
+  MaSanPhamDaTao: row.MaSanPhamDaTao ? Number(row.MaSanPhamDaTao) : null,
+  MaBienTheDaTao: row.MaBienTheDaTao ? Number(row.MaBienTheDaTao) : null,
+  NgayTao: row.NgayTao || null
+});
+
+const parseMaybeJsonArray = (rawValue) => {
+  if (Array.isArray(rawValue)) return rawValue;
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+/**
+ * 7. GET /api/v1/supplier/proposals
+ * Lấy danh sách các sản phẩm / phiên bản mới mà req.user.MaNhaCungCap đã gửi đề xuất
+ * (kèm tên hãng sản xuất, trạng thái ChoDuyet / DaDuyet / TuChoi và LyDoTuChoi).
+ */
+const getSupplierProposals = async (req, res, next) => {
+  try {
+    const { supplier, errorStatus, errorMessage } = await resolveSupplierContext(req);
+    if (!supplier) {
+      return res.status(errorStatus).json({
+        success: false,
+        message: errorMessage
+      });
+    }
+
+    const maNhaCungCap = req.user.MaNhaCungCap;
+    const [brands, [rows]] = await Promise.all([
+      fetchSupplierAuthorizedBrands(maNhaCungCap),
+      pool.query(
+        `SELECT
+           dx.MaDeXuat,
+           dx.MaNhaCungCap,
+           dx.MaNhaSanXuat,
+           nsx.TenNhaSanXuat,
+           dx.TenSanPham,
+           dx.NhomSanPham,
+           dx.DungLuong,
+           dx.MauSac,
+           dx.AnhSanPham,
+           dx.ThongSoTomTat,
+           dx.GiaBaoGiaSi,
+           dx.GhiChuNCC,
+           dx.TrangThai,
+           dx.LyDoTuChoi,
+           dx.MaSanPhamDaTao,
+           dx.MaBienTheDaTao,
+           dx.NgayTao
+         FROM nhacungcap_sanpham_dexuat dx
+         INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+         WHERE dx.MaNhaCungCap = ?
+         ORDER BY dx.NgayTao DESC, dx.MaDeXuat DESC`,
+        [maNhaCungCap]
+      )
+    ]);
+
+    const allProposals = rows.map(formatProposalRow);
+    const summary = {
+      ALL: allProposals.length,
+      ChoDuyet: 0,
+      DaDuyet: 0,
+      TuChoi: 0
+    };
+
+    for (const item of allProposals) {
+      if (Object.prototype.hasOwnProperty.call(summary, item.TrangThai)) {
+        summary[item.TrangThai] += 1;
+      }
+    }
+
+    const rawStatus = String(req.query?.status || req.query?.trangThai || 'ALL').trim();
+    const rawBrandId = Number(req.query?.brandId ?? req.query?.maNhaSanXuat);
+    const filterBrandId = Number.isInteger(rawBrandId) && rawBrandId > 0 ? rawBrandId : null;
+    const rawSearch = String(req.query?.search || '').trim().toLowerCase();
+
+    let filtered = allProposals;
+
+    if (rawStatus !== 'ALL' && VALID_PROPOSAL_STATUSES.includes(rawStatus)) {
+      filtered = filtered.filter((item) => item.TrangThai === rawStatus);
+    }
+
+    if (filterBrandId) {
+      filtered = filtered.filter((item) => item.MaNhaSanXuat === filterBrandId);
+    }
+
+    if (rawSearch) {
+      filtered = filtered.filter(
+        (item) =>
+          (item.TenSanPham || '').toLowerCase().includes(rawSearch) ||
+          (item.NhomSanPham || '').toLowerCase().includes(rawSearch) ||
+          (item.TenNhaSanXuat || '').toLowerCase().includes(rawSearch) ||
+          (item.DungLuong || '').toLowerCase().includes(rawSearch) ||
+          (item.MauSac || '').toLowerCase().includes(rawSearch) ||
+          (item.ThongSoTomTat || '').toLowerCase().includes(rawSearch) ||
+          (item.GhiChuNCC || '').toLowerCase().includes(rawSearch) ||
+          (item.LyDoTuChoi || '').toLowerCase().includes(rawSearch)
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách đề xuất sản phẩm mới thành công',
+      supplier: {
+        ...supplier,
+        NhaSanXuatPhanPhoi: brands
+      },
+      brands,
+      summary,
+      data: filtered
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 8. POST /api/v1/supplier/proposals
+ * Cho phép Nhà cung cấp gửi đề xuất chào bán sản phẩm / phiên bản mới (1 hoặc nhiều phiên bản màu sắc/dung lượng cùng lúc).
+ * - Kiểm tra MaNhaSanXuat phải thuộc danh sách hãng mà NCC được phép phân phối (nhacungcap_nhasanxuat).
+ * - Lưu vào nhacungcap_sanpham_dexuat và bắn thông báo tới Admin (MaVaiTro = 1).
+ */
+const createSupplierProposals = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const { supplier, errorStatus, errorMessage } = await resolveSupplierContext(req, connection);
+    if (!supplier) {
+      return res.status(errorStatus).json({
+        success: false,
+        message: errorMessage
+      });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const uploadedImages = req.uploadedProposalImages || {};
+
+    const sharedHeader = {
+      MaNhaSanXuat: body.MaNhaSanXuat ?? body.maNhaSanXuat ?? null,
+      TenSanPham: body.TenSanPham ?? body.tenSanPham ?? '',
+      NhomSanPham: body.NhomSanPham ?? body.nhomSanPham ?? '',
+      DungLuong: body.DungLuong ?? body.dungLuong ?? '',
+      ThongSoTomTat: body.ThongSoTomTat ?? body.thongSoTomTat ?? '',
+      GiaBaoGiaSi: body.GiaBaoGiaSi ?? body.giaBaoGiaSi ?? null,
+      GhiChuNCC: body.GhiChuNCC ?? body.ghiChuNCC ?? body.ghiChu ?? '',
+      AnhSanPham: body.AnhSanPham ?? body.anhSanPham ?? ''
+    };
+
+    let rawList = null;
+    if (Array.isArray(req.body)) {
+      rawList = req.body;
+    } else {
+      const parsedVariants =
+        parseMaybeJsonArray(body.variants) ||
+        parseMaybeJsonArray(body.proposals) ||
+        parseMaybeJsonArray(body.items);
+
+      if (parsedVariants) {
+        rawList = parsedVariants;
+      } else if (
+        body.variants !== undefined ||
+        body.proposals !== undefined ||
+        body.items !== undefined
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Danh sách phiên bản đề xuất (variants/proposals) không đúng định dạng mảng'
+        });
+      } else if (Object.keys(body).length > 0) {
+        rawList = [body];
+      }
+    }
+
+    if (!Array.isArray(rawList) || rawList.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng cung cấp ít nhất 1 phiên bản sản phẩm mới để chào bán'
+      });
+    }
+
+    const authorizedBrands = await fetchSupplierAuthorizedBrands(supplier.MaNhaCungCap, connection);
+    if (authorizedBrands.length === 0) {
+      return res.status(403).json({
+        success: false,
+        message:
+          'Tài khoản Nhà cung cấp của bạn chưa được gán hãng phân phối nào. Vui lòng liên hệ Quản trị viên SmartZone.'
+      });
+    }
+    const authorizedBrandMap = new Map(
+      authorizedBrands.map((b) => [Number(b.MaNhaSanXuat), b.TenNhaSanXuat])
+    );
+
+    const normalizedProposals = [];
+    const seenKeys = new Set();
+    const isMulti = rawList.length > 1;
+
+    for (let idx = 0; idx < rawList.length; idx += 1) {
+      const row = rawList[idx] && typeof rawList[idx] === 'object' ? rawList[idx] : {};
+      const prefix = isMulti ? `Phiên bản #${idx + 1}: ` : '';
+
+      const rawBrandId = row.MaNhaSanXuat ?? row.maNhaSanXuat ?? sharedHeader.MaNhaSanXuat;
+      const maNhaSanXuat = Number(rawBrandId);
+      if (!Number.isInteger(maNhaSanXuat) || maNhaSanXuat <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Vui lòng chọn Hãng sản xuất hợp lệ (MaNhaSanXuat)`
+        });
+      }
+
+      if (!authorizedBrandMap.has(maNhaSanXuat)) {
+        return res.status(403).json({
+          success: false,
+          message: `${prefix}Nhà cung cấp của bạn không được phép phân phối hãng sản xuất đã chọn (MaNhaSanXuat: ${maNhaSanXuat})`
+        });
+      }
+
+      const tenSanPham = String(row.TenSanPham ?? row.tenSanPham ?? sharedHeader.TenSanPham ?? '').trim();
+      if (!tenSanPham) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Vui lòng nhập Tên sản phẩm`
+        });
+      }
+      if (tenSanPham.length > 255) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Tên sản phẩm không được vượt quá 255 ký tự`
+        });
+      }
+
+      const nhomSanPham = String(row.NhomSanPham ?? row.nhomSanPham ?? sharedHeader.NhomSanPham ?? '').trim();
+      if (nhomSanPham.length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Nhóm dòng máy không được vượt quá 100 ký tự`
+        });
+      }
+
+      const dungLuong = String(row.DungLuong ?? row.dungLuong ?? sharedHeader.DungLuong ?? '').trim();
+      if (!dungLuong) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Vui lòng nhập Dung lượng (VD: 128GB, 256GB, 512GB)`
+        });
+      }
+      if (dungLuong.length > 50) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Dung lượng không được vượt quá 50 ký tự`
+        });
+      }
+
+      const mauSac = String(row.MauSac ?? row.mauSac ?? '').trim();
+      if (!mauSac) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Vui lòng nhập Màu sắc cho phiên bản chào bán`
+        });
+      }
+      if (mauSac.length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Màu sắc không được vượt quá 100 ký tự`
+        });
+      }
+
+      const dedupeKey = `${maNhaSanXuat}::${tenSanPham.toLowerCase()}::${dungLuong.toLowerCase()}::${mauSac.toLowerCase()}`;
+      if (seenKeys.has(dedupeKey)) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Phiên bản "${tenSanPham} - ${dungLuong} - ${mauSac}" bị trùng lặp trong cùng lần gửi`
+        });
+      }
+      seenKeys.add(dedupeKey);
+
+      const rawPrice =
+        row.GiaBaoGiaSi ?? row.giaBaoGiaSi ?? row.GiaBaoGia ?? row.giaBaoGia ?? sharedHeader.GiaBaoGiaSi;
+      if (rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === '') {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Vui lòng nhập Giá sỉ chào bán (GiaBaoGiaSi)`
+        });
+      }
+      const parsedPrice = Number(rawPrice);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > 9999999999999) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Giá sỉ chào bán phải là số dương hợp lệ lớn hơn 0`
+        });
+      }
+
+      const uploadedUrl =
+        uploadedImages[`variantImage_${idx}`] ||
+        uploadedImages[`AnhSanPham_${idx}`] ||
+        uploadedImages[`image_${idx}`] ||
+        (!isMulti
+          ? uploadedImages.AnhSanPham || uploadedImages.Anh || uploadedImages.image || null
+          : null);
+
+      const rawImageUrl =
+        uploadedUrl ||
+        String(row.AnhSanPham ?? row.anhSanPham ?? row.Anh ?? sharedHeader.AnhSanPham ?? '').trim();
+
+      if (rawImageUrl && rawImageUrl.length > 500) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Đường dẫn ảnh sản phẩm không được vượt quá 500 ký tự`
+        });
+      }
+
+      const thongSoTomTat = String(
+        row.ThongSoTomTat ?? row.thongSoTomTat ?? sharedHeader.ThongSoTomTat ?? ''
+      ).trim();
+      if (thongSoTomTat.length > 5000) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Thông số kỹ thuật tóm tắt không được vượt quá 5000 ký tự`
+        });
+      }
+
+      const ghiChuNCC = String(
+        row.GhiChuNCC ?? row.ghiChuNCC ?? row.GhiChu ?? row.ghiChu ?? sharedHeader.GhiChuNCC ?? ''
+      ).trim();
+      if (ghiChuNCC.length > 255) {
+        return res.status(400).json({
+          success: false,
+          message: `${prefix}Ghi chú nhà cung cấp không được vượt quá 255 ký tự`
+        });
+      }
+
+      normalizedProposals.push({
+        MaNhaCungCap: supplier.MaNhaCungCap,
+        MaNhaSanXuat: maNhaSanXuat,
+        TenSanPham: tenSanPham,
+        NhomSanPham: nhomSanPham || null,
+        DungLuong: dungLuong,
+        MauSac: mauSac,
+        AnhSanPham: rawImageUrl || null,
+        ThongSoTomTat: thongSoTomTat || null,
+        GiaBaoGiaSi: Math.round(parsedPrice * 100) / 100,
+        GhiChuNCC: ghiChuNCC || null
+      });
+    }
+
+    await connection.beginTransaction();
+
+    const insertedIds = [];
+    for (const item of normalizedProposals) {
+      const [insertResult] = await connection.query(
+        `INSERT INTO nhacungcap_sanpham_dexuat
+           (MaNhaCungCap, MaNhaSanXuat, TenSanPham, NhomSanPham, DungLuong, MauSac, AnhSanPham, ThongSoTomTat, GiaBaoGiaSi, GhiChuNCC, TrangThai)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ChoDuyet')`,
+        [
+          item.MaNhaCungCap,
+          item.MaNhaSanXuat,
+          item.TenSanPham,
+          item.NhomSanPham,
+          item.DungLuong,
+          item.MauSac,
+          item.AnhSanPham,
+          item.ThongSoTomTat,
+          item.GiaBaoGiaSi,
+          item.GhiChuNCC
+        ]
+      );
+      insertedIds.push(insertResult.insertId);
+    }
+
+    await connection.commit();
+
+    const [createdRows] = await pool.query(
+      `SELECT
+         dx.MaDeXuat,
+         dx.MaNhaCungCap,
+         dx.MaNhaSanXuat,
+         nsx.TenNhaSanXuat,
+         dx.TenSanPham,
+         dx.NhomSanPham,
+         dx.DungLuong,
+         dx.MauSac,
+         dx.AnhSanPham,
+         dx.ThongSoTomTat,
+         dx.GiaBaoGiaSi,
+         dx.GhiChuNCC,
+         dx.TrangThai,
+         dx.LyDoTuChoi,
+         dx.MaSanPhamDaTao,
+         dx.MaBienTheDaTao,
+         dx.NgayTao
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       WHERE dx.MaDeXuat IN (?)
+       ORDER BY dx.MaDeXuat ASC`,
+      [insertedIds]
+    );
+
+    const createdProposals = createdRows.map(formatProposalRow);
+    const uniqueProductNames = [...new Set(createdProposals.map((p) => p.TenSanPham))];
+    const mainProductName =
+      uniqueProductNames.length === 1
+        ? uniqueProductNames[0]
+        : `${uniqueProductNames[0]} (+${uniqueProductNames.length - 1} sản phẩm khác)`;
+
+    const prices = createdProposals.map((p) => p.GiaBaoGiaSi);
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    const priceRangeText =
+      minPrice === maxPrice
+        ? formatCurrencyVND(minPrice)
+        : `${formatCurrencyVND(minPrice)} – ${formatCurrencyVND(maxPrice)}`;
+
+    const variantPreview = createdProposals
+      .slice(0, 4)
+      .map((p) => `${p.MauSac} (${p.DungLuong})`)
+      .join(', ');
+    const moreText =
+      createdProposals.length > 4 ? ` và ${createdProposals.length - 4} phiên bản khác` : '';
+
+    await pushNotification({
+      vaiTroNhan: 1,
+      tieuDe: `${supplier.TenNhaCungCap} vừa chào bán sản phẩm mới: ${mainProductName}`,
+      noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} vừa đề xuất ${createdProposals.length} phiên bản mới cho ${mainProductName}: ${variantPreview}${moreText} — Giá sỉ chào bán ${priceRangeText}.`,
+      loaiThongBao: 'KhoVan',
+      lienKet: '/admin/products'
+    });
+
+    return res.status(201).json({
+      success: true,
+      message:
+        createdProposals.length === 1
+          ? `Đã gửi đề xuất chào bán "${createdProposals[0].TenSanPham} (${createdProposals[0].MauSac})" chờ SmartZone duyệt`
+          : `Đã gửi thành công ${createdProposals.length} phiên bản sản phẩm mới chờ SmartZone duyệt`,
+      createdCount: createdProposals.length,
+      data: createdProposals
+    });
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
 module.exports = {
   getSupplierOrders,
   confirmSupplierOrder,
   prepareSupplierOrder,
   deliverSupplierOrder,
   getSupplierCatalog,
-  upsertSupplierCatalogQuote
+  upsertSupplierCatalogQuote,
+  getSupplierProposals,
+  createSupplierProposals
 };
