@@ -423,6 +423,32 @@ CREATE TABLE IF NOT EXISTS `chitiet_dondathang_ncc` (
   CONSTRAINT `fk_ct_ddh_ncc_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 5.0c Bảng Đề Xuất Sản Phẩm / Phiên Bản Mới Từ Nhà Cung Cấp (Chào bán cho SmartZone)
+CREATE TABLE IF NOT EXISTS `nhacungcap_sanpham_dexuat` (
+  `MaDeXuat` int(11) NOT NULL AUTO_INCREMENT,
+  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
+  `MaNhaSanXuat` int(11) NOT NULL COMMENT 'FK -> nhasanxuat.MaNhaSanXuat',
+  `TenSanPham` varchar(255) NOT NULL COMMENT 'VD: iPhone 19 Pro Max 256GB',
+  `NhomSanPham` varchar(100) DEFAULT NULL COMMENT 'VD: iPhone 19 Pro Max',
+  `DungLuong` varchar(50) NOT NULL COMMENT 'VD: 256GB',
+  `MauSac` varchar(100) NOT NULL COMMENT 'VD: Titan Sa Mạc',
+  `AnhSanPham` varchar(500) DEFAULT NULL COMMENT 'URL ảnh máy NCC cung cấp',
+  `ThongSoTomTat` text DEFAULT NULL COMMENT 'Màn hình, Chip, RAM, Pin, Camera',
+  `GiaBaoGiaSi` decimal(15,2) NOT NULL COMMENT 'Đơn giá sỉ NCC chào bán',
+  `GhiChuNCC` varchar(255) DEFAULT NULL,
+  `TrangThai` enum('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet',
+  `LyDoTuChoi` varchar(255) DEFAULT NULL,
+  `MaSanPhamDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID sản phẩm sau khi Admin duyệt',
+  `MaBienTheDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID biến thể SKU sau khi Admin duyệt',
+  `NgayTao` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`MaDeXuat`),
+  KEY `idx_ncc_dexuat_nhacungcap` (`MaNhaCungCap`),
+  KEY `idx_ncc_dexuat_nhasanxuat` (`MaNhaSanXuat`),
+  KEY `idx_ncc_dexuat_trangthai` (`TrangThai`),
+  CONSTRAINT `fk_ncc_dexuat_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ncc_dexuat_nhasanxuat` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 5.1 Bảng Phiếu Nhập Kho
 CREATE TABLE `phieunhapkho` (
   `MaPhieuNhap` int(11) NOT NULL AUTO_INCREMENT,
