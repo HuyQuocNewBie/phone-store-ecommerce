@@ -23,9 +23,20 @@ import {
   CheckCircle2,
   History,
   Tag,
+  Sparkles,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND } from '../../utils/formatters';
+
+const getItemKey = (item) => {
+  if (!item) return '';
+  if (item.ItemKey) return String(item.ItemKey);
+  if (item.MaDeXuat) return `DX-${item.MaDeXuat}`;
+  return `BT-${item.MaBienThe}`;
+};
+
+const isProposalItem = (item) =>
+  Boolean(item?.IsNewProposal || (!item?.MaBienThe && item?.MaDeXuat));
 
 const isVariantSuppliedBy = (variant, supplierId) => {
   if (!supplierId) return false;
@@ -112,13 +123,16 @@ const AdminPurchaseOrderCreatePage = () => {
   const [variantSearch, setVariantSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // ── Helper tạo dòng PO mặc định từ 1 biến thể ──
+  // ── Helper tạo dòng PO mặc định từ 1 biến thể hoặc mặt hàng đề xuất mới ──
   const buildDraftItem = useCallback(
     (variant, supplierId = null, threshold = lowStockThreshold) => {
-      const suggestedQty = Math.max(
-        10,
-        (variant.TonToiThieu || threshold) * 2 - (variant.TonKho || 0)
-      );
+      const isNewProp = isProposalItem(variant);
+      const suggestedQty = isNewProp
+        ? 10
+        : Math.max(
+            10,
+            (variant.TonToiThieu || threshold) * 2 - (variant.TonKho || 0)
+          );
       const quoteInfo = getSupplierQuoteInfo(variant, supplierId);
       const lastImportPrice =
         Number(variant.GiaNhapGanNhat) > 0 ? Number(variant.GiaNhapGanNhat) : 0;
@@ -135,7 +149,10 @@ const AdminPurchaseOrderCreatePage = () => {
       }
 
       return {
-        MaBienThe: variant.MaBienThe,
+        itemKey: getItemKey(variant),
+        MaBienThe: isNewProp ? null : variant.MaBienThe,
+        MaDeXuat: isNewProp ? variant.MaDeXuat : null,
+        IsNewProposal: isNewProp,
         SoLuongDat: suggestedQty,
         DonGiaNhap: suggestedPrice,
         priceSource,
@@ -349,17 +366,18 @@ const AdminPurchaseOrderCreatePage = () => {
     await applySupplierChange(targetId, { clearCart: true });
   };
 
-  // ── Danh sách biến thể gợi ý ở cột trái ──
+  // ── Danh sách biến thể gợi ý ở cột trái (gồm SKU hiện có + Sản phẩm mới đã duyệt báo giá từ NCC) ──
   const candidateVariants = useMemo(() => {
     if (!selectedSupplierId) return [];
 
     const supplierIdNum = Number(selectedSupplierId);
     const q = variantSearch.trim().toLowerCase();
-    const selectedIds = new Set(formItems.map((i) => i.MaBienThe));
+    const selectedKeys = new Set(formItems.map((i) => i.itemKey || getItemKey(i)));
 
     return variants
       .filter((sku) => {
-        if (onlySupplierVariants) {
+        const isNewProp = isProposalItem(sku);
+        if (onlySupplierVariants || isNewProp) {
           const skuSupplierIds = Array.isArray(sku.supplierIds)
             ? sku.supplierIds.map(Number)
             : [];
@@ -380,10 +398,13 @@ const AdminPurchaseOrderCreatePage = () => {
         return true;
       })
       .map((v) => {
+        const itemKey = getItemKey(v);
         const activeQuote = getSupplierQuoteInfo(v, selectedSupplierId);
         return {
           ...v,
-          isSelected: selectedIds.has(v.MaBienThe),
+          itemKey,
+          isNewProposal: isProposalItem(v),
+          isSelected: selectedKeys.has(itemKey),
           activeQuote,
           activeGiaBaoGia: activeQuote ? activeQuote.GiaBaoGia : null,
         };
@@ -398,8 +419,9 @@ const AdminPurchaseOrderCreatePage = () => {
   ]);
 
   const handleToggleVariantInDraft = (variant) => {
+    const targetKey = getItemKey(variant);
     const exists = formItems.some(
-      (item) => item.MaBienThe === variant.MaBienThe
+      (item) => (item.itemKey || getItemKey(item)) === targetKey
     );
 
     let resolvedSupplierId = formSupplierId;
@@ -414,8 +436,10 @@ const AdminPurchaseOrderCreatePage = () => {
     }
 
     setFormItems((prev) => {
-      if (prev.some((item) => item.MaBienThe === variant.MaBienThe)) {
-        return prev.filter((item) => item.MaBienThe !== variant.MaBienThe);
+      if (prev.some((item) => (item.itemKey || getItemKey(item)) === targetKey)) {
+        return prev.filter(
+          (item) => (item.itemKey || getItemKey(item)) !== targetKey
+        );
       }
       return [...prev, buildDraftItem(variant, resolvedSupplierId)];
     });
@@ -428,6 +452,7 @@ const AdminPurchaseOrderCreatePage = () => {
     }
     const candidates = variants.filter(
       (v) =>
+        !isProposalItem(v) &&
         v.CanhBaoTonThap &&
         isVariantSuppliedBy(v, selectedSupplierId)
     );
@@ -438,9 +463,9 @@ const AdminPurchaseOrderCreatePage = () => {
       return;
     }
     setFormItems((prev) => {
-      const existingIds = new Set(prev.map((i) => i.MaBienThe));
+      const existingKeys = new Set(prev.map((i) => i.itemKey || getItemKey(i)));
       const newItems = candidates
-        .filter((v) => !existingIds.has(v.MaBienThe))
+        .filter((v) => !existingKeys.has(getItemKey(v)))
         .map((v) => buildDraftItem(v, selectedSupplierId));
       if (newItems.length === 0) {
         toast('Tất cả biến thể sắp hết của NCC này đã có trong đơn', {
@@ -455,16 +480,20 @@ const AdminPurchaseOrderCreatePage = () => {
     });
   };
 
-  const handleUpdateDraftItem = (maBienThe, field, value) => {
+  const handleUpdateDraftItem = (targetKey, field, value) => {
     setFormItems((prev) =>
       prev.map((item) =>
-        item.MaBienThe === maBienThe ? { ...item, [field]: value } : item
+        (item.itemKey || getItemKey(item)) === targetKey
+          ? { ...item, [field]: value }
+          : item
       )
     );
   };
 
-  const handleRemoveDraftItem = (maBienThe) => {
-    setFormItems((prev) => prev.filter((item) => item.MaBienThe !== maBienThe));
+  const handleRemoveDraftItem = (targetKey) => {
+    setFormItems((prev) =>
+      prev.filter((item) => (item.itemKey || getItemKey(item)) !== targetKey)
+    );
   };
 
   const draftTotals = useMemo(() => {
@@ -515,7 +544,8 @@ const AdminPurchaseOrderCreatePage = () => {
         MaNhaCungCap: Number(formSupplierId),
         GhiChuAdmin: formNote.trim() || undefined,
         items: formItems.map((item) => ({
-          MaBienThe: item.MaBienThe,
+          MaBienThe: item.MaBienThe ? Number(item.MaBienThe) : null,
+          MaDeXuat: item.MaDeXuat ? Number(item.MaDeXuat) : null,
           SoLuongDat: Number(item.SoLuongDat),
           DonGiaNhap: Number(item.DonGiaNhap),
         })),
@@ -803,12 +833,14 @@ const AdminPurchaseOrderCreatePage = () => {
               ) : (
                 candidateVariants.map((v) => (
                   <button
-                    key={v.MaBienThe}
+                    key={v.itemKey}
                     type="button"
                     onClick={() => handleToggleVariantInDraft(v)}
                     className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                       v.isSelected
                         ? 'bg-blue-50 border-blue-300 shadow-xs'
+                        : v.isNewProposal
+                        ? 'bg-indigo-50/30 border-indigo-200/80 hover:border-indigo-400 hover:bg-indigo-50/60'
                         : 'bg-white border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/30'
                     }`}
                   >
@@ -826,11 +858,17 @@ const AdminPurchaseOrderCreatePage = () => {
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="text-sm font-bold text-slate-900 truncate">
                             {v.TenSanPham}
                           </p>
-                          {v.CanhBaoTonThap && (
+                          {v.isNewProposal && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0">
+                              <Sparkles className="w-2.5 h-2.5" />
+                              Mặt hàng mới từ NCC
+                            </span>
+                          )}
+                          {!v.isNewProposal && v.CanhBaoTonThap && (
                             <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">
                               Tồn: {v.TonKho}
                             </span>
@@ -849,7 +887,13 @@ const AdminPurchaseOrderCreatePage = () => {
                         </p>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1 flex-wrap">
                           <span>{v.TenNhaSanXuat}</span>
-                          {!v.CanhBaoTonThap && <span>• Tồn: {v.TonKho}</span>}
+                          {v.isNewProposal ? (
+                            <span className="text-indigo-600 font-medium">
+                              • Chưa tạo SKU (chờ nhập kho)
+                            </span>
+                          ) : (
+                            !v.CanhBaoTonThap && <span>• Tồn: {v.TonKho}</span>
+                          )}
                           {v.GiaNhapGanNhat > 0 && (
                             <span>
                               • Giá nhập gần nhất: {formatVND(v.GiaNhapGanNhat)}
@@ -952,15 +996,26 @@ const AdminPurchaseOrderCreatePage = () => {
                         Boolean(lastImportPrice) &&
                         currentPriceNum === Number(lastImportPrice);
 
+                      const rowKey = item.itemKey || getItemKey(item);
+                      const isNewProp = isProposalItem(item) || isProposalItem(item.variant);
+
                       return (
                         <tr
-                          key={item.MaBienThe}
+                          key={rowKey}
                           className="hover:bg-slate-50/70 transition-colors"
                         >
                           <td className="py-3 px-4 align-top">
-                            <p className="font-bold text-slate-900 text-sm line-clamp-1">
-                              {item.variant?.TenSanPham}
-                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-slate-900 text-sm line-clamp-1">
+                                {item.variant?.TenSanPham}
+                              </p>
+                              {isNewProp && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  Mặt hàng mới từ NCC
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-slate-500 mt-0.5">
                               <span className="font-mono text-slate-700">
                                 {item.variant?.MaSKU}
@@ -975,14 +1030,22 @@ const AdminPurchaseOrderCreatePage = () => {
                                 : ''}
                             </p>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                              Tồn hiện tại:{' '}
-                              <strong className="text-slate-600">
-                                {item.variant?.TonKho ?? 0}
-                              </strong>
-                              {lastImportPrice > 0 &&
-                                ` • Giá nhập gần nhất: ${formatVND(
-                                  lastImportPrice
-                                )}`}
+                              {isNewProp ? (
+                                <span className="text-indigo-600 font-medium">
+                                  Mặt hàng mới (chưa nhập kho)
+                                </span>
+                              ) : (
+                                <>
+                                  Tồn hiện tại:{' '}
+                                  <strong className="text-slate-600">
+                                    {item.variant?.TonKho ?? 0}
+                                  </strong>
+                                  {lastImportPrice > 0 &&
+                                    ` • Giá nhập gần nhất: ${formatVND(
+                                      lastImportPrice
+                                    )}`}
+                                </>
+                              )}
                             </p>
                           </td>
                           <td className="py-3 px-3 align-top">
@@ -994,7 +1057,7 @@ const AdminPurchaseOrderCreatePage = () => {
                               value={item.SoLuongDat}
                               onChange={(e) =>
                                 handleUpdateDraftItem(
-                                  item.MaBienThe,
+                                  rowKey,
                                   'SoLuongDat',
                                   e.target.value
                                 )
@@ -1013,7 +1076,7 @@ const AdminPurchaseOrderCreatePage = () => {
                                 value={item.DonGiaNhap}
                                 onChange={(e) =>
                                   handleUpdateDraftItem(
-                                    item.MaBienThe,
+                                    rowKey,
                                     'DonGiaNhap',
                                     e.target.value
                                   )
@@ -1041,7 +1104,7 @@ const AdminPurchaseOrderCreatePage = () => {
                                       type="button"
                                       onClick={() =>
                                         handleUpdateDraftItem(
-                                          item.MaBienThe,
+                                          rowKey,
                                           'DonGiaNhap',
                                           quotedPrice
                                         )
@@ -1068,7 +1131,7 @@ const AdminPurchaseOrderCreatePage = () => {
                                       type="button"
                                       onClick={() =>
                                         handleUpdateDraftItem(
-                                          item.MaBienThe,
+                                          rowKey,
                                           'DonGiaNhap',
                                           lastImportPrice
                                         )
@@ -1093,9 +1156,7 @@ const AdminPurchaseOrderCreatePage = () => {
                           <td className="py-3 px-2 align-top text-center">
                             <button
                               type="button"
-                              onClick={() =>
-                                handleRemoveDraftItem(item.MaBienThe)
-                              }
+                              onClick={() => handleRemoveDraftItem(rowKey)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Xóa khỏi đơn"
                             >

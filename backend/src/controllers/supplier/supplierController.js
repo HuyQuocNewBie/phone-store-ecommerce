@@ -71,8 +71,8 @@ const resolveSupplierContext = async (req, dbConn = pool) => {
     Number.isInteger(dbSupplierId) && dbSupplierId > 0
       ? dbSupplierId
       : Number.isInteger(tokenSupplierId) && tokenSupplierId > 0
-      ? tokenSupplierId
-      : null;
+        ? tokenSupplierId
+        : null;
 
   if (!maNhaCungCap) {
     return {
@@ -235,6 +235,7 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
        ct.MaCT,
        ct.MaDonDatHang,
        ct.MaBienThe,
+       ct.MaDeXuat,
        ct.SoLuongDat,
        ct.DonGiaNhap,
        ct.SoLuongThucNhan,
@@ -248,10 +249,16 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
        bt.GiaBan,
        bt.GiaNhapGanNhat,
        sp.TenSanPham,
-       sp.Anh AS AnhSanPham
+       sp.Anh AS AnhSanPham,
+       dx.TenSanPham AS TenSanPhamDeXuat,
+       dx.MauSac AS MauSacDeXuat,
+       dx.DungLuong AS DungLuongDeXuat,
+       dx.AnhSanPham AS AnhSanPhamDeXuat,
+       dx.GiaBanDuKien AS GiaBanDuKienDeXuat
      FROM chitiet_dondathang_ncc ct
-     INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
-     INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+     LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+     LEFT JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+     LEFT JOIN nhacungcap_sanpham_dexuat dx ON ct.MaDeXuat = dx.MaDeXuat
      WHERE ct.MaDonDatHang = ?
      ORDER BY ct.MaCT ASC`,
     [orderId]
@@ -260,24 +267,33 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
   const chiTiet = detailRows.map((item) => {
     const soLuongDat = Number(item.SoLuongDat) || 0;
     const donGiaNhap = Number(item.DonGiaNhap) || 0;
+    const isNewProposal = !item.MaBienThe && Boolean(item.MaDeXuat);
     return {
       MaCT: item.MaCT,
       MaDonDatHang: item.MaDonDatHang,
-      MaBienThe: item.MaBienThe,
-      MaSanPham: item.MaSanPham,
-      TenSanPham: item.TenSanPham,
-      MaSKU: item.MaSKU,
-      MauSac: item.MauSac || null,
-      DungLuong: item.DungLuong || null,
-      Anh: item.AnhBienThe || item.AnhSanPham || null,
+      MaBienThe: item.MaBienThe ? Number(item.MaBienThe) : null,
+      MaDeXuat: item.MaDeXuat ? Number(item.MaDeXuat) : null,
+      IsNewProposal: isNewProposal,
+      MaSanPham: item.MaSanPham ? Number(item.MaSanPham) : null,
+      TenSanPham: isNewProposal ? item.TenSanPhamDeXuat : item.TenSanPham,
+      MaSKU: isNewProposal
+        ? `DX-${String(item.MaDeXuat).padStart(4, '0')}`
+        : item.MaSKU,
+      MauSac: (isNewProposal ? item.MauSacDeXuat : item.MauSac) || null,
+      DungLuong: (isNewProposal ? item.DungLuongDeXuat : item.DungLuong) || null,
+      Anh: isNewProposal
+        ? item.AnhSanPhamDeXuat || null
+        : item.AnhBienThe || item.AnhSanPham || null,
       SoLuongDat: soLuongDat,
       DonGiaNhap: donGiaNhap,
       ThanhTien: soLuongDat * donGiaNhap,
       SoLuongThucNhan: Number(item.SoLuongThucNhan) || 0,
       SoLuongDatYeuCau: Number(item.SoLuongDatYeuCau) || 0,
       SoLuongLoi: Number(item.SoLuongLoi) || 0,
-      GiaBan: Number(item.GiaBan) || 0,
-      GiaNhapGanNhat: Number(item.GiaNhapGanNhat) || 0
+      GiaBan: isNewProposal
+        ? Number(item.GiaBanDuKienDeXuat) || 0
+        : Number(item.GiaBan) || 0,
+      GiaNhapGanNhat: isNewProposal ? 0 : Number(item.GiaNhapGanNhat) || 0
     };
   });
 
@@ -373,6 +389,7 @@ const getSupplierOrders = async (req, res, next) => {
            ct.MaCT,
            ct.MaDonDatHang,
            ct.MaBienThe,
+           ct.MaDeXuat,
            ct.SoLuongDat,
            ct.DonGiaNhap,
            ct.SoLuongThucNhan,
@@ -386,10 +403,16 @@ const getSupplierOrders = async (req, res, next) => {
            bt.GiaBan,
            bt.GiaNhapGanNhat,
            sp.TenSanPham,
-           sp.Anh AS AnhSanPham
+           sp.Anh AS AnhSanPham,
+           dx.TenSanPham AS TenSanPhamDeXuat,
+           dx.MauSac AS MauSacDeXuat,
+           dx.DungLuong AS DungLuongDeXuat,
+           dx.AnhSanPham AS AnhSanPhamDeXuat,
+           dx.GiaBanDuKien AS GiaBanDuKienDeXuat
          FROM chitiet_dondathang_ncc ct
-         INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
-         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+         LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         LEFT JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+         LEFT JOIN nhacungcap_sanpham_dexuat dx ON ct.MaDeXuat = dx.MaDeXuat
          WHERE ct.MaDonDatHang IN (?)
          ORDER BY ct.MaCT ASC`,
         [poIds]
@@ -398,24 +421,33 @@ const getSupplierOrders = async (req, res, next) => {
       for (const item of detailRows) {
         const soLuongDat = Number(item.SoLuongDat) || 0;
         const donGiaNhap = Number(item.DonGiaNhap) || 0;
+        const isNewProposal = !item.MaBienThe && Boolean(item.MaDeXuat);
         const formattedItem = {
           MaCT: item.MaCT,
           MaDonDatHang: item.MaDonDatHang,
-          MaBienThe: item.MaBienThe,
-          MaSanPham: item.MaSanPham,
-          TenSanPham: item.TenSanPham,
-          MaSKU: item.MaSKU,
-          MauSac: item.MauSac || null,
-          DungLuong: item.DungLuong || null,
-          Anh: item.AnhBienThe || item.AnhSanPham || null,
+          MaBienThe: item.MaBienThe ? Number(item.MaBienThe) : null,
+          MaDeXuat: item.MaDeXuat ? Number(item.MaDeXuat) : null,
+          IsNewProposal: isNewProposal,
+          MaSanPham: item.MaSanPham ? Number(item.MaSanPham) : null,
+          TenSanPham: isNewProposal ? item.TenSanPhamDeXuat : item.TenSanPham,
+          MaSKU: isNewProposal
+            ? `DX-${String(item.MaDeXuat).padStart(4, '0')}`
+            : item.MaSKU,
+          MauSac: (isNewProposal ? item.MauSacDeXuat : item.MauSac) || null,
+          DungLuong: (isNewProposal ? item.DungLuongDeXuat : item.DungLuong) || null,
+          Anh: isNewProposal
+            ? item.AnhSanPhamDeXuat || null
+            : item.AnhBienThe || item.AnhSanPham || null,
           SoLuongDat: soLuongDat,
           DonGiaNhap: donGiaNhap,
           ThanhTien: soLuongDat * donGiaNhap,
           SoLuongThucNhan: Number(item.SoLuongThucNhan) || 0,
           SoLuongDatYeuCau: Number(item.SoLuongDatYeuCau) || 0,
           SoLuongLoi: Number(item.SoLuongLoi) || 0,
-          GiaBan: Number(item.GiaBan) || 0,
-          GiaNhapGanNhat: Number(item.GiaNhapGanNhat) || 0
+          GiaBan: isNewProposal
+            ? Number(item.GiaBanDuKienDeXuat) || 0
+            : Number(item.GiaBan) || 0,
+          GiaNhapGanNhat: isNewProposal ? 0 : Number(item.GiaNhapGanNhat) || 0
         };
 
         if (!itemsByPoId.has(item.MaDonDatHang)) {
@@ -593,8 +625,8 @@ const confirmSupplierOrder = async (req, res, next) => {
           row.MaBienThe !== undefined && row.MaBienThe !== null
             ? Number(row.MaBienThe)
             : row.maBienThe !== undefined && row.maBienThe !== null
-            ? Number(row.maBienThe)
-            : null;
+              ? Number(row.maBienThe)
+              : null;
         const donGiaNhap = Number(row.DonGiaNhap ?? row.donGiaNhap);
 
         if (!Number.isFinite(donGiaNhap) || donGiaNhap <= 0) {
@@ -972,12 +1004,12 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
     const rawQuotes = Array.isArray(req.body)
       ? req.body
       : Array.isArray(req.body?.quotes)
-      ? req.body.quotes
-      : Array.isArray(req.body?.items)
-      ? req.body.items
-      : req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0
-      ? [req.body]
-      : [];
+        ? req.body.quotes
+        : Array.isArray(req.body?.items)
+          ? req.body.items
+          : req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0
+            ? [req.body]
+            : [];
 
     if (rawQuotes.length === 0) {
       return res.status(400).json({

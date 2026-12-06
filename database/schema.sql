@@ -372,22 +372,54 @@ CREATE TABLE `lichsu_dung_voucher` (
 -- 5. BẢNG QUẢN LÝ KHO (TẠO MỚI)
 -- ============================================================================
 
--- 5.0 Bảng Báo Giá Sỉ Của Nhà Cung Cấp (Đơn giá sỉ từng NCC chào bán cho SmartZone theo biến thể SKU)
+-- 5.0a Bảng Đề Xuất Sản Phẩm / Phiên Bản Mới Từ Nhà Cung Cấp (Chào bán cho SmartZone)
+CREATE TABLE IF NOT EXISTS `nhacungcap_sanpham_dexuat` (
+  `MaDeXuat` int(11) NOT NULL AUTO_INCREMENT,
+  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
+  `MaNhaSanXuat` int(11) NOT NULL COMMENT 'FK -> nhasanxuat.MaNhaSanXuat',
+  `TenSanPham` varchar(255) NOT NULL COMMENT 'VD: iPhone 19 Pro Max 256GB',
+  `NhomSanPham` varchar(100) DEFAULT NULL COMMENT 'VD: iPhone 19 Pro Max',
+  `DungLuong` varchar(50) NOT NULL COMMENT 'VD: 256GB',
+  `MauSac` varchar(100) NOT NULL COMMENT 'VD: Titan Sa Mạc',
+  `AnhSanPham` varchar(500) DEFAULT NULL COMMENT 'URL ảnh máy NCC cung cấp',
+  `ThongSoTomTat` text DEFAULT NULL COMMENT 'Màn hình, Chip, RAM, Pin, Camera',
+  `GiaBaoGiaSi` decimal(15,2) NOT NULL COMMENT 'Đơn giá sỉ NCC chào bán',
+  `GiaBanDuKien` decimal(15,2) DEFAULT NULL COMMENT 'Giá bán lẻ dự kiến lưu nháp khi Admin duyệt báo giá',
+  `GhiChuNCC` varchar(255) DEFAULT NULL,
+  `GhiChuAdmin` varchar(255) DEFAULT NULL COMMENT 'Ghi chú của Admin khi duyệt/xử lý đề xuất',
+  `TrangThai` enum('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet',
+  `LyDoTuChoi` varchar(255) DEFAULT NULL,
+  `MaSanPhamDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID sản phẩm khi nhập kho chính thức',
+  `MaBienTheDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID biến thể SKU khi nhập kho chính thức',
+  `NgayTao` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`MaDeXuat`),
+  KEY `idx_ncc_dexuat_nhacungcap` (`MaNhaCungCap`),
+  KEY `idx_ncc_dexuat_nhasanxuat` (`MaNhaSanXuat`),
+  KEY `idx_ncc_dexuat_trangthai` (`TrangThai`),
+  CONSTRAINT `fk_ncc_dexuat_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ncc_dexuat_nhasanxuat` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5.0b Bảng Báo Giá Sỉ Của Nhà Cung Cấp (Đơn giá sỉ từng NCC chào bán cho SmartZone theo biến thể SKU hoặc mặt hàng đề xuất mới)
 CREATE TABLE IF NOT EXISTS `nhacungcap_banggia` (
   `MaBaoGia` int(11) NOT NULL AUTO_INCREMENT,
   `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
-  `MaBienThe` int(11) NOT NULL COMMENT 'FK -> sanpham_bienthe.MaBienThe',
+  `MaBienThe` int(11) DEFAULT NULL COMMENT 'FK -> sanpham_bienthe.MaBienThe (NULL nếu là mặt hàng đề xuất mới)',
+  `MaDeXuat` int(11) DEFAULT NULL COMMENT 'FK -> nhacungcap_sanpham_dexuat.MaDeXuat',
   `GiaBaoGia` decimal(15,2) NOT NULL COMMENT 'Đơn giá sỉ NCC chào bán cho SmartZone',
   `GhiChu` varchar(255) DEFAULT NULL COMMENT 'VD: Giá áp dụng từ lô 5 máy, bảo hành 12 tháng chính hãng',
   `NgayCapNhat` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`MaBaoGia`),
   UNIQUE KEY `uk_ncc_bienthe` (`MaNhaCungCap`, `MaBienThe`),
+  UNIQUE KEY `uk_ncc_dexuat` (`MaNhaCungCap`, `MaDeXuat`),
   KEY `idx_ncc_banggia_bienthe` (`MaBienThe`),
+  KEY `idx_ncc_banggia_dexuat` (`MaDeXuat`),
   CONSTRAINT `fk_ncc_banggia_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_ncc_banggia_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_ncc_banggia_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ncc_banggia_dexuat` FOREIGN KEY (`MaDeXuat`) REFERENCES `nhacungcap_sanpham_dexuat` (`MaDeXuat`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5.0a Bảng Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp (Purchase Order - PO)
+-- 5.0c Bảng Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp (Purchase Order - PO)
 CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
   `MaDonDatHang` int(11) NOT NULL AUTO_INCREMENT,
   `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
@@ -406,11 +438,12 @@ CREATE TABLE IF NOT EXISTS `dondathang_ncc` (
   CONSTRAINT `fk_dondathang_ncc_admin` FOREIGN KEY (`MaAdminTao`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5.0b Bảng Chi Tiết Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp
+-- 5.0d Bảng Chi Tiết Đơn Đặt Hàng Nhập Từ Nhà Cung Cấp
 CREATE TABLE IF NOT EXISTS `chitiet_dondathang_ncc` (
   `MaCT` int(11) NOT NULL AUTO_INCREMENT,
   `MaDonDatHang` int(11) NOT NULL,
-  `MaBienThe` int(11) NOT NULL,
+  `MaBienThe` int(11) DEFAULT NULL COMMENT 'FK -> sanpham_bienthe.MaBienThe (NULL nếu là mặt hàng đề xuất mới)',
+  `MaDeXuat` int(11) DEFAULT NULL COMMENT 'FK -> nhacungcap_sanpham_dexuat.MaDeXuat',
   `SoLuongDat` int(11) NOT NULL,
   `DonGiaNhap` decimal(15,2) NOT NULL,
   `SoLuongThucNhan` int(11) NOT NULL DEFAULT 0,
@@ -419,34 +452,10 @@ CREATE TABLE IF NOT EXISTS `chitiet_dondathang_ncc` (
   PRIMARY KEY (`MaCT`),
   KEY `idx_ct_ddh_ncc_don` (`MaDonDatHang`),
   KEY `idx_ct_ddh_ncc_bienthe` (`MaBienThe`),
+  KEY `idx_ct_ddh_ncc_dexuat` (`MaDeXuat`),
   CONSTRAINT `fk_ct_ddh_ncc_don` FOREIGN KEY (`MaDonDatHang`) REFERENCES `dondathang_ncc` (`MaDonDatHang`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_ct_ddh_ncc_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 5.0c Bảng Đề Xuất Sản Phẩm / Phiên Bản Mới Từ Nhà Cung Cấp (Chào bán cho SmartZone)
-CREATE TABLE IF NOT EXISTS `nhacungcap_sanpham_dexuat` (
-  `MaDeXuat` int(11) NOT NULL AUTO_INCREMENT,
-  `MaNhaCungCap` int(11) NOT NULL COMMENT 'FK -> nhacungcap.MaNhaCungCap',
-  `MaNhaSanXuat` int(11) NOT NULL COMMENT 'FK -> nhasanxuat.MaNhaSanXuat',
-  `TenSanPham` varchar(255) NOT NULL COMMENT 'VD: iPhone 19 Pro Max 256GB',
-  `NhomSanPham` varchar(100) DEFAULT NULL COMMENT 'VD: iPhone 19 Pro Max',
-  `DungLuong` varchar(50) NOT NULL COMMENT 'VD: 256GB',
-  `MauSac` varchar(100) NOT NULL COMMENT 'VD: Titan Sa Mạc',
-  `AnhSanPham` varchar(500) DEFAULT NULL COMMENT 'URL ảnh máy NCC cung cấp',
-  `ThongSoTomTat` text DEFAULT NULL COMMENT 'Màn hình, Chip, RAM, Pin, Camera',
-  `GiaBaoGiaSi` decimal(15,2) NOT NULL COMMENT 'Đơn giá sỉ NCC chào bán',
-  `GhiChuNCC` varchar(255) DEFAULT NULL,
-  `TrangThai` enum('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet',
-  `LyDoTuChoi` varchar(255) DEFAULT NULL,
-  `MaSanPhamDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID sản phẩm sau khi Admin duyệt',
-  `MaBienTheDaTao` int(11) DEFAULT NULL COMMENT 'Lưu ID biến thể SKU sau khi Admin duyệt',
-  `NgayTao` datetime DEFAULT current_timestamp(),
-  PRIMARY KEY (`MaDeXuat`),
-  KEY `idx_ncc_dexuat_nhacungcap` (`MaNhaCungCap`),
-  KEY `idx_ncc_dexuat_nhasanxuat` (`MaNhaSanXuat`),
-  KEY `idx_ncc_dexuat_trangthai` (`TrangThai`),
-  CONSTRAINT `fk_ncc_dexuat_nhacungcap` FOREIGN KEY (`MaNhaCungCap`) REFERENCES `nhacungcap` (`MaNhaCungCap`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_ncc_dexuat_nhasanxuat` FOREIGN KEY (`MaNhaSanXuat`) REFERENCES `nhasanxuat` (`MaNhaSanXuat`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_ct_ddh_ncc_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_ct_ddh_ncc_dexuat` FOREIGN KEY (`MaDeXuat`) REFERENCES `nhacungcap_sanpham_dexuat` (`MaDeXuat`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 5.1 Bảng Phiếu Nhập Kho

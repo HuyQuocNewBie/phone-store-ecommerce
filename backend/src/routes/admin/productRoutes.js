@@ -13,6 +13,11 @@ router.get('/', adminProductController.getAllProducts);
 // 1b. GET /api/v1/admin/products/groups - Lấy danh sách Mã nhóm dòng sản phẩm hiện có để gợi ý
 router.get('/groups', adminProductController.getProductGroups);
 
+// 1c. Quản lý đề xuất sản phẩm mới từ Nhà cung cấp (duyệt báo giá đưa vào Bảng giá sỉ NCC, chưa tạo SP)
+router.get('/supplier-proposals', adminProductController.getSupplierProposals);
+router.post('/supplier-proposals/:id/approve', adminProductController.approveSupplierProposal);
+router.post('/supplier-proposals/:id/reject', adminProductController.rejectSupplierProposal);
+
 // 2. GET /api/v1/admin/products/:id - Lấy chi tiết sản phẩm kèm thông số kỹ thuật & mảng variants
 router.get('/:id', adminProductController.getProductById);
 

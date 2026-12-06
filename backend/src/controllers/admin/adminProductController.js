@@ -1,7 +1,9 @@
 const { pool } = require('../../../config/db');
+const { pushNotification } = require('../../utils/notificationHelper');
 
 const VALID_PRODUCT_STATUSES = ['DangBan', 'NgungBan', 'HetHang'];
 const VALID_VARIANT_STATUSES = ['DangBan', 'HetHang', 'NgungBan'];
+const VALID_PROPOSAL_STATUSES = ['ChoDuyet', 'DaDuyet', 'TuChoi'];
 
 /**
  * Chuẩn hóa chuỗi tiếng Việt thành mã code viết hoa không dấu phục vụ sinh MaSKU
@@ -218,8 +220,8 @@ const parseAndValidateVariants = (body = {}, options = {}) => {
     const anhBienThe = uploadedVariantImg
       ? uploadedVariantImg
       : rawAnhBienThe !== undefined && rawAnhBienThe !== null && String(rawAnhBienThe).trim() !== ''
-      ? String(rawAnhBienThe).trim()
-      : null;
+        ? String(rawAnhBienThe).trim()
+        : null;
 
     normalized.push({
       maBienThe,
@@ -356,8 +358,8 @@ const getAllProducts = async (req, res, next) => {
         Number(item.Gia) > 0
           ? Number(item.Gia)
           : sourceVariants.length > 0
-          ? Math.min(...sourceVariants.map((v) => Number(v.GiaBan) || 0))
-          : 0;
+            ? Math.min(...sourceVariants.map((v) => Number(v.GiaBan) || 0))
+            : 0;
 
       return {
         STT: index + 1,
@@ -449,8 +451,8 @@ const getProductById = async (req, res, next) => {
       Number(product.Gia) > 0
         ? Number(product.Gia)
         : sourceVariants.length > 0
-        ? Math.min(...sourceVariants.map((v) => v.GiaBan))
-        : 0;
+          ? Math.min(...sourceVariants.map((v) => v.GiaBan))
+          : 0;
     product.TonKho =
       variants.length > 0
         ? sourceVariants.reduce((sum, v) => sum + v.TonKho, 0)
@@ -556,8 +558,8 @@ const createProduct = async (req, res, next) => {
     const anhUrl = mainFile
       ? mainFile.path
       : body.Anh && String(body.Anh).trim()
-      ? String(body.Anh).trim()
-      : null;
+        ? String(body.Anh).trim()
+        : null;
 
     if (!anhUrl && !parsedVariantsResult.provided) {
       return res.status(400).json({
@@ -573,8 +575,8 @@ const createProduct = async (req, res, next) => {
       MauSac && String(MauSac).trim() !== ''
         ? String(MauSac).trim()
         : uniqueColors.length > 0
-        ? uniqueColors.join(', ')
-        : null;
+          ? uniqueColors.join(', ')
+          : null;
     const summaryDungLuong =
       normalizedDungLuong ||
       (uniqueCapacities.length > 0 ? uniqueCapacities.join(', ') : null);
@@ -1064,19 +1066,19 @@ const updateProduct = async (req, res, next) => {
         ? uniqueColors.join(', ')
         : currentProduct.MauSac
       : MauSac !== undefined
-      ? MauSac
-      : currentProduct.MauSac;
+        ? MauSac
+        : currentProduct.MauSac;
 
     const updatedDungLuong =
       normalizedIncomingDungLuong !== undefined
         ? normalizedIncomingDungLuong
         : parsedVariantsResult.provided
-        ? uniqueCapacities.length > 0
-          ? uniqueCapacities.join(', ')
-          : currentProduct.DungLuong
-        : DungLuong !== undefined
-        ? DungLuong
-        : currentProduct.DungLuong;
+          ? uniqueCapacities.length > 0
+            ? uniqueCapacities.join(', ')
+            : currentProduct.DungLuong
+          : DungLuong !== undefined
+            ? DungLuong
+            : currentProduct.DungLuong;
 
     const updatedTrangThai =
       TrangThai !== undefined && VALID_PRODUCT_STATUSES.includes(String(TrangThai).trim())
@@ -1222,11 +1224,437 @@ const deleteProduct = async (req, res, next) => {
   }
 };
 
+const formatSupplierProposal = (row) => ({
+  MaDeXuat: Number(row.MaDeXuat),
+  MaNhaCungCap: Number(row.MaNhaCungCap),
+  TenNhaCungCap: row.TenNhaCungCap || `Nhà cung cấp #${row.MaNhaCungCap}`,
+  MaNhaSanXuat: Number(row.MaNhaSanXuat),
+  TenNhaSanXuat: row.TenNhaSanXuat || null,
+  TenSanPham: row.TenSanPham,
+  NhomSanPham: row.NhomSanPham || null,
+  DungLuong: row.DungLuong,
+  MauSac: row.MauSac,
+  AnhSanPham: row.AnhSanPham || null,
+  ThongSoTomTat: row.ThongSoTomTat || null,
+  GiaBaoGiaSi: Number(row.GiaBaoGiaSi) || 0,
+  GiaBanDuKien:
+    row.GiaBanDuKien !== null && row.GiaBanDuKien !== undefined
+      ? Number(row.GiaBanDuKien)
+      : null,
+  GhiChuNCC: row.GhiChuNCC || null,
+  GhiChuAdmin: row.GhiChuAdmin || null,
+  TrangThai: row.TrangThai,
+  LyDoTuChoi: row.LyDoTuChoi || null,
+  MaSanPhamDaTao: row.MaSanPhamDaTao ? Number(row.MaSanPhamDaTao) : null,
+  MaBienTheDaTao: row.MaBienTheDaTao ? Number(row.MaBienTheDaTao) : null,
+  MaBaoGia: row.MaBaoGia ? Number(row.MaBaoGia) : null,
+  GiaBaoGiaHienTai:
+    row.GiaBaoGiaHienTai !== null && row.GiaBaoGiaHienTai !== undefined
+      ? Number(row.GiaBaoGiaHienTai)
+      : null,
+  NgayTao: row.NgayTao || null
+});
+
+/**
+ * 6. GET /api/v1/admin/products/supplier-proposals
+ * Lấy danh sách đề xuất sản phẩm / phiên bản mới từ Nhà cung cấp
+ */
+const getSupplierProposals = async (req, res, next) => {
+  try {
+    const rawStatus = String(req.query.status || req.query.trangThai || 'ALL').trim();
+    const rawSupplierId = Number(req.query.maNhaCungCap ?? req.query.supplierId);
+    const maNhaCungCap =
+      Number.isInteger(rawSupplierId) && rawSupplierId > 0 ? rawSupplierId : null;
+    const rawSearch = String(req.query.search || '').trim().toLowerCase();
+
+    const [rows] = await pool.query(
+      `SELECT
+         dx.MaDeXuat,
+         dx.MaNhaCungCap,
+         ncc.TenNhaCungCap,
+         dx.MaNhaSanXuat,
+         nsx.TenNhaSanXuat,
+         dx.TenSanPham,
+         dx.NhomSanPham,
+         dx.DungLuong,
+         dx.MauSac,
+         dx.AnhSanPham,
+         dx.ThongSoTomTat,
+         dx.GiaBaoGiaSi,
+         dx.GiaBanDuKien,
+         dx.GhiChuNCC,
+         dx.GhiChuAdmin,
+         dx.TrangThai,
+         dx.LyDoTuChoi,
+         dx.MaSanPhamDaTao,
+         dx.MaBienTheDaTao,
+         dx.NgayTao,
+         bg.MaBaoGia,
+         bg.GiaBaoGia AS GiaBaoGiaHienTai
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       LEFT JOIN nhacungcap_banggia bg
+         ON bg.MaDeXuat = dx.MaDeXuat
+        AND bg.MaNhaCungCap = dx.MaNhaCungCap
+       ORDER BY
+         CASE WHEN dx.TrangThai = 'ChoDuyet' THEN 0 ELSE 1 END ASC,
+         dx.NgayTao DESC,
+         dx.MaDeXuat DESC`
+    );
+
+    const allProposals = rows.map(formatSupplierProposal);
+    const summary = {
+      ALL: allProposals.length,
+      ChoDuyet: 0,
+      DaDuyet: 0,
+      TuChoi: 0
+    };
+    for (const item of allProposals) {
+      if (Object.prototype.hasOwnProperty.call(summary, item.TrangThai)) {
+        summary[item.TrangThai] += 1;
+      }
+    }
+
+    let filtered = allProposals;
+    if (rawStatus !== 'ALL' && VALID_PROPOSAL_STATUSES.includes(rawStatus)) {
+      filtered = filtered.filter((p) => p.TrangThai === rawStatus);
+    }
+    if (maNhaCungCap) {
+      filtered = filtered.filter((p) => p.MaNhaCungCap === maNhaCungCap);
+    }
+    if (rawSearch) {
+      filtered = filtered.filter(
+        (p) =>
+          (p.TenSanPham || '').toLowerCase().includes(rawSearch) ||
+          (p.NhomSanPham || '').toLowerCase().includes(rawSearch) ||
+          (p.TenNhaCungCap || '').toLowerCase().includes(rawSearch) ||
+          (p.TenNhaSanXuat || '').toLowerCase().includes(rawSearch) ||
+          (p.MauSac || '').toLowerCase().includes(rawSearch) ||
+          (p.DungLuong || '').toLowerCase().includes(rawSearch)
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Lấy danh sách đề xuất sản phẩm mới từ Nhà cung cấp thành công',
+      summary,
+      data: filtered
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 7. POST /api/v1/admin/products/supplier-proposals/:id/approve
+ * Admin duyệt báo giá đề xuất sản phẩm mới của Nhà cung cấp:
+ * - KHÔNG INSERT vào `sanpham` và `sanpham_bienthe` (chỉ tạo chính thức khi nhập kho).
+ * - Lưu nháp `GiaBanDuKien` & `GhiChuAdmin` trên `nhacungcap_sanpham_dexuat`, chuyển `TrangThai = 'DaDuyet'`.
+ * - Lưu mặt hàng vào `nhacungcap_banggia` (MaBienThe = NULL, MaDeXuat = id) để sẵn sàng chọn trên trang tạo PO.
+ */
+const approveSupplierProposal = async (req, res, next) => {
+  let connection;
+  try {
+    const proposalId = Number(req.params.id);
+    if (!Number.isInteger(proposalId) || proposalId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đề xuất không hợp lệ'
+      });
+    }
+
+    const body = req.body || {};
+    const rawGiaBanDuKien =
+      body.GiaBanDuKien ?? body.giaBanDuKien ?? body.GiaBan ?? body.giaBan;
+    const rawGhiChuAdmin =
+      body.GhiChuAdmin ?? body.ghiChuAdmin ?? body.GhiChu ?? body.ghiChu ?? '';
+
+    let giaBanDuKien = null;
+    if (
+      rawGiaBanDuKien !== undefined &&
+      rawGiaBanDuKien !== null &&
+      String(rawGiaBanDuKien).trim() !== ''
+    ) {
+      const parsedPrice = Number(rawGiaBanDuKien);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Giá bán lẻ dự kiến phải là số lớn hơn 0'
+        });
+      }
+      giaBanDuKien = parsedPrice;
+    }
+
+    const ghiChuAdmin = String(rawGhiChuAdmin || '').trim().slice(0, 255) || null;
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [proposalRows] = await connection.query(
+      `SELECT
+         dx.*,
+         ncc.TenNhaCungCap,
+         nsx.TenNhaSanXuat
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       WHERE dx.MaDeXuat = ?
+       FOR UPDATE`,
+      [proposalId]
+    );
+
+    if (proposalRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đề xuất sản phẩm'
+      });
+    }
+
+    const proposal = proposalRows[0];
+    if (proposal.TrangThai !== 'ChoDuyet') {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message:
+          proposal.TrangThai === 'DaDuyet'
+            ? 'Đề xuất này đã được duyệt báo giá trước đó'
+            : 'Đề xuất này đã bị từ chối, không thể duyệt'
+      });
+    }
+
+    const giaBaoGia = Number(proposal.GiaBaoGiaSi) || 0;
+    if (giaBaoGia <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Đơn giá sỉ chào bán trên đề xuất không hợp lệ'
+      });
+    }
+
+    const quoteNote = ghiChuAdmin || proposal.GhiChuNCC || null;
+
+    // 1. Lưu mặt hàng mới vào bảng giá sỉ NCC (MaBienThe = NULL, gắn MaDeXuat)
+    await connection.query(
+      `INSERT INTO nhacungcap_banggia (MaNhaCungCap, MaBienThe, MaDeXuat, GiaBaoGia, GhiChu)
+       VALUES (?, NULL, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         GiaBaoGia = VALUES(GiaBaoGia),
+         GhiChu = VALUES(GhiChu),
+         NgayCapNhat = CURRENT_TIMESTAMP()`,
+      [proposal.MaNhaCungCap, proposalId, giaBaoGia, quoteNote]
+    );
+
+    // 2. Cập nhật trạng thái đề xuất sang DaDuyet (KHÔNG insert sanpham / sanpham_bienthe)
+    await connection.query(
+      `UPDATE nhacungcap_sanpham_dexuat
+       SET TrangThai = 'DaDuyet',
+           LyDoTuChoi = NULL,
+           GiaBanDuKien = ?,
+           GhiChuAdmin = ?
+       WHERE MaDeXuat = ?`,
+      [giaBanDuKien, ghiChuAdmin, proposalId]
+    );
+
+    const [[updatedRow]] = await connection.query(
+      `SELECT
+         dx.*,
+         ncc.TenNhaCungCap,
+         nsx.TenNhaSanXuat,
+         bg.MaBaoGia,
+         bg.GiaBaoGia AS GiaBaoGiaHienTai
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       LEFT JOIN nhacungcap_banggia bg
+         ON bg.MaDeXuat = dx.MaDeXuat
+        AND bg.MaNhaCungCap = dx.MaNhaCungCap
+       WHERE dx.MaDeXuat = ?`,
+      [proposalId]
+    );
+
+    await connection.commit();
+
+    // 3. Bắn thông báo cho tài khoản NCC
+    const [supplierAccounts] = await pool.query(
+      `SELECT MaNguoiDung FROM nguoidung WHERE MaVaiTro = 4 AND MaNhaCungCap = ?`,
+      [proposal.MaNhaCungCap]
+    );
+
+    const notifTitle = `Đã duyệt báo giá đề xuất: ${proposal.TenSanPham}`;
+    const notifContent = `SmartZone đã duyệt báo giá sỉ cho mặt hàng mới "${proposal.TenSanPham} (${proposal.MauSac} - ${proposal.DungLuong})" với giá ${Math.round(giaBaoGia).toLocaleString('vi-VN')} ₫ và đưa vào Bảng giá sỉ để đặt hàng PO.`;
+
+    if (supplierAccounts.length > 0) {
+      await Promise.all(
+        supplierAccounts.map((acc) =>
+          pushNotification({
+            vaiTroNhan: 4,
+            maNhaCungCap: proposal.MaNhaCungCap,
+            maNguoiDungNhan: acc.MaNguoiDung,
+            tieuDe: notifTitle,
+            noiDung: notifContent,
+            loaiThongBao: 'KhoVan',
+            lienKet: '/supplier/catalog'
+          })
+        )
+      );
+    } else {
+      await pushNotification({
+        vaiTroNhan: 4,
+        maNhaCungCap: proposal.MaNhaCungCap,
+        tieuDe: notifTitle,
+        noiDung: notifContent,
+        loaiThongBao: 'KhoVan',
+        lienKet: '/supplier/catalog'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã duyệt báo giá "${proposal.TenSanPham}" và đưa vào Bảng giá sỉ của ${proposal.TenNhaCungCap} để đặt hàng PO`,
+      data: formatSupplierProposal(updatedRow)
+    });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    next(error);
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+/**
+ * 8. POST /api/v1/admin/products/supplier-proposals/:id/reject
+ * Admin từ chối đề xuất sản phẩm mới từ Nhà cung cấp
+ */
+const rejectSupplierProposal = async (req, res, next) => {
+  let connection;
+  try {
+    const proposalId = Number(req.params.id);
+    if (!Number.isInteger(proposalId) || proposalId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đề xuất không hợp lệ'
+      });
+    }
+
+    const body = req.body || {};
+    const lyDoTuChoi = String(
+      body.LyDoTuChoi ?? body.lyDoTuChoi ?? body.reason ?? ''
+    )
+      .trim()
+      .slice(0, 255);
+
+    if (!lyDoTuChoi) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do từ chối đề xuất'
+      });
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [proposalRows] = await connection.query(
+      `SELECT dx.*, ncc.TenNhaCungCap, nsx.TenNhaSanXuat
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       WHERE dx.MaDeXuat = ?
+       FOR UPDATE`,
+      [proposalId]
+    );
+
+    if (proposalRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đề xuất sản phẩm'
+      });
+    }
+
+    const proposal = proposalRows[0];
+    if (proposal.TrangThai !== 'ChoDuyet') {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Chỉ có thể từ chối đề xuất đang ở trạng thái Chờ duyệt'
+      });
+    }
+
+    await connection.query(
+      `UPDATE nhacungcap_sanpham_dexuat
+       SET TrangThai = 'TuChoi',
+           LyDoTuChoi = ?
+       WHERE MaDeXuat = ?`,
+      [lyDoTuChoi, proposalId]
+    );
+
+    const [[updatedRow]] = await connection.query(
+      `SELECT dx.*, ncc.TenNhaCungCap, nsx.TenNhaSanXuat, NULL AS MaBaoGia, NULL AS GiaBaoGiaHienTai
+       FROM nhacungcap_sanpham_dexuat dx
+       INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+       INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       WHERE dx.MaDeXuat = ?`,
+      [proposalId]
+    );
+
+    await connection.commit();
+
+    const [supplierAccounts] = await pool.query(
+      `SELECT MaNguoiDung FROM nguoidung WHERE MaVaiTro = 4 AND MaNhaCungCap = ?`,
+      [proposal.MaNhaCungCap]
+    );
+
+    const notifTitle = `Đề xuất sản phẩm bị từ chối: ${proposal.TenSanPham}`;
+    const notifContent = `SmartZone đã từ chối đề xuất "${proposal.TenSanPham} (${proposal.MauSac} - ${proposal.DungLuong})". Lý do: ${lyDoTuChoi}`;
+
+    if (supplierAccounts.length > 0) {
+      await Promise.all(
+        supplierAccounts.map((acc) =>
+          pushNotification({
+            vaiTroNhan: 4,
+            maNhaCungCap: proposal.MaNhaCungCap,
+            maNguoiDungNhan: acc.MaNguoiDung,
+            tieuDe: notifTitle,
+            noiDung: notifContent,
+            loaiThongBao: 'KhoVan',
+            lienKet: '/supplier/catalog'
+          })
+        )
+      );
+    } else {
+      await pushNotification({
+        vaiTroNhan: 4,
+        maNhaCungCap: proposal.MaNhaCungCap,
+        tieuDe: notifTitle,
+        noiDung: notifContent,
+        loaiThongBao: 'KhoVan',
+        lienKet: '/supplier/catalog'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã từ chối đề xuất "${proposal.TenSanPham}"`,
+      data: formatSupplierProposal(updatedRow)
+    });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    next(error);
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
 module.exports = {
   getAllProducts,
   getProductGroups,
   getProductById,
   createProduct,
   updateProduct,
-  deleteProduct
+  deleteProduct,
+  getSupplierProposals,
+  approveSupplierProposal,
+  rejectSupplierProposal
 };
