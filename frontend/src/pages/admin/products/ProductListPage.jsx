@@ -261,6 +261,33 @@ const ProductListPage = () => {
     }
   };
 
+  const handleOrderProposalPO = (proposal) => {
+    if (!proposal) return;
+    const params = new URLSearchParams();
+    if (proposal.MaNhaCungCap) {
+      params.set('supplierId', String(proposal.MaNhaCungCap));
+    }
+    if (proposal.MaBienTheDaTao) {
+      params.set('skuId', String(proposal.MaBienTheDaTao));
+    }
+    const query = params.toString();
+    const quotePrice =
+      proposal.GiaBaoGiaHienTai !== null &&
+      proposal.GiaBaoGiaHienTai !== undefined &&
+      Number(proposal.GiaBaoGiaHienTai) > 0
+        ? Number(proposal.GiaBaoGiaHienTai)
+        : Number(proposal.GiaBaoGiaSi) > 0
+          ? Number(proposal.GiaBaoGiaSi)
+          : null;
+
+    navigate(`/admin/purchase-orders/new${query ? `?${query}` : ''}`, {
+      state: {
+        proposalQuotePrice: quotePrice,
+        proposalCode: `DX-${String(proposal.MaDeXuat).padStart(4, '0')}`
+      }
+    });
+  };
+
   // ─── Lọc đề xuất từ NCC ──────────────────────────────────────────────────────
   const filteredProposals = useMemo(() => {
     const q = proposalSearch.toLowerCase().trim();
@@ -965,25 +992,11 @@ const ProductListPage = () => {
                             ) : p.TrangThai === 'DaDuyet' ? (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  navigate(
-                                    '/admin/purchase-orders/new',
-                                    p.MaBienTheDaTao
-                                      ? {
-                                          state: {
-                                            presetVariant: {
-                                              MaBienThe: p.MaBienTheDaTao,
-                                              MaSKU: p.MaSKUDaTao || ''
-                                            }
-                                          }
-                                        }
-                                      : undefined
-                                  )
-                                }
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors cursor-pointer"
+                                onClick={() => handleOrderProposalPO(p)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 <ClipboardList className="w-3.5 h-3.5" />
-                                Tạo đơn PO
+                                Đặt hàng (PO) ngay
                               </button>
                             ) : (
                               <span className="text-xs text-slate-400">—</span>

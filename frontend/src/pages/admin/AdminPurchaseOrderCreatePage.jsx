@@ -93,7 +93,7 @@ const formatImageUrl = (url) => {
 const AdminPurchaseOrderCreatePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const presetAppliedRef = useRef(false);
+  const presetAppliedKeyRef = useRef(null);
 
   // ── Dữ liệu NCC & Biến thể ──
   const [suppliers, setSuppliers] = useState([]);
@@ -114,7 +114,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
   // ── Helper tạo dòng PO mặc định từ 1 biến thể SKU ──
   const buildDraftItem = useCallback(
-    (variant, supplierId = null, threshold = lowStockThreshold) => {
+    (variant, supplierId = null, threshold = 5) => {
       const suggestedQty = Math.max(
         10,
         (variant.TonToiThieu || threshold) * 2 - (variant.TonKho || 0)
@@ -144,7 +144,7 @@ const AdminPurchaseOrderCreatePage = () => {
         variant,
       };
     },
-    [lowStockThreshold]
+    []
   );
 
   const fetchOptions = useCallback(async () => {
@@ -170,15 +170,99 @@ const AdminPurchaseOrderCreatePage = () => {
       setVariants(loadedVariants);
       setLowStockThreshold(threshold);
 
-      // Áp dụng preset từ router state (nếu người dùng bấm "Tạo PO nhập" hoặc "Đặt nhanh NCC")
-      if (!presetAppliedRef.current) {
-        presetAppliedRef.current = true;
+      const presetContextKey = `${location.key || 'default'}|${location.search}`;
+      // Áp dụng preset từ URL query (?supplierId=...&skuId=...) hoặc router state
+      if (presetAppliedKeyRef.current !== presetContextKey) {
+        presetAppliedKeyRef.current = presetContextKey;
+        const searchParams = new URLSearchParams(location.search);
+        const rawSupplierParam =
+          searchParams.get('supplierId') ?? searchParams.get('maNhaCungCap');
+        const rawSkuParam =
+          searchParams.get('skuId') ?? searchParams.get('maBienThe');
+        const parsedSupplierId = Number(rawSupplierParam);
+        const parsedSkuId = Number(rawSkuParam);
+        const querySupplierId =
+          Number.isInteger(parsedSupplierId) && parsedSupplierId > 0
+            ? parsedSupplierId
+            : null;
+        const querySkuId =
+          Number.isInteger(parsedSkuId) && parsedSkuId > 0 ? parsedSkuId : null;
         const navState = location.state || {};
 
-        if (navState.presetVariant) {
+        if (querySupplierId || querySkuId) {
+          const matchedSupplier = querySupplierId
+            ? loadedSuppliers.find(
+                (s) => Number(s.MaNhaCungCap) === querySupplierId
+              ) || null
+            : null;
+          const matchedVariant = querySkuId
+            ? loadedVariants.find((v) => Number(v.MaBienThe) === querySkuId) ||
+              null
+            : null;
+
+          if (querySupplierId && !matchedSupplier) {
+            toast.error(
+              `Không tìm thấy Nhà cung cấp #${querySupplierId} đang hợp tác`
+            );
+          }
+          if (querySkuId && !matchedVariant) {
+            toast.error(
+              `Không tìm thấy biến thể SKU #${querySkuId} trong hệ thống`
+            );
+          }
+
+          let resolvedSupplierId = matchedSupplier
+            ? String(matchedSupplier.MaNhaCungCap)
+            : '';
+
+          if (!resolvedSupplierId && !querySupplierId && matchedVariant) {
+            const matchingSuppliers = loadedSuppliers.filter((s) =>
+              isVariantSuppliedBy(matchedVariant, s.MaNhaCungCap)
+            );
+            if (matchingSuppliers.length === 1) {
+              resolvedSupplierId = String(matchingSuppliers[0].MaNhaCungCap);
+            }
+          }
+
+          setFormSupplierId(resolvedSupplierId);
+
+          if (matchedVariant) {
+            const draftItem = buildDraftItem(
+              matchedVariant,
+              resolvedSupplierId,
+              threshold
+            );
+            const fallbackQuote = Number(navState.proposalQuotePrice);
+            if (
+              (!draftItem.quotedPrice || Number(draftItem.DonGiaNhap) <= 0) &&
+              Number.isFinite(fallbackQuote) &&
+              fallbackQuote > 0
+            ) {
+              draftItem.DonGiaNhap = fallbackQuote;
+              draftItem.quotedPrice = fallbackQuote;
+              draftItem.priceSource = 'quote';
+            }
+
+            setFormItems([draftItem]);
+            setFormNote(
+              navState.proposalCode
+                ? `Đặt nhập hàng theo đề xuất ${navState.proposalCode} (SKU ${matchedVariant.MaSKU})`
+                : `Đặt nhập hàng cho SKU ${matchedVariant.MaSKU}`
+            );
+            setOnlySupplierVariants(
+              resolvedSupplierId
+                ? isVariantSuppliedBy(matchedVariant, resolvedSupplierId)
+                : true
+            );
+          } else {
+            setFormItems([]);
+            setOnlySupplierVariants(true);
+          }
+        } else if (navState.presetVariant) {
           const matchedVariant =
             loadedVariants.find(
-              (v) => v.MaBienThe === navState.presetVariant.MaBienThe
+              (v) =>
+                Number(v.MaBienThe) === Number(navState.presetVariant.MaBienThe)
             ) || navState.presetVariant;
 
           const matchingSuppliers = loadedSuppliers.filter((s) =>
@@ -235,7 +319,7 @@ const AdminPurchaseOrderCreatePage = () => {
     } finally {
       setLoadingOptions(false);
     }
-  }, [location.state, buildDraftItem]);
+  }, [location.key, location.search, location.state, buildDraftItem]);
 
   useEffect(() => {
     fetchOptions();
@@ -419,7 +503,10 @@ const AdminPurchaseOrderCreatePage = () => {
       if (prev.some((item) => Number(item.MaBienThe) === targetId)) {
         return prev.filter((item) => Number(item.MaBienThe) !== targetId);
       }
-      return [...prev, buildDraftItem(variant, resolvedSupplierId)];
+      return [
+        ...prev,
+        buildDraftItem(variant, resolvedSupplierId, lowStockThreshold),
+      ];
     });
   };
 
@@ -441,7 +528,7 @@ const AdminPurchaseOrderCreatePage = () => {
       const existingIds = new Set(prev.map((i) => Number(i.MaBienThe)));
       const newItems = candidates
         .filter((v) => !existingIds.has(Number(v.MaBienThe)))
-        .map((v) => buildDraftItem(v, selectedSupplierId));
+        .map((v) => buildDraftItem(v, selectedSupplierId, lowStockThreshold));
       if (newItems.length === 0) {
         toast('Tất cả biến thể sắp hết của NCC này đã có trong đơn', {
           icon: 'ℹ️',
