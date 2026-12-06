@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -24,6 +24,9 @@ import {
   XCircle,
   Image as ImageIcon,
   Layers,
+  X,
+  Filter,
+  ArrowRight,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND, formatDateTime } from '../../utils/formatters';
@@ -108,7 +111,7 @@ const getProposalStatusMeta = (status) => {
   switch (status) {
     case 'DaDuyet':
       return {
-        label: 'Đã duyệt',
+        label: 'Đã duyệt & Đưa vào danh mục',
         icon: CheckCircle2,
         badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       };
@@ -146,17 +149,6 @@ const SupplierCatalogPage = () => {
     }
   }, [searchParams, activeMainTab]);
 
-  const handleSwitchMainTab = (tabId) => {
-    setActiveMainTab(tabId);
-    const nextParams = new URLSearchParams(searchParams);
-    if (tabId === 'proposals') {
-      nextParams.set('tab', 'proposals');
-    } else {
-      nextParams.delete('tab');
-    }
-    setSearchParams(nextParams, { replace: true });
-  };
-
   // ── Shared Supplier Info & Authorized Brands ──
   const [supplierInfo, setSupplierInfo] = useState(null);
   const [brands, setBrands] = useState([]);
@@ -164,6 +156,7 @@ const SupplierCatalogPage = () => {
   // ── Tab 1: Existing Catalog Wholesale Pricing ──
   const [items, setItems] = useState([]);
   const [drafts, setDrafts] = useState({});
+  const itemsRef = useRef([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [savingIds, setSavingIds] = useState({});
   const [batchSaving, setBatchSaving] = useState(false);
@@ -179,27 +172,50 @@ const SupplierCatalogPage = () => {
   const [proposalBrandFilter, setProposalBrandFilter] = useState('ALL');
   const [proposalSearchTerm, setProposalSearchTerm] = useState('');
 
-  const fetchCatalog = useCallback(async () => {
-    setLoadingCatalog(true);
+  const fetchCatalog = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoadingCatalog(true);
+    }
     try {
       const res = await api.get('/supplier/catalog');
       const loadedItems = Array.isArray(res.data?.data) ? res.data.data : [];
+      const prevItemsMap = new Map(
+        itemsRef.current.map((prev) => [Number(prev.MaBienThe), prev])
+      );
+      itemsRef.current = loadedItems;
       setItems(loadedItems);
-      setDrafts(buildDraftsFromItems(loadedItems));
+      setDrafts((prevDrafts) => {
+        const next = buildDraftsFromItems(loadedItems);
+        for (const loaded of loadedItems) {
+          const id = loaded.MaBienThe;
+          const prevItem = prevItemsMap.get(Number(id));
+          const prevDraft = prevDrafts[id];
+          if (prevItem && prevDraft && isRowDirty(prevItem, prevDraft)) {
+            next[id] = prevDraft;
+          }
+        }
+        return next;
+      });
       if (res.data?.supplier) setSupplierInfo(res.data.supplier);
       if (Array.isArray(res.data?.brands)) setBrands(res.data.brands);
     } catch (err) {
-      toast.error(
-        err.response?.data?.message ||
-          'Không thể tải danh mục phân phối và bảng giá sỉ'
-      );
+      if (!silent) {
+        toast.error(
+          err.response?.data?.message ||
+            'Không thể tải danh mục phân phối và bảng giá sỉ'
+        );
+      }
     } finally {
-      setLoadingCatalog(false);
+      if (!silent) {
+        setLoadingCatalog(false);
+      }
     }
   }, []);
 
-  const fetchProposals = useCallback(async () => {
-    setLoadingProposals(true);
+  const fetchProposals = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoadingProposals(true);
+    }
     try {
       const res = await api.get('/supplier/proposals');
       const loadedProposals = Array.isArray(res.data?.data) ? res.data.data : [];
@@ -211,19 +227,49 @@ const SupplierCatalogPage = () => {
         setBrands((prev) => (prev.length > 0 ? prev : res.data.brands));
       }
     } catch (err) {
-      toast.error(
-        err.response?.data?.message ||
-          'Không thể tải danh sách sản phẩm mới đã chào bán'
-      );
+      if (!silent) {
+        toast.error(
+          err.response?.data?.message ||
+            'Không thể tải danh sách sản phẩm mới đã chào bán'
+        );
+      }
     } finally {
-      setLoadingProposals(false);
+      if (!silent) {
+        setLoadingProposals(false);
+      }
     }
   }, []);
+
+  const handleRefreshAll = useCallback(() => {
+    fetchCatalog();
+    fetchProposals();
+  }, [fetchCatalog, fetchProposals]);
 
   useEffect(() => {
     fetchCatalog();
     fetchProposals();
   }, [fetchCatalog, fetchProposals]);
+
+  const handleSwitchMainTab = (tabId) => {
+    setActiveMainTab(tabId);
+    const nextParams = new URLSearchParams(searchParams);
+    if (tabId === 'proposals') {
+      nextParams.set('tab', 'proposals');
+    } else {
+      nextParams.delete('tab');
+    }
+    setSearchParams(nextParams, { replace: true });
+    // Đồng bộ ngầm dữ liệu mới nhất giữa 2 tab khi chuyển tab
+    fetchCatalog({ silent: true });
+    fetchProposals({ silent: true });
+  };
+
+  const handleJumpToCatalogSku = (proposal) => {
+    setActiveQuoteTab('ALL');
+    setSelectedBrandId('ALL');
+    setSearchTerm(proposal.MaSKUDaTao || proposal.TenSanPham || '');
+    handleSwitchMainTab('existing');
+  };
 
   const handleGoToCreateProposal = () => {
     if (brands.length === 0) {
@@ -236,6 +282,38 @@ const SupplierCatalogPage = () => {
       state: { brands, supplierInfo },
     });
   };
+
+  // ── Shared Derived Brand List (hợp nhất từ hãng được gán & dữ liệu 2 tab) ──
+  const availableBrands = useMemo(() => {
+    const map = new Map();
+    for (const b of brands) {
+      if (b?.MaNhaSanXuat) {
+        map.set(Number(b.MaNhaSanXuat), {
+          MaNhaSanXuat: Number(b.MaNhaSanXuat),
+          TenNhaSanXuat: b.TenNhaSanXuat || `Hãng #${b.MaNhaSanXuat}`,
+        });
+      }
+    }
+    for (const item of items) {
+      if (item?.MaNhaSanXuat && !map.has(Number(item.MaNhaSanXuat))) {
+        map.set(Number(item.MaNhaSanXuat), {
+          MaNhaSanXuat: Number(item.MaNhaSanXuat),
+          TenNhaSanXuat: item.TenNhaSanXuat || `Hãng #${item.MaNhaSanXuat}`,
+        });
+      }
+    }
+    for (const p of proposals) {
+      if (p?.MaNhaSanXuat && !map.has(Number(p.MaNhaSanXuat))) {
+        map.set(Number(p.MaNhaSanXuat), {
+          MaNhaSanXuat: Number(p.MaNhaSanXuat),
+          TenNhaSanXuat: p.TenNhaSanXuat || `Hãng #${p.MaNhaSanXuat}`,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.TenNhaSanXuat).localeCompare(String(b.TenNhaSanXuat), 'vi')
+    );
+  }, [brands, items, proposals]);
 
   // ── Tab 1 Derived Data ──
   const catalogSummary = useMemo(() => {
@@ -270,6 +348,7 @@ const SupplierCatalogPage = () => {
       if (q) {
         const matched =
           (item.TenSanPham || '').toLowerCase().includes(q) ||
+          (item.NhomSanPham || '').toLowerCase().includes(q) ||
           (item.MaSKU || '').toLowerCase().includes(q) ||
           (item.MauSac || '').toLowerCase().includes(q) ||
           (item.DungLuong || '').toLowerCase().includes(q) ||
@@ -319,7 +398,10 @@ const SupplierCatalogPage = () => {
           (item.MauSac || '').toLowerCase().includes(q) ||
           (item.ThongSoTomTat || '').toLowerCase().includes(q) ||
           (item.GhiChuNCC || '').toLowerCase().includes(q) ||
-          (item.LyDoTuChoi || '').toLowerCase().includes(q);
+          (item.GhiChuAdmin || '').toLowerCase().includes(q) ||
+          (item.LyDoTuChoi || '').toLowerCase().includes(q) ||
+          (item.MaSKUDaTao || '').toLowerCase().includes(q) ||
+          `#${item.MaDeXuat}`.includes(q);
         if (!matched) return false;
       }
       return true;
@@ -354,9 +436,11 @@ const SupplierCatalogPage = () => {
 
   const applySavedItems = (savedList) => {
     const updatedMap = new Map(savedList.map((u) => [Number(u.MaBienThe), u]));
-    setItems((prev) =>
-      prev.map((item) => updatedMap.get(Number(item.MaBienThe)) || item)
-    );
+    setItems((prev) => {
+      const next = prev.map((item) => updatedMap.get(Number(item.MaBienThe)) || item);
+      itemsRef.current = next;
+      return next;
+    });
     setDrafts((prev) => {
       const next = { ...prev };
       for (const updated of savedList) {
@@ -367,6 +451,20 @@ const SupplierCatalogPage = () => {
       }
       return next;
     });
+    // Đồng bộ giá sỉ hiện tại sang Tab 2 ngay lập tức nếu biến thể xuất phát từ đề xuất
+    setProposals((prev) =>
+      prev.map((p) => {
+        if (!p.MaBienTheDaTao) return p;
+        const updated = updatedMap.get(Number(p.MaBienTheDaTao));
+        if (!updated) return p;
+        return {
+          ...p,
+          GiaBaoGiaHienTai: updated.GiaBaoGia,
+          MaBaoGia: updated.MaBaoGia ?? p.MaBaoGia,
+          NgayCapNhatBaoGia: updated.NgayCapNhat ?? p.NgayCapNhatBaoGia,
+        };
+      })
+    );
   };
 
   const handleSaveRow = async (item) => {
@@ -467,8 +565,7 @@ const SupplierCatalogPage = () => {
     }
   };
 
-  const isRefreshing =
-    activeMainTab === 'existing' ? loadingCatalog : loadingProposals;
+  const isRefreshing = loadingCatalog || loadingProposals;
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
@@ -562,7 +659,7 @@ const SupplierCatalogPage = () => {
 
             <button
               type="button"
-              onClick={activeMainTab === 'existing' ? fetchCatalog : fetchProposals}
+              onClick={handleRefreshAll}
               disabled={isRefreshing || batchSaving}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-semibold transition-all cursor-pointer disabled:opacity-60"
             >
@@ -816,15 +913,18 @@ const SupplierCatalogPage = () => {
                   );
                 })}
 
-                {brands.length > 1 && (
+                <div className="relative inline-flex items-center">
+                  <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
                   <select
                     aria-label="Lọc theo hãng sản xuất"
                     value={selectedBrandId}
                     onChange={(e) => setSelectedBrandId(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
+                    className="pl-8 pr-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
                   >
-                    <option value="ALL">Tất cả hãng ({brands.length})</option>
-                    {brands.map((brand) => (
+                    <option value="ALL">
+                      Tất cả hãng ({availableBrands.length})
+                    </option>
+                    {availableBrands.map((brand) => (
                       <option
                         key={brand.MaNhaSanXuat}
                         value={String(brand.MaNhaSanXuat)}
@@ -833,7 +933,7 @@ const SupplierCatalogPage = () => {
                       </option>
                     ))}
                   </select>
-                )}
+                </div>
               </div>
 
               <div className="relative w-full lg:w-80 shrink-0">
@@ -843,8 +943,18 @@ const SupplierCatalogPage = () => {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Tìm tên máy, mã SKU, dung lượng, màu sắc..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    onClick={() => setSearchTerm('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -917,16 +1027,32 @@ const SupplierCatalogPage = () => {
               )}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 py-14 px-4 text-center">
-              <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+            <div className="bg-white rounded-2xl border border-slate-200 py-14 px-4 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
                 <Search className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-slate-800">
-                Không tìm thấy biến thể phù hợp
-              </h3>
-              <p className="text-sm text-slate-500 mt-1">
-                Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái báo giá.
-              </p>
+              <div>
+                <h3 className="text-base font-bold text-slate-800">
+                  Không tìm thấy biến thể phù hợp
+                </h3>
+                <p className="text-sm text-slate-500 mt-1">
+                  Thử thay đổi từ khóa tìm kiếm, hãng sản xuất hoặc bộ lọc trạng thái báo giá.
+                </p>
+              </div>
+              {(activeQuoteTab !== 'ALL' || selectedBrandId !== 'ALL' || searchTerm.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveQuoteTab('ALL');
+                    setSelectedBrandId('ALL');
+                    setSearchTerm('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Xóa bộ lọc
+                </button>
+              )}
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -1011,6 +1137,17 @@ const SupplierCatalogPage = () => {
                                   {item.TrangThaiBienThe === 'HetHang' && (
                                     <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[11px] font-semibold">
                                       SmartZone hết hàng
+                                    </span>
+                                  )}
+                                  {item.TuDeXuatMoi && (
+                                    <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200/70 text-[11px] font-semibold">
+                                      Từ đề xuất #{item.MaDeXuatNguon}
+                                    </span>
+                                  )}
+                                  {(item.TrangThaiBienThe === 'NgungBan' ||
+                                    item.TrangThaiSanPham === 'NgungBan') && (
+                                    <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70 text-[11px] font-semibold">
+                                      Mới duyệt • Chờ nhập kho
                                     </span>
                                   )}
                                 </div>
@@ -1371,15 +1508,18 @@ const SupplierCatalogPage = () => {
                   );
                 })}
 
-                {brands.length > 1 && (
+                <div className="relative inline-flex items-center">
+                  <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
                   <select
-                    aria-label="Lọc đề xuất theo hãng"
+                    aria-label="Lọc đề xuất theo hãng sản xuất"
                     value={proposalBrandFilter}
                     onChange={(e) => setProposalBrandFilter(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
+                    className="pl-8 pr-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 cursor-pointer"
                   >
-                    <option value="ALL">Tất cả hãng ({brands.length})</option>
-                    {brands.map((brand) => (
+                    <option value="ALL">
+                      Tất cả hãng ({availableBrands.length})
+                    </option>
+                    {availableBrands.map((brand) => (
                       <option
                         key={brand.MaNhaSanXuat}
                         value={String(brand.MaNhaSanXuat)}
@@ -1388,7 +1528,7 @@ const SupplierCatalogPage = () => {
                       </option>
                     ))}
                   </select>
-                )}
+                </div>
               </div>
 
               <div className="relative w-full lg:w-80 shrink-0">
@@ -1397,9 +1537,19 @@ const SupplierCatalogPage = () => {
                   type="text"
                   value={proposalSearchTerm}
                   onChange={(e) => setProposalSearchTerm(e.target.value)}
-                  placeholder="Tìm tên máy, dòng máy, màu sắc, thông số..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  placeholder="Tìm tên máy, mã SKU, màu sắc, thông số..."
+                  className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                 />
+                {proposalSearchTerm && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm kiếm đề xuất"
+                    onClick={() => setProposalSearchTerm('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1437,16 +1587,32 @@ const SupplierCatalogPage = () => {
               )}
             </div>
           ) : filteredProposals.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 py-14 px-4 text-center">
-              <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+            <div className="bg-white rounded-2xl border border-slate-200 py-14 px-4 text-center space-y-3">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
                 <Search className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-slate-800">
-                Không tìm thấy đề xuất phù hợp
-              </h3>
-              <p className="text-sm text-slate-500 mt-1">
-                Thử thay đổi bộ lọc trạng thái duyệt hoặc từ khóa tìm kiếm.
-              </p>
+              <div>
+                <h3 className="text-base font-bold text-slate-800">
+                  Không tìm thấy đề xuất phù hợp
+                </h3>
+                <p className="text-sm text-slate-500 mt-1">
+                  Thử thay đổi bộ lọc trạng thái duyệt, hãng sản xuất hoặc từ khóa tìm kiếm.
+                </p>
+              </div>
+              {(proposalStatusFilter !== 'ALL' || proposalBrandFilter !== 'ALL' || proposalSearchTerm.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProposalStatusFilter('ALL');
+                    setProposalBrandFilter('ALL');
+                    setProposalSearchTerm('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Xóa bộ lọc
+                </button>
+              )}
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -1460,10 +1626,10 @@ const SupplierCatalogPage = () => {
                       <th className="py-3.5 px-4 min-w-[230px]">
                         Thông số &amp; Ghi chú
                       </th>
-                      <th className="py-3.5 px-4 min-w-[160px] text-right">
-                        Giá sỉ chào bán
+                      <th className="py-3.5 px-4 min-w-[205px] text-right">
+                        Giá sỉ &amp; Giá bán lẻ
                       </th>
-                      <th className="py-3.5 px-4 min-w-[220px]">
+                      <th className="py-3.5 px-4 min-w-[255px]">
                         Trạng thái duyệt
                       </th>
                       <th className="py-3.5 px-5 min-w-[140px] text-right">
@@ -1549,14 +1715,50 @@ const SupplierCatalogPage = () => {
                             )}
                           </td>
 
-                          {/* Giá sỉ chào bán */}
-                          <td className="py-4 px-4 align-top text-right whitespace-nowrap">
-                            <p className="text-sm font-extrabold text-emerald-700">
-                              {formatVND(item.GiaBaoGiaSi)}
-                            </p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              Giá sỉ đề xuất
-                            </p>
+                          {/* Giá sỉ chào bán & Giá bán lẻ đã chốt */}
+                          <td className="py-4 px-4 align-top text-right whitespace-nowrap space-y-1.5">
+                            {item.TrangThai === 'DaDuyet' ? (
+                              <>
+                                <div>
+                                  <p className="text-[11px] font-medium text-slate-400">
+                                    Giá sỉ đã chốt
+                                  </p>
+                                  <p className="text-sm font-extrabold text-emerald-700">
+                                    {formatVND(
+                                      item.GiaBaoGiaHienTai ?? item.GiaBaoGiaSi
+                                    )}
+                                  </p>
+                                  {item.GiaBaoGiaHienTai &&
+                                    Math.round(Number(item.GiaBaoGiaHienTai)) !==
+                                      Math.round(Number(item.GiaBaoGiaSi)) && (
+                                      <p className="text-[11px] text-slate-400">
+                                        Chào ban đầu: {formatVND(item.GiaBaoGiaSi)}
+                                      </p>
+                                    )}
+                                </div>
+                                {(item.GiaBanLeDaChot ?? item.GiaBanDuKien) > 0 && (
+                                  <div className="pt-1 border-t border-slate-100">
+                                    <p className="text-[11px] font-medium text-slate-400">
+                                      Giá bán lẻ đã chốt
+                                    </p>
+                                    <p className="text-xs font-bold text-slate-800">
+                                      {formatVND(
+                                        item.GiaBanLeDaChot ?? item.GiaBanDuKien
+                                      )}
+                                    </p>
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <p className="text-sm font-extrabold text-emerald-700">
+                                  {formatVND(item.GiaBaoGiaSi)}
+                                </p>
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                  Giá sỉ đề xuất
+                                </p>
+                              </>
+                            )}
                           </td>
 
                           {/* Trạng thái duyệt & Lý do từ chối */}
@@ -1568,12 +1770,36 @@ const SupplierCatalogPage = () => {
                               {statusMeta.label}
                             </span>
 
-                            {item.TrangThai === 'DaDuyet' &&
-                              (item.MaSanPhamDaTao || item.MaBienTheDaTao) && (
-                                <p className="text-[11px] text-emerald-700 font-medium">
-                                  Đã mở bán trên danh mục SmartZone
-                                </p>
-                              )}
+                            {item.TrangThai === 'DaDuyet' && (
+                              <div className="space-y-1.5">
+                                {item.MaSKUDaTao && (
+                                  <div>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold">
+                                      <Barcode className="w-3 h-3 text-slate-400" />
+                                      {item.MaSKUDaTao}
+                                    </span>
+                                  </div>
+                                )}
+                                {item.GhiChuAdmin && (
+                                  <p className="text-[11px] text-slate-600 bg-emerald-50/70 border border-emerald-200/70 rounded-lg px-2.5 py-1">
+                                    <strong className="text-emerald-800">
+                                      Admin:
+                                    </strong>{' '}
+                                    {item.GhiChuAdmin}
+                                  </p>
+                                )}
+                                {(item.MaSanPhamDaTao || item.MaBienTheDaTao) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleJumpToCatalogSku(item)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                                  >
+                                    Cập nhật giá sỉ ở Tab 1
+                                    <ArrowRight className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
                             {item.TrangThai === 'TuChoi' && (
                               <div className="p-2.5 rounded-xl bg-rose-50/90 border border-rose-200 text-xs text-rose-700">

@@ -129,10 +129,9 @@ const fetchSupplierAuthorizedBrands = async (maNhaCungCap, dbConn = pool) => {
  */
 const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbConn = pool } = {}) => {
   const conditions = [
-    "bt.TrangThai != 'NgungBan'",
-    "sp.TrangThai != 'NgungBan'"
+    "((bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan') OR dx_app.MaDeXuat IS NOT NULL)"
   ];
-  const params = [maNhaCungCap, maNhaCungCap];
+  const params = [maNhaCungCap, maNhaCungCap, maNhaCungCap];
 
   if (Array.isArray(variantIds) && variantIds.length > 0) {
     conditions.push('bt.MaBienThe IN (?)');
@@ -147,7 +146,8 @@ const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbCo
        COALESCE(NULLIF(TRIM(bt.MauSac), ''), NULLIF(TRIM(sp.MauSac), '')) AS MauSac,
        COALESCE(NULLIF(TRIM(bt.DungLuong), ''), NULLIF(TRIM(sp.DungLuong), '')) AS DungLuong,
        COALESCE(NULLIF(TRIM(bt.AnhBienThe), ''), NULLIF(TRIM(sp.Anh), '')) AS Anh,
-       bt.GiaBan,
+       COALESCE(NULLIF(bt.GiaBan, 0), NULLIF(dx_app.GiaBanDuKien, 0), 0) AS GiaBan,
+       bt.TonKho,
        bt.TrangThai AS TrangThaiBienThe,
        sp.TenSanPham,
        sp.NhomSanPham,
@@ -155,9 +155,10 @@ const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbCo
        sp.MaNhaSanXuat,
        nsx.TenNhaSanXuat,
        bg.MaBaoGia,
-       bg.GiaBaoGia,
-       bg.GhiChu,
-       bg.NgayCapNhat
+       COALESCE(bg.GiaBaoGia, dx_app.GiaBaoGiaSi) AS GiaBaoGia,
+       COALESCE(bg.GhiChu, dx_app.GhiChuNCC) AS GhiChu,
+       COALESCE(bg.NgayCapNhat, dx_app.NgayTao) AS NgayCapNhat,
+       dx_app.MaDeXuat AS MaDeXuatNguon
      FROM sanpham_bienthe bt
      INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
      INNER JOIN nhacungcap_nhasanxuat nn
@@ -167,6 +168,25 @@ const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbCo
      LEFT JOIN nhacungcap_banggia bg
        ON bg.MaBienThe = bt.MaBienThe
       AND bg.MaNhaCungCap = ?
+     LEFT JOIN (
+       SELECT
+         d1.MaDeXuat,
+         d1.MaNhaCungCap,
+         d1.MaBienTheDaTao,
+         d1.GiaBaoGiaSi,
+         d1.GiaBanDuKien,
+         d1.GhiChuNCC,
+         d1.NgayTao
+       FROM nhacungcap_sanpham_dexuat d1
+       INNER JOIN (
+         SELECT MaNhaCungCap, MaBienTheDaTao, MAX(MaDeXuat) AS MaxMaDeXuat
+         FROM nhacungcap_sanpham_dexuat
+         WHERE TrangThai = 'DaDuyet' AND MaBienTheDaTao IS NOT NULL
+         GROUP BY MaNhaCungCap, MaBienTheDaTao
+       ) d2 ON d1.MaDeXuat = d2.MaxMaDeXuat
+     ) dx_app
+       ON dx_app.MaBienTheDaTao = bt.MaBienThe
+      AND dx_app.MaNhaCungCap = ?
      WHERE ${conditions.join(' AND ')}
      ORDER BY nsx.TenNhaSanXuat ASC, sp.TenSanPham ASC, bt.MaBienThe ASC`,
     params
@@ -174,6 +194,7 @@ const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbCo
 
   return rows.map((row) => {
     const hasQuote = row.GiaBaoGia !== null && row.GiaBaoGia !== undefined;
+    const maDeXuatNguon = row.MaDeXuatNguon ? Number(row.MaDeXuatNguon) : null;
     return {
       MaBienThe: Number(row.MaBienThe),
       MaSanPham: Number(row.MaSanPham),
@@ -186,12 +207,16 @@ const fetchSupplierCatalogItems = async (maNhaCungCap, { variantIds = null, dbCo
       MaNhaSanXuat: row.MaNhaSanXuat ? Number(row.MaNhaSanXuat) : null,
       TenNhaSanXuat: row.TenNhaSanXuat || null,
       GiaBan: Number(row.GiaBan) || 0,
+      TonKho: Number(row.TonKho) || 0,
       TrangThaiBienThe: row.TrangThaiBienThe,
+      TrangThaiSanPham: row.TrangThaiSanPham,
       MaBaoGia: row.MaBaoGia ? Number(row.MaBaoGia) : null,
       GiaBaoGia: hasQuote ? Number(row.GiaBaoGia) : null,
       GhiChu: row.GhiChu || null,
       NgayCapNhat: row.NgayCapNhat || null,
-      DaBaoGia: hasQuote
+      DaBaoGia: hasQuote,
+      MaDeXuatNguon: maDeXuatNguon,
+      TuDeXuatMoi: Boolean(maDeXuatNguon)
     };
   });
 };
@@ -956,6 +981,7 @@ const getSupplierCatalog = async (req, res, next) => {
       filteredItems = filteredItems.filter(
         (item) =>
           (item.TenSanPham || '').toLowerCase().includes(rawSearch) ||
+          (item.NhomSanPham || '').toLowerCase().includes(rawSearch) ||
           (item.MaSKU || '').toLowerCase().includes(rawSearch) ||
           (item.MauSac || '').toLowerCase().includes(rawSearch) ||
           (item.DungLuong || '').toLowerCase().includes(rawSearch) ||
@@ -1082,14 +1108,21 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
          bt.TrangThai AS TrangThaiBienThe,
          sp.TenSanPham,
          sp.TrangThai AS TrangThaiSanPham,
-         nn.MaNhaCungCap AS AuthorizedSupplierId
+         nn.MaNhaCungCap AS AuthorizedSupplierId,
+         EXISTS (
+           SELECT 1
+           FROM nhacungcap_sanpham_dexuat dx_app
+           WHERE dx_app.MaBienTheDaTao = bt.MaBienThe
+             AND dx_app.MaNhaCungCap = ?
+             AND dx_app.TrangThai = 'DaDuyet'
+         ) AS HasApprovedProposal
        FROM sanpham_bienthe bt
        INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
        LEFT JOIN nhacungcap_nhasanxuat nn
          ON sp.MaNhaSanXuat = nn.MaNhaSanXuat
         AND nn.MaNhaCungCap = ?
        WHERE bt.MaBienThe IN (?)`,
-      [supplier.MaNhaCungCap, variantIds]
+      [supplier.MaNhaCungCap, supplier.MaNhaCungCap, variantIds]
     );
 
     const variantMap = new Map(variantRows.map((v) => [Number(v.MaBienThe), v]));
@@ -1102,7 +1135,10 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
           message: `Không tìm thấy biến thể SKU (#${q.MaBienThe}) trong hệ thống`
         });
       }
-      if (info.TrangThaiBienThe === 'NgungBan' || info.TrangThaiSanPham === 'NgungBan') {
+      if (
+        (info.TrangThaiBienThe === 'NgungBan' || info.TrangThaiSanPham === 'NgungBan') &&
+        !info.HasApprovedProposal
+      ) {
         return res.status(400).json({
           success: false,
           message: `Sản phẩm "${info.TenSanPham}" (${info.MaSKU}) đã ngừng kinh doanh`
@@ -1177,25 +1213,57 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
 
 const VALID_PROPOSAL_STATUSES = ['ChoDuyet', 'DaDuyet', 'TuChoi'];
 
-const formatProposalRow = (row) => ({
-  MaDeXuat: Number(row.MaDeXuat),
-  MaNhaCungCap: Number(row.MaNhaCungCap),
-  MaNhaSanXuat: Number(row.MaNhaSanXuat),
-  TenNhaSanXuat: row.TenNhaSanXuat || null,
-  TenSanPham: row.TenSanPham,
-  NhomSanPham: row.NhomSanPham || null,
-  DungLuong: row.DungLuong,
-  MauSac: row.MauSac,
-  AnhSanPham: row.AnhSanPham || null,
-  ThongSoTomTat: row.ThongSoTomTat || null,
-  GiaBaoGiaSi: Number(row.GiaBaoGiaSi) || 0,
-  GhiChuNCC: row.GhiChuNCC || null,
-  TrangThai: row.TrangThai,
-  LyDoTuChoi: row.LyDoTuChoi || null,
-  MaSanPhamDaTao: row.MaSanPhamDaTao ? Number(row.MaSanPhamDaTao) : null,
-  MaBienTheDaTao: row.MaBienTheDaTao ? Number(row.MaBienTheDaTao) : null,
-  NgayTao: row.NgayTao || null
-});
+const formatProposalRow = (row) => {
+  const giaBaoGiaSi = Number(row.GiaBaoGiaSi) || 0;
+  const giaBanDuKien =
+    row.GiaBanDuKien !== null && row.GiaBanDuKien !== undefined
+      ? Number(row.GiaBanDuKien)
+      : null;
+  const giaBanHienTai =
+    row.GiaBanHienTai !== null && row.GiaBanHienTai !== undefined
+      ? Number(row.GiaBanHienTai)
+      : null;
+  const giaBanLeDaChot =
+    giaBanHienTai && giaBanHienTai > 0
+      ? giaBanHienTai
+      : giaBanDuKien && giaBanDuKien > 0
+        ? giaBanDuKien
+        : null;
+  const giaBaoGiaHienTai =
+    row.GiaBaoGiaHienTai !== null && row.GiaBaoGiaHienTai !== undefined
+      ? Number(row.GiaBaoGiaHienTai)
+      : row.TrangThai === 'DaDuyet' && giaBaoGiaSi > 0
+        ? giaBaoGiaSi
+        : null;
+
+  return {
+    MaDeXuat: Number(row.MaDeXuat),
+    MaNhaCungCap: Number(row.MaNhaCungCap),
+    MaNhaSanXuat: Number(row.MaNhaSanXuat),
+    TenNhaSanXuat: row.TenNhaSanXuat || null,
+    TenSanPham: row.TenSanPham,
+    NhomSanPham: row.NhomSanPham || null,
+    DungLuong: row.DungLuong,
+    MauSac: row.MauSac,
+    AnhSanPham: row.AnhSanPham || null,
+    ThongSoTomTat: row.ThongSoTomTat || null,
+    GiaBaoGiaSi: giaBaoGiaSi,
+    GiaBanDuKien: giaBanDuKien,
+    GiaBanLeDaChot: giaBanLeDaChot,
+    GiaBaoGiaHienTai: giaBaoGiaHienTai,
+    MaBaoGia: row.MaBaoGia ? Number(row.MaBaoGia) : null,
+    NgayCapNhatBaoGia: row.NgayCapNhatBaoGia || null,
+    GhiChuNCC: row.GhiChuNCC || null,
+    GhiChuAdmin: row.GhiChuAdmin || null,
+    TrangThai: row.TrangThai,
+    LyDoTuChoi: row.LyDoTuChoi || null,
+    MaSanPhamDaTao: row.MaSanPhamDaTao ? Number(row.MaSanPhamDaTao) : null,
+    MaBienTheDaTao: row.MaBienTheDaTao ? Number(row.MaBienTheDaTao) : null,
+    MaSKUDaTao: row.MaSKUDaTao || null,
+    TrangThaiBienThe: row.TrangThaiBienThe || null,
+    NgayTao: row.NgayTao || null
+  };
+};
 
 const parseMaybeJsonArray = (rawValue) => {
   if (Array.isArray(rawValue)) return rawValue;
@@ -1243,14 +1311,26 @@ const getSupplierProposals = async (req, res, next) => {
            dx.AnhSanPham,
            dx.ThongSoTomTat,
            dx.GiaBaoGiaSi,
+           dx.GiaBanDuKien,
            dx.GhiChuNCC,
+           dx.GhiChuAdmin,
            dx.TrangThai,
            dx.LyDoTuChoi,
            dx.MaSanPhamDaTao,
            dx.MaBienTheDaTao,
-           dx.NgayTao
+           dx.NgayTao,
+           bt.MaSKU AS MaSKUDaTao,
+           bt.GiaBan AS GiaBanHienTai,
+           bt.TrangThai AS TrangThaiBienThe,
+           bg.MaBaoGia,
+           bg.GiaBaoGia AS GiaBaoGiaHienTai,
+           bg.NgayCapNhat AS NgayCapNhatBaoGia
          FROM nhacungcap_sanpham_dexuat dx
          INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+         LEFT JOIN sanpham_bienthe bt ON bt.MaBienThe = dx.MaBienTheDaTao
+         LEFT JOIN nhacungcap_banggia bg
+           ON bg.MaBienThe = dx.MaBienTheDaTao
+          AND bg.MaNhaCungCap = dx.MaNhaCungCap
          WHERE dx.MaNhaCungCap = ?
          ORDER BY dx.NgayTao DESC, dx.MaDeXuat DESC`,
         [maNhaCungCap]
@@ -1296,7 +1376,9 @@ const getSupplierProposals = async (req, res, next) => {
           (item.MauSac || '').toLowerCase().includes(rawSearch) ||
           (item.ThongSoTomTat || '').toLowerCase().includes(rawSearch) ||
           (item.GhiChuNCC || '').toLowerCase().includes(rawSearch) ||
-          (item.LyDoTuChoi || '').toLowerCase().includes(rawSearch)
+          (item.GhiChuAdmin || '').toLowerCase().includes(rawSearch) ||
+          (item.LyDoTuChoi || '').toLowerCase().includes(rawSearch) ||
+          (item.MaSKUDaTao || '').toLowerCase().includes(rawSearch)
       );
     }
 
