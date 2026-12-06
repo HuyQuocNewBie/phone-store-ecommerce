@@ -1247,6 +1247,7 @@ const formatSupplierProposal = (row) => ({
   LyDoTuChoi: row.LyDoTuChoi || null,
   MaSanPhamDaTao: row.MaSanPhamDaTao ? Number(row.MaSanPhamDaTao) : null,
   MaBienTheDaTao: row.MaBienTheDaTao ? Number(row.MaBienTheDaTao) : null,
+  MaSKUDaTao: row.MaSKUDaTao || null,
   MaBaoGia: row.MaBaoGia ? Number(row.MaBaoGia) : null,
   GiaBaoGiaHienTai:
     row.GiaBaoGiaHienTai !== null && row.GiaBaoGiaHienTai !== undefined
@@ -1289,13 +1290,15 @@ const getSupplierProposals = async (req, res, next) => {
          dx.MaSanPhamDaTao,
          dx.MaBienTheDaTao,
          dx.NgayTao,
+         bt.MaSKU AS MaSKUDaTao,
          bg.MaBaoGia,
          bg.GiaBaoGia AS GiaBaoGiaHienTai
        FROM nhacungcap_sanpham_dexuat dx
        INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
        INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       LEFT JOIN sanpham_bienthe bt ON bt.MaBienThe = dx.MaBienTheDaTao
        LEFT JOIN nhacungcap_banggia bg
-         ON bg.MaDeXuat = dx.MaDeXuat
+         ON bg.MaBienThe = dx.MaBienTheDaTao
         AND bg.MaNhaCungCap = dx.MaNhaCungCap
        ORDER BY
          CASE WHEN dx.TrangThai = 'ChoDuyet' THEN 0 ELSE 1 END ASC,
@@ -1348,10 +1351,12 @@ const getSupplierProposals = async (req, res, next) => {
 
 /**
  * 7. POST /api/v1/admin/products/supplier-proposals/:id/approve
- * Admin duyệt báo giá đề xuất sản phẩm mới của Nhà cung cấp:
- * - KHÔNG INSERT vào `sanpham` và `sanpham_bienthe` (chỉ tạo chính thức khi nhập kho).
- * - Lưu nháp `GiaBanDuKien` & `GhiChuAdmin` trên `nhacungcap_sanpham_dexuat`, chuyển `TrangThai = 'DaDuyet'`.
- * - Lưu mặt hàng vào `nhacungcap_banggia` (MaBienThe = NULL, MaDeXuat = id) để sẵn sàng chọn trên trang tạo PO.
+ * Admin duyệt đề xuất sản phẩm mới của Nhà cung cấp vào danh mục Quản lý sản phẩm:
+ * - Yêu cầu Admin chọn `MaDanhMuc` (MaLoaiSanPham) và nhập `GiaBanLe`.
+ * - Bước A: Kiểm tra `sanpham` theo `(TenSanPham, DungLuong)`. Nếu chưa có -> INSERT với `TrangThai = 'NgungBan'`, `TonKho = 0`, `Gia = GiaBanLe`, `Anh = AnhSanPham`.
+ * - Bước B: Sinh `MaSKU` chuẩn và INSERT biến thể màu sắc vào `sanpham_bienthe` với `TonKho = 0`, `GiaBan = GiaBanLe`, `AnhBienThe = AnhSanPham`, `TrangThai = 'NgungBan'`.
+ * - Bước C: Lưu/cập nhật mức giá sỉ NCC chào (`GiaBaoGiaSi`) vào `nhacungcap_banggia` theo `(MaNhaCungCap, MaBienThe)`.
+ * - Bước D: Cập nhật `nhacungcap_sanpham_dexuat` sang `TrangThai = 'DaDuyet'`, lưu `MaSanPhamDaTao`, `MaBienTheDaTao`, và gửi thông báo cho NCC (`MaVaiTro = 4`).
  */
 const approveSupplierProposal = async (req, res, next) => {
   let connection;
@@ -1365,31 +1370,46 @@ const approveSupplierProposal = async (req, res, next) => {
     }
 
     const body = req.body || {};
-    const rawGiaBanDuKien =
-      body.GiaBanDuKien ?? body.giaBanDuKien ?? body.GiaBan ?? body.giaBan;
+    const rawMaDanhMuc =
+      body.MaDanhMuc ?? body.maDanhMuc ?? body.MaLoaiSanPham ?? body.maLoaiSanPham;
+    const rawGiaBanLe =
+      body.GiaBanLe ?? body.giaBanLe ?? body.GiaBanDuKien ?? body.giaBanDuKien ?? body.GiaBan ?? body.giaBan;
     const rawGhiChuAdmin =
       body.GhiChuAdmin ?? body.ghiChuAdmin ?? body.GhiChu ?? body.ghiChu ?? '';
 
-    let giaBanDuKien = null;
-    if (
-      rawGiaBanDuKien !== undefined &&
-      rawGiaBanDuKien !== null &&
-      String(rawGiaBanDuKien).trim() !== ''
-    ) {
-      const parsedPrice = Number(rawGiaBanDuKien);
-      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Giá bán lẻ dự kiến phải là số lớn hơn 0'
-        });
-      }
-      giaBanDuKien = parsedPrice;
+    const maDanhMuc = Number(rawMaDanhMuc);
+    if (!Number.isInteger(maDanhMuc) || maDanhMuc <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng chọn Danh mục sản phẩm hợp lệ'
+      });
+    }
+
+    const giaBanLe = Number(rawGiaBanLe);
+    if (!Number.isFinite(giaBanLe) || giaBanLe <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập Giá bán lẻ dự kiến lớn hơn 0'
+      });
     }
 
     const ghiChuAdmin = String(rawGhiChuAdmin || '').trim().slice(0, 255) || null;
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
+
+    // Kiểm tra Danh mục tồn tại
+    const [categoryRows] = await connection.query(
+      `SELECT MaLoaiSanPham, TenLoaiSanPham FROM loaisanpham WHERE MaLoaiSanPham = ? LIMIT 1`,
+      [maDanhMuc]
+    );
+    if (categoryRows.length === 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Danh mục sản phẩm không tồn tại'
+      });
+    }
 
     const [proposalRows] = await connection.query(
       `SELECT
@@ -1419,7 +1439,7 @@ const approveSupplierProposal = async (req, res, next) => {
         success: false,
         message:
           proposal.TrangThai === 'DaDuyet'
-            ? 'Đề xuất này đã được duyệt báo giá trước đó'
+            ? 'Đề xuất này đã được duyệt trước đó'
             : 'Đề xuất này đã bị từ chối, không thể duyệt'
       });
     }
@@ -1433,28 +1453,115 @@ const approveSupplierProposal = async (req, res, next) => {
       });
     }
 
+    const tenSanPham = String(proposal.TenSanPham || '').trim();
+    const nhomSanPham = proposal.NhomSanPham ? String(proposal.NhomSanPham).trim() : null;
+    const dungLuong = proposal.DungLuong ? String(proposal.DungLuong).trim() : null;
+    const mauSac = proposal.MauSac ? String(proposal.MauSac).trim() : null;
+    const anhSanPham = proposal.AnhSanPham ? String(proposal.AnhSanPham).trim() : null;
     const quoteNote = ghiChuAdmin || proposal.GhiChuNCC || null;
 
-    // 1. Lưu mặt hàng mới vào bảng giá sỉ NCC (MaBienThe = NULL, gắn MaDeXuat)
+    // Bước A: Kiểm tra xem `sanpham` đã có máy trùng TenSanPham và DungLuong chưa
+    const [existingProducts] = await connection.query(
+      `SELECT MaSanPham, MauSac, TrangThai
+       FROM sanpham
+       WHERE LOWER(TRIM(TenSanPham)) = LOWER(TRIM(?))
+         AND COALESCE(LOWER(TRIM(DungLuong)), '') = COALESCE(LOWER(TRIM(?)), '')
+       LIMIT 1
+       FOR UPDATE`,
+      [tenSanPham, dungLuong]
+    );
+
+    let maSanPham;
+    if (existingProducts.length > 0) {
+      maSanPham = Number(existingProducts[0].MaSanPham);
+      if (mauSac) {
+        const existingColors = String(existingProducts[0].MauSac || '')
+          .split(',')
+          .map((c) => c.trim())
+          .filter(Boolean);
+        const hasColor = existingColors.some(
+          (c) => c.toLowerCase() === mauSac.toLowerCase()
+        );
+        if (!hasColor) {
+          const mergedColors = [...existingColors, mauSac].join(', ');
+          if (mergedColors.length <= 50) {
+            await connection.query(
+              `UPDATE sanpham SET MauSac = ? WHERE MaSanPham = ?`,
+              [mergedColors, maSanPham]
+            );
+          }
+        }
+      }
+    } else {
+      const [insertProductRes] = await connection.query(
+        `INSERT INTO sanpham
+           (TenSanPham, NhomSanPham, Anh, Gia, TonKho, DungLuong, MauSac, TrangThai, MoTa, MaLoaiSanPham, MaNhaSanXuat)
+         VALUES (?, ?, ?, ?, 0, ?, ?, 'NgungBan', ?, ?, ?)`,
+        [
+          tenSanPham,
+          nhomSanPham,
+          anhSanPham,
+          giaBanLe,
+          dungLuong,
+          mauSac ? mauSac.slice(0, 50) : null,
+          proposal.ThongSoTomTat || null,
+          maDanhMuc,
+          proposal.MaNhaSanXuat
+        ]
+      );
+      maSanPham = Number(insertProductRes.insertId);
+    }
+
+    // Bước B: Sinh MaSKU chuẩn và INSERT biến thể màu sắc vào `sanpham_bienthe` với TonKho = 0, GiaBan = GiaBanLe, AnhBienThe = AnhSanPham
+    const [existingVariants] = await connection.query(
+      `SELECT MaBienThe, MaSKU
+       FROM sanpham_bienthe
+       WHERE MaSanPham = ?
+         AND COALESCE(LOWER(TRIM(MauSac)), '') = COALESCE(LOWER(TRIM(?)), '')
+         AND COALESCE(LOWER(TRIM(DungLuong)), '') = COALESCE(LOWER(TRIM(?)), '')
+       LIMIT 1
+       FOR UPDATE`,
+      [maSanPham, mauSac, dungLuong]
+    );
+
+    let maBienThe;
+    let maSKU;
+    if (existingVariants.length > 0) {
+      maBienThe = Number(existingVariants[0].MaBienThe);
+      maSKU = existingVariants[0].MaSKU;
+    } else {
+      maSKU = await generateUniqueSKU(connection, maSanPham, mauSac, dungLuong);
+      const [insertVariantRes] = await connection.query(
+        `INSERT INTO sanpham_bienthe
+           (MaSanPham, MaSKU, MauSac, DungLuong, AnhBienThe, GiaBan, GiaNhapGanNhat, TonKho, TrangThai)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'NgungBan')`,
+        [maSanPham, maSKU, mauSac, dungLuong, anhSanPham, giaBanLe]
+      );
+      maBienThe = Number(insertVariantRes.insertId);
+    }
+
+    // Bước C: Lưu/cập nhật mức giá sỉ NCC chào (`GiaBaoGiaSi`) vào bảng `nhacungcap_banggia` theo `(MaNhaCungCap, MaBienThe)`
     await connection.query(
       `INSERT INTO nhacungcap_banggia (MaNhaCungCap, MaBienThe, MaDeXuat, GiaBaoGia, GhiChu)
-       VALUES (?, NULL, ?, ?, ?)
+       VALUES (?, ?, NULL, ?, ?)
        ON DUPLICATE KEY UPDATE
          GiaBaoGia = VALUES(GiaBaoGia),
          GhiChu = VALUES(GhiChu),
          NgayCapNhat = CURRENT_TIMESTAMP()`,
-      [proposal.MaNhaCungCap, proposalId, giaBaoGia, quoteNote]
+      [proposal.MaNhaCungCap, maBienThe, giaBaoGia, quoteNote]
     );
 
-    // 2. Cập nhật trạng thái đề xuất sang DaDuyet (KHÔNG insert sanpham / sanpham_bienthe)
+    // Bước D: Cập nhật `nhacungcap_sanpham_dexuat` sang DaDuyet, lưu MaSanPhamDaTao & MaBienTheDaTao
     await connection.query(
       `UPDATE nhacungcap_sanpham_dexuat
        SET TrangThai = 'DaDuyet',
            LyDoTuChoi = NULL,
            GiaBanDuKien = ?,
-           GhiChuAdmin = ?
+           GhiChuAdmin = ?,
+           MaSanPhamDaTao = ?,
+           MaBienTheDaTao = ?
        WHERE MaDeXuat = ?`,
-      [giaBanDuKien, ghiChuAdmin, proposalId]
+      [giaBanLe, ghiChuAdmin, maSanPham, maBienThe, proposalId]
     );
 
     const [[updatedRow]] = await connection.query(
@@ -1462,13 +1569,15 @@ const approveSupplierProposal = async (req, res, next) => {
          dx.*,
          ncc.TenNhaCungCap,
          nsx.TenNhaSanXuat,
+         bt.MaSKU AS MaSKUDaTao,
          bg.MaBaoGia,
          bg.GiaBaoGia AS GiaBaoGiaHienTai
        FROM nhacungcap_sanpham_dexuat dx
        INNER JOIN nhacungcap ncc ON dx.MaNhaCungCap = ncc.MaNhaCungCap
        INNER JOIN nhasanxuat nsx ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
+       LEFT JOIN sanpham_bienthe bt ON bt.MaBienThe = dx.MaBienTheDaTao
        LEFT JOIN nhacungcap_banggia bg
-         ON bg.MaDeXuat = dx.MaDeXuat
+         ON bg.MaBienThe = dx.MaBienTheDaTao
         AND bg.MaNhaCungCap = dx.MaNhaCungCap
        WHERE dx.MaDeXuat = ?`,
       [proposalId]
@@ -1476,14 +1585,14 @@ const approveSupplierProposal = async (req, res, next) => {
 
     await connection.commit();
 
-    // 3. Bắn thông báo cho tài khoản NCC
+    // Gửi thông báo cho tài khoản Nhà cung cấp (MaVaiTro = 4)
     const [supplierAccounts] = await pool.query(
       `SELECT MaNguoiDung FROM nguoidung WHERE MaVaiTro = 4 AND MaNhaCungCap = ?`,
       [proposal.MaNhaCungCap]
     );
 
-    const notifTitle = `Đã duyệt báo giá đề xuất: ${proposal.TenSanPham}`;
-    const notifContent = `SmartZone đã duyệt báo giá sỉ cho mặt hàng mới "${proposal.TenSanPham} (${proposal.MauSac} - ${proposal.DungLuong})" với giá ${Math.round(giaBaoGia).toLocaleString('vi-VN')} ₫ và đưa vào Bảng giá sỉ để đặt hàng PO.`;
+    const notifTitle = `Đã duyệt đề xuất sản phẩm: ${tenSanPham}`;
+    const notifContent = `SmartZone đã duyệt "${tenSanPham} (${mauSac} - ${dungLuong})" vào danh mục sản phẩm (SKU: ${maSKU}) với mức giá sỉ ${Math.round(giaBaoGia).toLocaleString('vi-VN')} ₫ và sẵn sàng tạo Đơn đặt hàng PO.`;
 
     if (supplierAccounts.length > 0) {
       await Promise.all(
@@ -1512,7 +1621,7 @@ const approveSupplierProposal = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: `Đã duyệt báo giá "${proposal.TenSanPham}" và đưa vào Bảng giá sỉ của ${proposal.TenNhaCungCap} để đặt hàng PO`,
+      message: `Đã duyệt "${tenSanPham}" vào Quản lý sản phẩm (SKU: ${maSKU}, tồn kho 0, Ngừng bán) và lưu báo giá sỉ NCC`,
       data: formatSupplierProposal(updatedRow)
     });
   } catch (error) {

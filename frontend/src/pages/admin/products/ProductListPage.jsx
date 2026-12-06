@@ -24,11 +24,11 @@ import Pagination from '../../../components/common/Pagination';
 
 const PROPOSAL_STATUS_META = {
   ChoDuyet: {
-    label: 'Chờ duyệt báo giá',
+    label: 'Chờ duyệt',
     className: 'bg-amber-50 text-amber-700 border-amber-200'
   },
   DaDuyet: {
-    label: 'Đã duyệt vào Bảng giá NCC',
+    label: 'Đã duyệt vào danh mục',
     className: 'bg-emerald-50 text-emerald-700 border-emerald-200'
   },
   TuChoi: {
@@ -71,8 +71,10 @@ const ProductListPage = () => {
   const [proposalSearch, setProposalSearch] = useState('');
 
   // Modal duyệt / từ chối đề xuất
+  const [categories, setCategories] = useState([]);
   const [approveTarget, setApproveTarget] = useState(null);
-  const [approveExpectedPrice, setApproveExpectedPrice] = useState('');
+  const [approveCategoryId, setApproveCategoryId] = useState('');
+  const [approveRetailPrice, setApproveRetailPrice] = useState('');
   const [approveAdminNote, setApproveAdminNote] = useState('');
   const [submittingProposal, setSubmittingProposal] = useState(false);
 
@@ -121,10 +123,22 @@ const ProductListPage = () => {
     }
   }, []);
 
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/categories');
+      if (res.data?.success) {
+        setCategories(Array.isArray(res.data.data) ? res.data.data : []);
+      }
+    } catch (err) {
+      console.error('Lỗi khi tải danh mục sản phẩm:', err);
+    }
+  }, []);
+
   useEffect(() => {
     fetchProducts();
     fetchSupplierProposals();
-  }, [fetchProducts, fetchSupplierProposals]);
+    fetchCategories();
+  }, [fetchProducts, fetchSupplierProposals, fetchCategories]);
 
   // ─── Lấy Toast thông báo từ location.state ───────────────────────────────────
   useEffect(() => {
@@ -268,25 +282,61 @@ const ProductListPage = () => {
 
   const openApproveModal = (proposal) => {
     setApproveTarget(proposal);
-    setApproveExpectedPrice(
+    // Tự động gợi ý danh mục trùng tên hãng sản xuất nếu có
+    const matchedCat = categories.find(
+      (c) =>
+        String(c.TenLoaiSanPham || '').trim().toLowerCase() ===
+        String(proposal.TenNhaSanXuat || '').trim().toLowerCase()
+    );
+    setApproveCategoryId(
+      matchedCat
+        ? String(matchedCat.MaLoaiSanPham)
+        : categories.length === 1
+        ? String(categories[0].MaLoaiSanPham)
+        : ''
+    );
+    setApproveRetailPrice(
       proposal.GiaBanDuKien ? String(proposal.GiaBanDuKien) : ''
     );
     setApproveAdminNote(proposal.GhiChuAdmin || '');
   };
 
+  // Tính % lãi dự kiến so với giá sỉ NCC
+  const approveMarginInfo = useMemo(() => {
+    if (!approveTarget) return null;
+    const wholesale = Number(approveTarget.GiaBaoGiaSi) || 0;
+    const retail = Number(approveRetailPrice);
+    if (!wholesale || !Number.isFinite(retail) || retail <= 0) return null;
+    const profit = retail - wholesale;
+    const percent = (profit / wholesale) * 100;
+    return {
+      wholesale,
+      retail,
+      profit,
+      percent
+    };
+  }, [approveTarget, approveRetailPrice]);
+
   const handleConfirmApproveProposal = async (e) => {
     e.preventDefault();
     if (!approveTarget) return;
 
-    const payload = {};
-    if (approveExpectedPrice.trim() !== '') {
-      const parsed = Number(approveExpectedPrice);
-      if (!Number.isFinite(parsed) || parsed <= 0) {
-        toast.error('Giá bán lẻ dự kiến phải là số lớn hơn 0');
-        return;
-      }
-      payload.GiaBanDuKien = parsed;
+    const parsedCategoryId = Number(approveCategoryId);
+    if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
+      toast.error('Vui lòng chọn Danh mục sản phẩm');
+      return;
     }
+
+    const parsedRetailPrice = Number(approveRetailPrice);
+    if (!Number.isFinite(parsedRetailPrice) || parsedRetailPrice <= 0) {
+      toast.error('Vui lòng nhập Giá bán lẻ dự kiến lớn hơn 0');
+      return;
+    }
+
+    const payload = {
+      MaDanhMuc: parsedCategoryId,
+      GiaBanLe: parsedRetailPrice
+    };
     if (approveAdminNote.trim() !== '') {
       payload.GhiChuAdmin = approveAdminNote.trim();
     }
@@ -299,11 +349,13 @@ const ProductListPage = () => {
       );
       toast.success(
         res.data?.message ||
-          'Đã duyệt báo giá và đưa vào Bảng giá sỉ của NCC để đặt hàng PO!'
+          'Đã duyệt sản phẩm vào danh mục (Tồn kho 0, Ngừng bán) và lưu giá sỉ NCC!'
       );
       setApproveTarget(null);
-      setApproveExpectedPrice('');
+      setApproveCategoryId('');
+      setApproveRetailPrice('');
       setApproveAdminNote('');
+      fetchProducts();
       fetchSupplierProposals();
     } catch (err) {
       toast.error(
@@ -383,7 +435,7 @@ const ProductListPage = () => {
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>Đề xuất sản phẩm mới từ NCC</span>
+          <span>Sản phẩm mới từ NCC</span>
           {proposalSummary.ChoDuyet > 0 ? (
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-bold ${
@@ -692,10 +744,10 @@ const ProductListPage = () => {
             <Info className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <p className="font-semibold">
-                Quy trình duyệt báo giá sản phẩm mới từ Nhà cung cấp
+                Quy trình duyệt sản phẩm mới từ Nhà cung cấp
               </p>
               <p className="text-xs text-indigo-700 leading-relaxed">
-                Khi Admin duyệt đề xuất, hệ thống chỉ đưa mặt hàng vào <strong>Bảng giá sỉ của NCC</strong> để sẵn sàng chọn trên trang <strong>Tạo Đơn đặt hàng PO</strong> — <strong>chưa tạo sản phẩm trên danh mục bán hàng</strong> cho đến khi hàng thực tế được nhập kho.
+                Khi Admin bấm <strong>Duyệt vào danh mục</strong>, hệ thống sẽ tạo ngay sản phẩm &amp; biến thể SKU trong <strong>Quản lý sản phẩm</strong> với <strong>Tồn kho = 0</strong> và trạng thái <strong>Ngừng bán</strong> (ẩn khỏi trang chủ khách hàng cho tới khi nhập kho), đồng thời lưu báo giá sỉ để Admin tạo <strong>Đơn đặt hàng PO</strong>.
               </p>
             </div>
           </div>
@@ -706,7 +758,7 @@ const ProductListPage = () => {
               {[
                 { key: 'ALL', label: 'Tất cả', count: proposalSummary.ALL },
                 { key: 'ChoDuyet', label: 'Chờ duyệt', count: proposalSummary.ChoDuyet },
-                { key: 'DaDuyet', label: 'Đã duyệt báo giá', count: proposalSummary.DaDuyet },
+                { key: 'DaDuyet', label: 'Đã duyệt vào danh mục', count: proposalSummary.DaDuyet },
                 { key: 'TuChoi', label: 'Từ chối', count: proposalSummary.TuChoi }
               ].map((tab) => (
                 <button
@@ -789,7 +841,7 @@ const ProductListPage = () => {
                       <th className="py-3.5 px-4">Sản phẩm đề xuất</th>
                       <th className="py-3.5 px-4">Nhà cung cấp &amp; Hãng</th>
                       <th className="py-3.5 px-4 text-right">Giá sỉ chào bán</th>
-                      <th className="py-3.5 px-4 text-right">Giá lẻ dự kiến (nháp)</th>
+                      <th className="py-3.5 px-4 text-right">Giá bán lẻ</th>
                       <th className="py-3.5 px-4 text-center">Trạng thái</th>
                       <th className="py-3.5 px-4 text-center">Hành động</th>
                     </tr>
@@ -818,6 +870,11 @@ const ProductListPage = () => {
                                   <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
                                     DX-{String(p.MaDeXuat).padStart(4, '0')}
                                   </span>
+                                  {p.MaSKUDaTao && (
+                                    <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      SKU: {p.MaSKUDaTao}
+                                    </span>
+                                  )}
                                   <span className="font-semibold text-slate-900">
                                     {p.TenSanPham}
                                   </span>
@@ -894,7 +951,7 @@ const ProductListPage = () => {
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Duyệt báo giá
+                                  Duyệt vào danh mục
                                 </button>
                                 <button
                                   type="button"
@@ -908,7 +965,21 @@ const ProductListPage = () => {
                             ) : p.TrangThai === 'DaDuyet' ? (
                               <button
                                 type="button"
-                                onClick={() => navigate('/admin/purchase-orders/new')}
+                                onClick={() =>
+                                  navigate(
+                                    '/admin/purchase-orders/new',
+                                    p.MaBienTheDaTao
+                                      ? {
+                                          state: {
+                                            presetVariant: {
+                                              MaBienThe: p.MaBienTheDaTao,
+                                              MaSKU: p.MaSKUDaTao || ''
+                                            }
+                                          }
+                                        }
+                                      : undefined
+                                  )
+                                }
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors cursor-pointer"
                               >
                                 <ClipboardList className="w-3.5 h-3.5" />
@@ -980,7 +1051,7 @@ const ProductListPage = () => {
         </div>
       )}
 
-      {/* ── Modal Duyệt báo giá đề xuất sản phẩm mới từ NCC ── */}
+      {/* ── Modal Duyệt đề xuất sản phẩm mới vào danh mục ── */}
       {approveTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
@@ -1001,10 +1072,10 @@ const ProductListPage = () => {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Xác nhận duyệt báo giá sản phẩm mới
+                    Duyệt sản phẩm mới vào danh mục
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Đưa vào Bảng giá sỉ của {approveTarget.TenNhaCungCap} để đặt hàng PO
+                    Tạo SKU (Tồn kho 0, Ngừng bán) &amp; lưu giá sỉ của {approveTarget.TenNhaCungCap}
                   </p>
                 </div>
               </div>
@@ -1034,22 +1105,70 @@ const ProductListPage = () => {
               </div>
 
               <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-800 leading-relaxed">
-                <strong>Lưu ý:</strong> Thao tác này <strong>chưa tạo sản phẩm</strong> trong Quản lý sản phẩm (tránh tồn kho bằng 0). Mặt hàng sẽ nằm trong Bảng giá sỉ của NCC để Admin chọn đặt hàng PO.
+                <strong>Lưu ý:</strong> Sản phẩm sẽ được thêm vào <strong>Quản lý sản phẩm</strong> với <strong>Tồn kho = 0</strong> và trạng thái <strong>Ngừng bán</strong> (chưa hiển thị trên trang khách hàng cho tới khi nhập kho) để Admin đặt đơn PO lô đầu tiên.
               </div>
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Giá bán lẻ dự kiến (VNĐ) — tùy chọn lưu nháp
+                  Danh mục sản phẩm <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={approveCategoryId}
+                  onChange={(e) => setApproveCategoryId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                >
+                  <option value="">-- Chọn danh mục sản phẩm --</option>
+                  {categories.map((cat) => (
+                    <option key={cat.MaLoaiSanPham} value={cat.MaLoaiSanPham}>
+                      {cat.TenLoaiSanPham}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Giá bán lẻ dự kiến (VNĐ) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="number"
                   min={1}
                   step="any"
-                  value={approveExpectedPrice}
-                  onChange={(e) => setApproveExpectedPrice(e.target.value)}
-                  placeholder="VD: 34990000 (có thể bỏ trống)"
+                  required
+                  value={approveRetailPrice}
+                  onChange={(e) => setApproveRetailPrice(e.target.value)}
+                  placeholder="VD: 34990000"
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 />
+                {approveMarginInfo && (
+                  <div
+                    className={`mt-1.5 px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                      approveMarginInfo.profit > 0
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}
+                  >
+                    <span>
+                      Lãi dự kiến:{' '}
+                      <strong>
+                        {approveMarginInfo.profit >= 0 ? '+' : ''}
+                        {formatVND(approveMarginInfo.profit)}
+                      </strong>{' '}
+                      / máy
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold ${
+                        approveMarginInfo.profit > 0
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      {approveMarginInfo.percent >= 0 ? '+' : ''}
+                      {approveMarginInfo.percent.toFixed(1)}% so với giá sỉ
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -1061,7 +1180,7 @@ const ProductListPage = () => {
                   maxLength={255}
                   value={approveAdminNote}
                   onChange={(e) => setApproveAdminNote(e.target.value)}
-                  placeholder="VD: Duyệt báo giá lô đầu tiên, ưu tiên đặt PO thử 10 máy..."
+                  placeholder="VD: Duyệt nhập thử lô đầu 10 máy..."
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none resize-none"
                 />
               </div>
@@ -1078,7 +1197,12 @@ const ProductListPage = () => {
               </button>
               <button
                 type="submit"
-                disabled={submittingProposal}
+                disabled={
+                  submittingProposal ||
+                  !approveCategoryId ||
+                  !approveRetailPrice ||
+                  Number(approveRetailPrice) <= 0
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50"
               >
                 {submittingProposal ? (
@@ -1089,7 +1213,7 @@ const ProductListPage = () => {
                 ) : (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Xác nhận duyệt báo giá
+                    Xác nhận duyệt vào danh mục
                   </>
                 )}
               </button>

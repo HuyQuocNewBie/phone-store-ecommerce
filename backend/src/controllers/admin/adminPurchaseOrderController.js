@@ -80,7 +80,6 @@ const getPurchaseOrders = async (req, res, next) => {
            ct.MaCT,
            ct.MaDonDatHang,
            ct.MaBienThe,
-           ct.MaDeXuat,
            ct.SoLuongDat,
            ct.DonGiaNhap,
            ct.SoLuongThucNhan,
@@ -95,16 +94,10 @@ const getPurchaseOrders = async (req, res, next) => {
            bt.GiaBan,
            bt.GiaNhapGanNhat,
            sp.TenSanPham,
-           sp.Anh AS AnhSanPham,
-           dx.TenSanPham AS TenSanPhamDeXuat,
-           dx.MauSac AS MauSacDeXuat,
-           dx.DungLuong AS DungLuongDeXuat,
-           dx.AnhSanPham AS AnhSanPhamDeXuat,
-           dx.GiaBanDuKien AS GiaBanDuKienDeXuat
+           sp.Anh AS AnhSanPham
          FROM chitiet_dondathang_ncc ct
-         LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
-         LEFT JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-         LEFT JOIN nhacungcap_sanpham_dexuat dx ON ct.MaDeXuat = dx.MaDeXuat
+         INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
          WHERE ct.MaDonDatHang IN (?)
          ORDER BY ct.MaCT ASC`,
         [poIds]
@@ -113,34 +106,25 @@ const getPurchaseOrders = async (req, res, next) => {
       for (const item of detailRows) {
         const soLuongDat = Number(item.SoLuongDat) || 0;
         const donGiaNhap = Number(item.DonGiaNhap) || 0;
-        const isNewProposal = !item.MaBienThe && Boolean(item.MaDeXuat);
         const formattedItem = {
           MaCT: item.MaCT,
           MaDonDatHang: item.MaDonDatHang,
-          MaBienThe: item.MaBienThe ? Number(item.MaBienThe) : null,
-          MaDeXuat: item.MaDeXuat ? Number(item.MaDeXuat) : null,
-          IsNewProposal: isNewProposal,
-          MaSanPham: item.MaSanPham ? Number(item.MaSanPham) : null,
-          TenSanPham: isNewProposal ? item.TenSanPhamDeXuat : item.TenSanPham,
-          MaSKU: isNewProposal
-            ? `DX-${String(item.MaDeXuat).padStart(4, '0')}`
-            : item.MaSKU,
-          MauSac: (isNewProposal ? item.MauSacDeXuat : item.MauSac) || null,
-          DungLuong: (isNewProposal ? item.DungLuongDeXuat : item.DungLuong) || null,
-          Anh: isNewProposal
-            ? item.AnhSanPhamDeXuat || null
-            : item.AnhBienThe || item.AnhSanPham || null,
+          MaBienThe: Number(item.MaBienThe),
+          MaSanPham: Number(item.MaSanPham),
+          TenSanPham: item.TenSanPham,
+          MaSKU: item.MaSKU,
+          MauSac: item.MauSac || null,
+          DungLuong: item.DungLuong || null,
+          Anh: item.AnhBienThe || item.AnhSanPham || null,
           SoLuongDat: soLuongDat,
           DonGiaNhap: donGiaNhap,
           ThanhTien: soLuongDat * donGiaNhap,
           SoLuongThucNhan: Number(item.SoLuongThucNhan) || 0,
           SoLuongDatYeuCau: Number(item.SoLuongDatYeuCau) || 0,
           SoLuongLoi: Number(item.SoLuongLoi) || 0,
-          TonKhoHienTai: isNewProposal ? 0 : Number(item.TonKhoHienTai) || 0,
-          GiaBan: isNewProposal
-            ? Number(item.GiaBanDuKienDeXuat) || 0
-            : Number(item.GiaBan) || 0,
-          GiaNhapGanNhat: isNewProposal ? 0 : Number(item.GiaNhapGanNhat) || 0
+          TonKhoHienTai: Number(item.TonKhoHienTai) || 0,
+          GiaBan: Number(item.GiaBan) || 0,
+          GiaNhapGanNhat: Number(item.GiaNhapGanNhat) || 0
         };
 
         if (!itemsByPoId.has(item.MaDonDatHang)) {
@@ -311,6 +295,7 @@ const fetchPurchaseOrderSkus = async ({
        bt.TrangThai,
        sp.TenSanPham,
        sp.Anh AS AnhSanPham,
+       sp.TrangThai AS TrangThaiSanPham,
        sp.MaNhaSanXuat,
        nsx.TenNhaSanXuat,
        ${quoteSelectSql}
@@ -340,7 +325,6 @@ const fetchPurchaseOrderSkus = async ({
          )
      ) ls_nhap ON ls_nhap.MaBienThe = bt.MaBienThe
      ${quoteJoinSql}
-     WHERE bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan'
      GROUP BY
        bt.MaBienThe,
        bt.MaSanPham,
@@ -356,6 +340,7 @@ const fetchPurchaseOrderSkus = async ({
        bt.TrangThai,
        sp.TenSanPham,
        sp.Anh,
+       sp.TrangThai,
        sp.MaNhaSanXuat,
        nsx.TenNhaSanXuat${quoteGroupBySql}
      ORDER BY
@@ -410,7 +395,7 @@ const fetchPurchaseOrderSkus = async ({
     const variantId = Number(v.MaBienThe);
     const tonKho = Number(v.TonKho) || 0;
     const canhBaoTonThap = tonKho <= threshold;
-    const supplierIds = v.SupplierIdsRaw
+    const brandSupplierIds = v.SupplierIdsRaw
       ? String(v.SupplierIdsRaw)
           .split(',')
           .map((id) => Number(id))
@@ -439,11 +424,12 @@ const fetchPurchaseOrderSkus = async ({
         : {}
       : quotesByVariantId.get(variantId) || {};
 
+    const quotedSupplierIds = Object.keys(supplierQuotes)
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const supplierIds = [...new Set([...brandSupplierIds, ...quotedSupplierIds])];
+
     return {
-      ItemType: 'VARIANT',
-      ItemKey: `BT-${variantId}`,
-      IsNewProposal: false,
-      MaDeXuat: null,
       MaBienThe: variantId,
       MaSanPham: Number(v.MaSanPham),
       TenSanPham: v.TenSanPham,
@@ -463,6 +449,7 @@ const fetchPurchaseOrderSkus = async ({
       TonToiThieu: threshold,
       CanhBaoTonThap: canhBaoTonThap,
       TrangThai: v.TrangThai,
+      TrangThaiSanPham: v.TrangThaiSanPham,
       MaNhaSanXuat: v.MaNhaSanXuat ? Number(v.MaNhaSanXuat) : null,
       TenNhaSanXuat: v.TenNhaSanXuat || null,
       supplierIds,
@@ -470,117 +457,17 @@ const fetchPurchaseOrderSkus = async ({
     };
   });
 
-  // Bổ sung các Sản phẩm mới đã được duyệt báo giá (`nhacungcap_banggia.MaDeXuat IS NOT NULL`)
-  // chưa nhập kho thành SKU chính thức (`dx.MaBienTheDaTao IS NULL`)
-  const proposalSqlParams = [];
-  let proposalSupplierWhere = '';
-  if (hasSupplierId && filterBySupplier) {
-    proposalSupplierWhere = 'AND bg.MaNhaCungCap = ?';
-    proposalSqlParams.push(maNhaCungCap);
-  }
-
-  const [proposalRows] = await pool.query(
-    `SELECT
-       bg.MaBaoGia,
-       bg.MaNhaCungCap,
-       bg.MaDeXuat,
-       bg.GiaBaoGia,
-       bg.GhiChu AS GhiChuBaoGia,
-       bg.NgayCapNhat AS NgayCapNhatBaoGia,
-       ncc.TenNhaCungCap,
-       dx.MaNhaSanXuat,
-       nsx.TenNhaSanXuat,
-       dx.TenSanPham,
-       dx.NhomSanPham,
-       dx.DungLuong,
-       dx.MauSac,
-       dx.AnhSanPham,
-       dx.ThongSoTomTat,
-       dx.GiaBanDuKien,
-       dx.GhiChuNCC,
-       dx.GhiChuAdmin
-     FROM nhacungcap_banggia bg
-     INNER JOIN nhacungcap_sanpham_dexuat dx
-       ON bg.MaDeXuat = dx.MaDeXuat
-     INNER JOIN nhacungcap ncc
-       ON bg.MaNhaCungCap = ncc.MaNhaCungCap
-      AND ncc.TrangThai = 1
-     LEFT JOIN nhasanxuat nsx
-       ON dx.MaNhaSanXuat = nsx.MaNhaSanXuat
-     WHERE bg.MaBienThe IS NULL
-       AND bg.MaDeXuat IS NOT NULL
-       AND dx.TrangThai = 'DaDuyet'
-       AND dx.MaBienTheDaTao IS NULL
-       ${proposalSupplierWhere}
-     ORDER BY bg.NgayCapNhat DESC, dx.MaDeXuat DESC`,
-    proposalSqlParams
-  );
-
-  const proposalItems = proposalRows.map((p) => {
-    const proposalId = Number(p.MaDeXuat);
-    const supId = Number(p.MaNhaCungCap);
-    const giaBaoGia = Number(p.GiaBaoGia) || 0;
-    const maBaoGia = Number(p.MaBaoGia);
-    const ghiChuBaoGia = p.GhiChuBaoGia || p.GhiChuNCC || null;
-    const ngayCapNhat = p.NgayCapNhatBaoGia || null;
-
-    return {
-      ItemType: 'PROPOSAL',
-      ItemKey: `DX-${proposalId}`,
-      IsNewProposal: true,
-      MaDeXuat: proposalId,
-      MaBienThe: null,
-      MaSanPham: null,
-      TenSanPham: p.TenSanPham,
-      NhomSanPham: p.NhomSanPham || null,
-      MaSKU: `DX-${String(proposalId).padStart(4, '0')}`,
-      MauSac: p.MauSac || null,
-      DungLuong: p.DungLuong || null,
-      Anh: p.AnhSanPham || null,
-      ThongSoTomTat: p.ThongSoTomTat || null,
-      GiaBan: Number(p.GiaBanDuKien) || 0,
-      GiaBanDuKien: p.GiaBanDuKien !== null && p.GiaBanDuKien !== undefined ? Number(p.GiaBanDuKien) : null,
-      GhiChuAdmin: p.GhiChuAdmin || null,
-      MaBaoGia: maBaoGia,
-      GiaBaoGia: giaBaoGia,
-      GhiChuBaoGia: ghiChuBaoGia,
-      NgayCapNhat: ngayCapNhat,
-      DaBaoGia: giaBaoGia > 0,
-      GiaNhapGanNhat: 0,
-      NgayNhapGanNhat: null,
-      TonKho: 0,
-      TonToiThieu: threshold,
-      CanhBaoTonThap: false,
-      TrangThai: 'DaDuyet',
-      MaNhaSanXuat: p.MaNhaSanXuat ? Number(p.MaNhaSanXuat) : null,
-      TenNhaSanXuat: p.TenNhaSanXuat || null,
-      supplierIds: [supId],
-      supplierQuotes: {
-        [supId]: {
-          MaBaoGia: maBaoGia,
-          MaNhaCungCap: supId,
-          TenNhaCungCap: p.TenNhaCungCap || null,
-          GiaBaoGia: giaBaoGia,
-          GhiChu: ghiChuBaoGia,
-          NgayCapNhat: ngayCapNhat
-        }
-      }
-    };
-  });
-
   if (hasSupplierId && filterBySupplier) {
     variants = variants.filter((v) => v.supplierIds.includes(maNhaCungCap));
   }
 
-  let combinedItems = [...proposalItems, ...variants];
-
   if (lowStockOnly) {
-    combinedItems = combinedItems.filter((v) => v.CanhBaoTonThap);
+    variants = variants.filter((v) => v.CanhBaoTonThap);
   }
 
   const trimmedSearch = String(search || '').trim().toLowerCase();
   if (trimmedSearch) {
-    combinedItems = combinedItems.filter(
+    variants = variants.filter(
       (v) =>
         (v.TenSanPham || '').toLowerCase().includes(trimmedSearch) ||
         (v.MaSKU || '').toLowerCase().includes(trimmedSearch) ||
@@ -590,7 +477,7 @@ const fetchPurchaseOrderSkus = async ({
     );
   }
 
-  return combinedItems;
+  return variants;
 };
 
 /**
@@ -708,63 +595,30 @@ const createPurchaseOrder = async (req, res, next) => {
       });
     }
 
-    // Validate từng dòng sản phẩm (hỗ trợ cả MaBienThe hiện có lẫn MaDeXuat mặt hàng mới từ NCC)
+    // Validate từng dòng biến thể SKU
     const normalizedItems = [];
     const seenVariantIds = new Set();
-    const seenProposalIds = new Set();
 
     for (let idx = 0; idx < rawItems.length; idx += 1) {
       const row = rawItems[idx] || {};
-      const rawBienThe = row.MaBienThe ?? row.maBienThe;
-      const rawDeXuat = row.MaDeXuat ?? row.maDeXuat;
-      const hasBienThe =
-        rawBienThe !== undefined && rawBienThe !== null && String(rawBienThe).trim() !== '';
-      const hasDeXuat =
-        rawDeXuat !== undefined && rawDeXuat !== null && String(rawDeXuat).trim() !== '';
-
-      const maBienThe = hasBienThe ? Number(rawBienThe) : null;
-      const maDeXuat = hasDeXuat ? Number(rawDeXuat) : null;
+      const maBienThe = Number(row.MaBienThe ?? row.maBienThe);
       const soLuongDat = Number(row.SoLuongDat ?? row.soLuongDat);
       const donGiaNhap = Number(row.DonGiaNhap ?? row.donGiaNhap);
 
-      if ((!hasBienThe && !hasDeXuat) || (hasBienThe && hasDeXuat)) {
+      if (!Number.isInteger(maBienThe) || maBienThe <= 0) {
         return res.status(400).json({
           success: false,
-          message: `Dòng #${idx + 1}: Mỗi mặt hàng phải chọn hoặc Mã biến thể SKU hoặc Mã đề xuất mới từ NCC`
+          message: `Dòng #${idx + 1}: Mã biến thể SKU không hợp lệ`
         });
       }
 
-      if (hasBienThe) {
-        if (!Number.isInteger(maBienThe) || maBienThe <= 0) {
-          return res.status(400).json({
-            success: false,
-            message: `Dòng #${idx + 1}: Mã biến thể không hợp lệ`
-          });
-        }
-        if (seenVariantIds.has(maBienThe)) {
-          return res.status(400).json({
-            success: false,
-            message: `Biến thể #${maBienThe} bị trùng lặp trong danh sách đặt hàng`
-          });
-        }
-        seenVariantIds.add(maBienThe);
+      if (seenVariantIds.has(maBienThe)) {
+        return res.status(400).json({
+          success: false,
+          message: `Biến thể #${maBienThe} bị trùng lặp trong danh sách đặt hàng`
+        });
       }
-
-      if (hasDeXuat) {
-        if (!Number.isInteger(maDeXuat) || maDeXuat <= 0) {
-          return res.status(400).json({
-            success: false,
-            message: `Dòng #${idx + 1}: Mã đề xuất sản phẩm mới không hợp lệ`
-          });
-        }
-        if (seenProposalIds.has(maDeXuat)) {
-          return res.status(400).json({
-            success: false,
-            message: `Mặt hàng đề xuất #${maDeXuat} bị trùng lặp trong danh sách đặt hàng`
-          });
-        }
-        seenProposalIds.add(maDeXuat);
-      }
+      seenVariantIds.add(maBienThe);
 
       if (!Number.isInteger(soLuongDat) || soLuongDat <= 0) {
         return res.status(400).json({
@@ -782,7 +636,6 @@ const createPurchaseOrder = async (req, res, next) => {
 
       normalizedItems.push({
         MaBienThe: maBienThe,
-        MaDeXuat: maDeXuat,
         SoLuongDat: soLuongDat,
         DonGiaNhap: donGiaNhap
       });
@@ -811,55 +664,23 @@ const createPurchaseOrder = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra toàn bộ biến thể SKU tồn tại (nếu có)
-    const variantIds = normalizedItems
-      .map((i) => i.MaBienThe)
-      .filter((id) => Number.isInteger(id) && id > 0);
-    let existingVariants = [];
-    if (variantIds.length > 0) {
-      const [rows] = await connection.query(
-        `SELECT bt.MaBienThe, bt.MaSKU, bt.MauSac, bt.DungLuong, sp.TenSanPham
-         FROM sanpham_bienthe bt
-         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-         WHERE bt.MaBienThe IN (?)`,
-        [variantIds]
-      );
-      existingVariants = rows;
+    // Kiểm tra toàn bộ biến thể SKU tồn tại
+    const variantIds = normalizedItems.map((i) => i.MaBienThe);
+    const [existingVariants] = await connection.query(
+      `SELECT bt.MaBienThe, bt.MaSKU, bt.MauSac, bt.DungLuong, sp.TenSanPham
+       FROM sanpham_bienthe bt
+       INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+       WHERE bt.MaBienThe IN (?)`,
+      [variantIds]
+    );
 
-      if (existingVariants.length !== variantIds.length) {
-        const foundSet = new Set(existingVariants.map((v) => Number(v.MaBienThe)));
-        const missingIds = variantIds.filter((id) => !foundSet.has(id));
-        return res.status(404).json({
-          success: false,
-          message: `Không tìm thấy biến thể SKU: ${missingIds.join(', ')}`
-        });
-      }
-    }
-
-    // Kiểm tra toàn bộ đề xuất sản phẩm mới thuộc đúng NCC & đã duyệt báo giá (nếu có)
-    const proposalIds = normalizedItems
-      .map((i) => i.MaDeXuat)
-      .filter((id) => Number.isInteger(id) && id > 0);
-    let existingProposals = [];
-    if (proposalIds.length > 0) {
-      const [rows] = await connection.query(
-        `SELECT dx.MaDeXuat, dx.MaNhaCungCap, dx.TenSanPham, dx.MauSac, dx.DungLuong, dx.TrangThai
-         FROM nhacungcap_sanpham_dexuat dx
-         WHERE dx.MaDeXuat IN (?)
-           AND dx.MaNhaCungCap = ?
-           AND dx.TrangThai = 'DaDuyet'`,
-        [proposalIds, maNhaCungCap]
-      );
-      existingProposals = rows;
-
-      if (existingProposals.length !== proposalIds.length) {
-        const foundSet = new Set(existingProposals.map((p) => Number(p.MaDeXuat)));
-        const missingIds = proposalIds.filter((id) => !foundSet.has(id));
-        return res.status(400).json({
-          success: false,
-          message: `Mặt hàng đề xuất #${missingIds.join(', #')} chưa được duyệt báo giá hoặc không thuộc Nhà cung cấp này`
-        });
-      }
+    if (existingVariants.length !== variantIds.length) {
+      const foundSet = new Set(existingVariants.map((v) => Number(v.MaBienThe)));
+      const missingIds = variantIds.filter((id) => !foundSet.has(id));
+      return res.status(404).json({
+        success: false,
+        message: `Không tìm thấy biến thể SKU: ${missingIds.join(', ')}`
+      });
     }
 
     const maAdminTao = Number(req.user?.MaNguoiDung || req.user?.id) || null;
@@ -876,11 +697,10 @@ const createPurchaseOrder = async (req, res, next) => {
 
     const maDonDatHang = poResult.insertId;
 
-    // 2. Tạo các dòng chi tiết đơn đặt hàng (hỗ trợ cả MaBienThe và MaDeXuat)
+    // 2. Tạo các dòng chi tiết đơn đặt hàng (gắn chặt với MaBienThe)
     const detailValues = normalizedItems.map((item) => [
       maDonDatHang,
       item.MaBienThe,
-      item.MaDeXuat,
       item.SoLuongDat,
       item.DonGiaNhap,
       0,
@@ -890,7 +710,7 @@ const createPurchaseOrder = async (req, res, next) => {
 
     await connection.query(
       `INSERT INTO chitiet_dondathang_ncc
-         (MaDonDatHang, MaBienThe, MaDeXuat, SoLuongDat, DonGiaNhap, SoLuongThucNhan, SoLuongDatYeuCau, SoLuongLoi)
+         (MaDonDatHang, MaBienThe, SoLuongDat, DonGiaNhap, SoLuongThucNhan, SoLuongDatYeuCau, SoLuongLoi)
        VALUES ?`,
       [detailValues]
     );
@@ -944,28 +764,10 @@ const createPurchaseOrder = async (req, res, next) => {
     }
 
     const variantMap = new Map(existingVariants.map((v) => [Number(v.MaBienThe), v]));
-    const proposalMap = new Map(existingProposals.map((p) => [Number(p.MaDeXuat), p]));
     const createdItems = normalizedItems.map((item) => {
-      if (item.MaDeXuat) {
-        const info = proposalMap.get(item.MaDeXuat) || {};
-        return {
-          MaBienThe: null,
-          MaDeXuat: item.MaDeXuat,
-          IsNewProposal: true,
-          MaSKU: `DX-${String(item.MaDeXuat).padStart(4, '0')}`,
-          TenSanPham: info.TenSanPham || null,
-          MauSac: info.MauSac || null,
-          DungLuong: info.DungLuong || null,
-          SoLuongDat: item.SoLuongDat,
-          DonGiaNhap: item.DonGiaNhap,
-          ThanhTien: item.SoLuongDat * item.DonGiaNhap
-        };
-      }
       const info = variantMap.get(item.MaBienThe) || {};
       return {
         MaBienThe: item.MaBienThe,
-        MaDeXuat: null,
-        IsNewProposal: false,
         MaSKU: info.MaSKU || null,
         TenSanPham: info.TenSanPham || null,
         MauSac: info.MauSac || null,
