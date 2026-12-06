@@ -48,6 +48,27 @@ const getNotificationTypeConfig = (type) => {
   );
 };
 
+// ─── Helper chuẩn hóa đường dẫn điều hướng thông báo ──────────────────────────
+const resolveNotificationLink = (item) => {
+  if (!item) return null;
+  const title = String(item.TieuDe || '').trim();
+  const rawLink = item.LienKet ? String(item.LienKet).trim() : '';
+
+  if (/vừa chào bán sản phẩm mới/i.test(title)) {
+    return '/admin/products?tab=proposals';
+  }
+
+  if (
+    /admin đã duyệt sản phẩm đề xuất/i.test(title) ||
+    /đã duyệt đề xuất sản phẩm/i.test(title) ||
+    /đề xuất sản phẩm bị từ chối/i.test(title)
+  ) {
+    return '/supplier/catalog';
+  }
+
+  return rawLink || null;
+};
+
 // ─── Helper Format Thời gian Thông báo ────────────────────────────────────────
 const formatNotificationTime = (dateStr) => {
   if (!dateStr) return '';
@@ -240,8 +261,9 @@ const NotificationBell = () => {
     }
 
     setOpen(false);
-    if (item.LienKet) {
-      navigate(item.LienKet);
+    const targetLink = resolveNotificationLink(item);
+    if (targetLink) {
+      navigate(targetLink);
     }
   };
 

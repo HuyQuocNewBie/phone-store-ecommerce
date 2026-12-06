@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -44,9 +44,31 @@ const PROPOSAL_STATUS_META = {
 const ProductListPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // ─── State Management ────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'proposals'
+  const initialTab = searchParams.get('tab') === 'proposals' ? 'proposals' : 'products';
+  const [activeTab, setActiveTab] = useState(initialTab); // 'products' | 'proposals'
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'proposals' && activeTab !== 'proposals') {
+      setActiveTab('proposals');
+    } else if (tabParam === 'products' && activeTab !== 'products') {
+      setActiveTab('products');
+    }
+  }, [searchParams, activeTab]);
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (tab === 'proposals') {
+      nextParams.set('tab', 'proposals');
+    } else {
+      nextParams.delete('tab');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -432,7 +454,7 @@ const ProductListPage = () => {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
-          onClick={() => setActiveTab('products')}
+          onClick={() => handleTabChange('products')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             activeTab === 'products'
               ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/20'
@@ -454,7 +476,7 @@ const ProductListPage = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('proposals')}
+          onClick={() => handleTabChange('proposals')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             activeTab === 'proposals'
               ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'

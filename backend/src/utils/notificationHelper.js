@@ -83,6 +83,38 @@ const sanitizeNotificationText = (rawText, isTitle = false) => {
 };
 
 /**
+ * Chuẩn hóa đường dẫn điều hướng mặc định cho các thông báo đề xuất sản phẩm NCC
+ * @param {string} title
+ * @param {string|null|undefined} rawLink
+ * @returns {string|null}
+ */
+const resolveNotificationLink = (title, rawLink) => {
+  const normalizedTitle = String(title || '').trim();
+  const normalizedLink =
+    rawLink !== undefined && rawLink !== null && String(rawLink).trim() !== ''
+      ? String(rawLink).trim()
+      : null;
+
+  if (/vừa chào bán sản phẩm mới/i.test(normalizedTitle)) {
+    if (!normalizedLink || normalizedLink === '/admin/products') {
+      return '/admin/products?tab=proposals';
+    }
+  }
+
+  if (
+    /admin đã duyệt sản phẩm đề xuất/i.test(normalizedTitle) ||
+    /đã duyệt đề xuất sản phẩm/i.test(normalizedTitle) ||
+    /đề xuất sản phẩm bị từ chối/i.test(normalizedTitle)
+  ) {
+    if (!normalizedLink) {
+      return '/supplier/catalog';
+    }
+  }
+
+  return normalizedLink;
+};
+
+/**
  * Helper tạo thông báo nội bộ cho Admin (1), Nhân viên Kho (3), Nhà cung cấp (4) hoặc Shipper (5).
  *
  * @param {Object} params
@@ -127,10 +159,7 @@ const pushNotification = async ({
     const rawType = loaiThongBao !== undefined && loaiThongBao !== null ? String(loaiThongBao).trim() : 'DonHang';
     const type = VALID_NOTIFICATION_TYPES.includes(rawType) ? rawType : 'DonHang';
 
-    const link =
-      lienKet !== undefined && lienKet !== null && String(lienKet).trim() !== ''
-        ? String(lienKet).trim()
-        : null;
+    const link = resolveNotificationLink(title, lienKet);
 
     const parsedSupplierId = Number(maNhaCungCap);
     const targetSupplierId =
@@ -167,6 +196,7 @@ const pushNotification = async ({
 module.exports = {
   pushNotification,
   sanitizeNotificationText,
+  resolveNotificationLink,
   ensureNotificationTargetColumns,
   VALID_NOTIFICATION_TYPES
 };

@@ -1627,6 +1627,34 @@ const createSupplierProposals = async (req, res, next) => {
 
     await connection.beginTransaction();
 
+    const [pendingProposals] = await connection.query(
+      `SELECT TenSanPham, DungLuong, MauSac
+       FROM nhacungcap_sanpham_dexuat
+       WHERE MaNhaCungCap = ?
+         AND TrangThai = 'ChoDuyet'
+       FOR UPDATE`,
+      [supplier.MaNhaCungCap]
+    );
+
+    const pendingKeys = new Set(
+      pendingProposals.map(
+        (p) =>
+          `${String(p.TenSanPham || '').trim().toLowerCase()}::${String(p.DungLuong || '').trim().toLowerCase()}::${String(p.MauSac || '').trim().toLowerCase()}`
+      )
+    );
+
+    for (const item of normalizedProposals) {
+      const pendingKey = `${item.TenSanPham.toLowerCase()}::${item.DungLuong.toLowerCase()}::${item.MauSac.toLowerCase()}`;
+      if (pendingKeys.has(pendingKey)) {
+        await connection.rollback();
+        return res.status(409).json({
+          success: false,
+          message:
+            'Sản phẩm và phiên bản màu này đang chờ Admin phê duyệt, vui lòng không gửi trùng'
+        });
+      }
+    }
+
     const insertedIds = [];
     for (const item of normalizedProposals) {
       const [insertResult] = await connection.query(
@@ -1704,7 +1732,7 @@ const createSupplierProposals = async (req, res, next) => {
       tieuDe: `${supplier.TenNhaCungCap} vừa chào bán sản phẩm mới: ${mainProductName}`,
       noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} vừa đề xuất ${createdProposals.length} phiên bản mới cho ${mainProductName}: ${variantPreview}${moreText} — Giá sỉ chào bán ${priceRangeText}.`,
       loaiThongBao: 'KhoVan',
-      lienKet: '/admin/products'
+      lienKet: '/admin/products?tab=proposals'
     });
 
     return res.status(201).json({
