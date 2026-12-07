@@ -80,7 +80,7 @@ app.use('/api/v1/notifications', verifyToken, verifyRole([1, 3, 4, 5]), notifica
 app.post('/api/v1/upload/avatar', verifyToken, ...uploadAvatar);
 app.get('/api/v1/categories', require('./src/controllers/user/productController').getCategories);
 app.get('/api/v1/banners/active', bannerController.getActiveBanners);
-app.get('/api/v1/suppliers/active', adminSupplierController.getActiveSuppliers);
+app.get('/api/v1/suppliers/active', verifyToken, adminSupplierController.getActiveSuppliers);
 
 // Centralized error handling middleware
 app.use(errorHandler);
