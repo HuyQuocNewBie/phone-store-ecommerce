@@ -104,6 +104,14 @@ const formatImageUrl = (url) => {
   return `${base}${cleanPath}`;
 };
 
+const isPdfDocumentUrl = (url) => {
+  if (!url) return false;
+  const trimmed = String(url).trim().toLowerCase();
+  if (trimmed.startsWith('data:application/pdf')) return true;
+  const cleanPath = trimmed.split('?')[0].split('#')[0];
+  return cleanPath.endsWith('.pdf');
+};
+
 const renderStatusBadge = (status) => {
   const cfg = PO_STATUS_CONFIG[status] || {
     label: status || 'Không rõ',
@@ -142,6 +150,11 @@ const SupplierOrdersPage = () => {
   const [confirmPrices, setConfirmPrices] = useState({});
   const [confirmNote, setConfirmNote] = useState('');
   const [confirmSubmitting, setConfirmSubmitting] = useState(false);
+
+  // Modal 1b: Từ chối đơn đặt hàng
+  const [rejectModalPO, setRejectModalPO] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   // Modal 2: Chuẩn bị & Giao hàng
   const [prepareModalPO, setPrepareModalPO] = useState(null);
@@ -211,8 +224,15 @@ const SupplierOrdersPage = () => {
     const itemsPayload = [];
     for (const item of confirmModalPO.ChiTiet || []) {
       const parsedPrice = Number(confirmPrices[item.MaCT]);
+      const poOriginalPrice = Number(item.DonGiaNhap) || 0;
       if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
         toast.error(`Đơn giá thực tế của "${item.TenSanPham}" phải lớn hơn 0`);
+        return;
+      }
+      if (poOriginalPrice > 0 && parsedPrice > poOriginalPrice) {
+        toast.error(
+          `Đơn giá thực tế của "${item.TenSanPham}" không được vượt quá giá trên đơn đặt hàng (${formatVND(poOriginalPrice)})`
+        );
         return;
       }
       itemsPayload.push({
@@ -235,6 +255,42 @@ const SupplierOrdersPage = () => {
       toast.error(err.response?.data?.message || 'Không thể xác nhận đơn đặt hàng');
     } finally {
       setConfirmSubmitting(false);
+    }
+  };
+
+  // ── Mở Modal Từ chối đơn ──
+  const openRejectModal = (po) => {
+    setRejectReason('');
+    setRejectModalPO(po);
+  };
+
+  const handleSubmitReject = async (e) => {
+    e.preventDefault();
+    if (!rejectModalPO) return;
+
+    const trimmedReason = rejectReason.trim();
+    if (!trimmedReason) {
+      toast.error('Vui lòng nhập lý do từ chối đơn đặt hàng');
+      return;
+    }
+    if (trimmedReason.length > 255) {
+      toast.error('Lý do từ chối không được vượt quá 255 ký tự');
+      return;
+    }
+
+    setRejectSubmitting(true);
+    try {
+      const res = await api.put(`/supplier/orders/${rejectModalPO.MaDonDatHang}/reject`, {
+        LyDoTuChoi: trimmedReason,
+      });
+      toast.success(res.data?.message || 'Đã từ chối đơn đặt hàng');
+      setRejectModalPO(null);
+      setRejectReason('');
+      fetchSupplierOrders();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không thể từ chối đơn đặt hàng');
+    } finally {
+      setRejectSubmitting(false);
     }
   };
 
@@ -684,7 +740,7 @@ const SupplierOrdersPage = () => {
                 </div>
 
                 {/* Ghi chú & Chứng từ giao hàng (nếu có) */}
-                {(po.GhiChuAdmin || po.GhiChuNCC || po.SoHoaDonNCC || po.AnhHoaDonNCC) && (
+                {(po.GhiChuAdmin || po.GhiChuNCC || po.LyDoTuChoi || po.SoHoaDonNCC || po.AnhHoaDonNCC) && (
                   <div className="px-5 py-3.5 bg-slate-50/50 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     {po.GhiChuAdmin && (
                       <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
@@ -697,6 +753,13 @@ const SupplierOrdersPage = () => {
                       <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/70">
                         <p className="font-bold text-blue-800 mb-0.5">Ghi chú Nhà cung cấp:</p>
                         <p className="text-blue-900/90 leading-relaxed">{po.GhiChuNCC}</p>
+                      </div>
+                    )}
+
+                    {po.LyDoTuChoi && (
+                      <div className="md:col-span-2 p-3 rounded-xl bg-rose-50/80 border border-rose-200/80">
+                        <p className="font-bold text-rose-800 mb-0.5">Lý do từ chối đơn:</p>
+                        <p className="text-rose-900/90 leading-relaxed">{po.LyDoTuChoi}</p>
                       </div>
                     )}
 
@@ -728,8 +791,17 @@ const SupplierOrdersPage = () => {
                             }
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-600 hover:text-white font-semibold transition-colors cursor-pointer"
                           >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            Xem ảnh hóa đơn
+                            {isPdfDocumentUrl(po.AnhHoaDonNCC) ? (
+                              <>
+                                <FileText className="w-3.5 h-3.5" />
+                                Xem chứng từ PDF
+                              </>
+                            ) : (
+                              <>
+                                <ImageIcon className="w-3.5 h-3.5" />
+                                Xem ảnh hóa đơn
+                              </>
+                            )}
                           </button>
                         )}
                       </div>
@@ -770,19 +842,35 @@ const SupplierOrdersPage = () => {
                         Hoàn tất — Kho SmartZone đã kiểm đếm và nhập kho thành công.
                       </span>
                     )}
+                    {po.TrangThai === 'TuChoi' && (
+                      <span className="inline-flex items-center gap-1.5 text-rose-700 font-semibold">
+                        <XCircle className="w-4 h-4" />
+                        Đơn đặt hàng đã bị từ chối.
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {po.TrangThai === 'ChoNCCXacNhan' && (
-                      <button
-                        type="button"
-                        onClick={() => openConfirmModal(po)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        Xác nhận đơn
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openRejectModal(po)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-bold transition-all cursor-pointer"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          Từ chối đơn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openConfirmModal(po)}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Xác nhận đơn
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
 
                     {po.TrangThai === 'NCCDaXacNhan' && (
@@ -827,7 +915,7 @@ const SupplierOrdersPage = () => {
                   Xác nhận đơn đặt hàng {confirmModalPO.MaPO}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Bạn có thể giữ nguyên hoặc điều chỉnh đơn giá báo giá thực tế cho từng biến thể
+                  Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng
                 </p>
               </div>
               <button
@@ -841,6 +929,13 @@ const SupplierOrdersPage = () => {
 
             <form onSubmit={handleSubmitConfirm} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4">
+                <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="font-medium leading-relaxed">
+                    Lưu ý báo giá: <strong>Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng</strong> (không được nhập cao hơn đơn giá gốc trên PO).
+                  </p>
+                </div>
+
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead>
@@ -855,6 +950,8 @@ const SupplierOrdersPage = () => {
                       {(confirmModalPO.ChiTiet || []).map((item) => {
                         const val = confirmPrices[item.MaCT] ?? '';
                         const numVal = Number(val) || 0;
+                        const poOriginalPrice = Number(item.DonGiaNhap) || 0;
+                        const isOverOriginal = poOriginalPrice > 0 && numVal > poOriginalPrice;
                         const subTotal = numVal * (Number(item.SoLuongDat) || 0);
                         return (
                           <tr key={item.MaCT}>
@@ -870,20 +967,30 @@ const SupplierOrdersPage = () => {
                               {item.SoLuongDat}
                             </td>
                             <td className="py-3 px-4 text-right">
-                              <input
-                                type="number"
-                                min="1000"
-                                step="any"
-                                required
-                                value={val}
-                                onChange={(e) =>
-                                  setConfirmPrices((prev) => ({
-                                    ...prev,
-                                    [item.MaCT]: e.target.value,
-                                  }))
-                                }
-                                className="w-36 px-3 py-1.5 text-right text-sm font-semibold border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                              />
+                              <div className="inline-flex flex-col items-end gap-1">
+                                <input
+                                  type="number"
+                                  min={poOriginalPrice > 0 ? Math.min(1000, poOriginalPrice) : 1}
+                                  max={poOriginalPrice > 0 ? poOriginalPrice : undefined}
+                                  step="any"
+                                  required
+                                  value={val}
+                                  onChange={(e) =>
+                                    setConfirmPrices((prev) => ({
+                                      ...prev,
+                                      [item.MaCT]: e.target.value,
+                                    }))
+                                  }
+                                  className={`w-36 px-3 py-1.5 text-right text-sm font-semibold border rounded-lg focus:outline-none focus:ring-2 ${
+                                    isOverOriginal
+                                      ? 'border-rose-400 text-rose-700 focus:border-rose-500 focus:ring-rose-100'
+                                      : 'border-slate-300 focus:border-emerald-500 focus:ring-emerald-100'
+                                  }`}
+                                />
+                                <span className="text-[11px] text-slate-500">
+                                  Giá PO tối đa: <strong>{formatVND(poOriginalPrice)}</strong>
+                                </span>
+                              </div>
                             </td>
                             <td className="py-3 px-4 text-right font-bold text-emerald-700 whitespace-nowrap">
                               {formatVND(subTotal)}
@@ -938,6 +1045,90 @@ const SupplierOrdersPage = () => {
                     <CheckCircle2 className="w-4 h-4" />
                   )}
                   Xác nhận đơn hàng
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          MODAL 1B: TỪ CHỐI ĐƠN ĐẶT HÀNG
+         ════════════════════════════════════════════════════════════════════════ */}
+      {rejectModalPO && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-rose-50/70">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Từ chối đơn đặt hàng {rejectModalPO.MaPO}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Vui lòng nêu rõ lý do từ chối để bộ phận mua hàng SmartZone nắm thông tin
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !rejectSubmitting && setRejectModalPO(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReject}>
+              <div className="p-6 space-y-4">
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
+                  <p className="font-bold">
+                    Đơn {rejectModalPO.MaPO} · {rejectModalPO.SoMatHang} biến thể (
+                    {rejectModalPO.TongSoLuongDat} sản phẩm)
+                  </p>
+                  <p>
+                    Tổng giá trị dự kiến: <strong>{formatVND(rejectModalPO.TongGiaTri)}</strong>
+                  </p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Lý do từ chối đơn <span className="text-rose-500">*</span>
+                    </label>
+                    <span className="text-[11px] text-slate-400 font-medium">
+                      {rejectReason.length}/255
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    required
+                    maxLength={255}
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Ví dụ: Hết hàng biến thể yêu cầu, hoặc chưa thể đáp ứng tiến độ giao hàng..."
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={rejectSubmitting}
+                  onClick={() => setRejectModalPO(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={rejectSubmitting}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-sm disabled:opacity-60 cursor-pointer"
+                >
+                  {rejectSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <XCircle className="w-4 h-4" />
+                  )}
+                  Xác nhận từ chối
                 </button>
               </div>
             </form>
@@ -1183,57 +1374,75 @@ const SupplierOrdersPage = () => {
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
-          LIGHTBOX XEM ẢNH CHỨNG TỪ / HÓA ĐƠN
+          LIGHTBOX / MODAL XEM CHỨNG TỪ / HÓA ĐƠN (ẢNH HOẶC PDF)
          ════════════════════════════════════════════════════════════════════════ */}
-      {previewDocument && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs"
-          onClick={() => setPreviewDocument(null)}
-        >
+      {previewDocument && (() => {
+        const isPdf = isPdfDocumentUrl(previewDocument.url);
+        return (
           <div
-            className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs"
+            onClick={() => setPreviewDocument(null)}
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-extrabold text-slate-900">
-                  Chứng từ đơn {previewDocument.maPO}
-                </h4>
-                {previewDocument.soHoaDon && (
-                  <p className="text-xs text-slate-500">
-                    Số hóa đơn: <strong className="font-mono">{previewDocument.soHoaDon}</strong>
-                  </p>
+            <div
+              className={`bg-white rounded-2xl shadow-2xl w-full overflow-hidden ${
+                isPdf ? 'max-w-4xl' : 'max-w-3xl'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900">
+                    Chứng từ đơn {previewDocument.maPO}
+                  </h4>
+                  {previewDocument.soHoaDon && (
+                    <p className="text-xs text-slate-500">
+                      Số hóa đơn: <strong className="font-mono">{previewDocument.soHoaDon}</strong>
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={previewDocument.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Mở tab mới
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDocument(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+              <div className="p-4 bg-slate-100 flex flex-col items-center justify-center max-h-[80vh] overflow-auto">
+                {isPdf ? (
+                  <div className="w-full space-y-2">
+                    <iframe
+                      src={previewDocument.url}
+                      title={`Chứng từ PDF ${previewDocument.maPO}`}
+                      className="w-full h-[70vh] rounded-lg border border-slate-200 bg-white shadow-sm"
+                    />
+                    <p className="text-[11px] text-slate-500 text-center">
+                      Tệp chứng từ định dạng PDF — nếu trình duyệt không hiển thị trực tiếp, vui lòng bấm &ldquo;Mở tab mới&rdquo;.
+                    </p>
+                  </div>
+                ) : (
+                  <img
+                    src={previewDocument.url}
+                    alt={`Chứng từ ${previewDocument.maPO}`}
+                    className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-sm"
+                  />
                 )}
               </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href={previewDocument.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Mở tab mới
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDocument(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-            <div className="p-4 bg-slate-100 flex items-center justify-center max-h-[75vh] overflow-auto">
-              <img
-                src={previewDocument.url}
-                alt={`Chứng từ ${previewDocument.maPO}`}
-                className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-sm"
-              />
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
