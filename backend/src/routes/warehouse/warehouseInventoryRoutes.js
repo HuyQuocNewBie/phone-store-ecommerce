@@ -12,6 +12,9 @@ router.get('/variants', warehouseInventoryController.getWarehouseVariants);
 // GET /api/v1/warehouse/inventory/stock-list - Lấy danh sách biến thể và TonKho thực tế
 router.get('/stock-list', warehouseInventoryController.getWarehouseStockList);
 
+// GET /api/v1/warehouse/inventory/history - Lấy lịch sử biến động nhập/xuất kho theo biến thể SKU
+router.get('/history', warehouseInventoryController.getInventoryHistory);
+
 // GET /api/v1/warehouse/inventory/adjust-requests - Lấy danh sách phiếu báo lệch kho
 router.get('/adjust-requests', warehouseInventoryController.getAdjustRequests);
 

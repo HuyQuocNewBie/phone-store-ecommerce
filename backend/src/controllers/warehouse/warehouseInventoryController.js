@@ -1,5 +1,6 @@
 const { pool } = require('../../../config/db');
 const { pushNotification } = require('../../utils/notificationHelper');
+const { getInventoryHistory } = require('../admin/inventoryController');
 
 const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
 const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
@@ -1654,6 +1655,7 @@ const receivePurchaseOrder = async (req, res, next) => {
 module.exports = {
   getWarehouseVariants,
   getWarehouseStockList,
+  getInventoryHistory,
   getAdjustRequests,
   importInventory,
   createAdjustRequest,
