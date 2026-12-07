@@ -187,8 +187,11 @@ router.post('/proposals', uploadProposalImages, supplierController.createSupplie
 // GET /api/v1/supplier/orders — Danh sách đơn đặt hàng riêng của Nhà cung cấp
 router.get('/orders', supplierController.getSupplierOrders);
 
-// PUT /api/v1/supplier/orders/:id/confirm — Xác nhận đơn hàng & cập nhật báo giá thực tế
+// PUT /api/v1/supplier/orders/:id/confirm — Xác nhận đơn hàng & cập nhật báo giá thực tế (chỉ giữ nguyên hoặc giảm giá)
 router.put('/orders/:id/confirm', supplierController.confirmSupplierOrder);
+
+// PUT /api/v1/supplier/orders/:id/reject — Từ chối đơn hàng kèm lý do (ChoNCCXacNhan -> TuChoi)
+router.put('/orders/:id/reject', supplierController.rejectSupplierOrder);
 
 // PUT /api/v1/supplier/orders/:id/prepare — Chuyển trạng thái Đang chuẩn bị & vận chuyển tới kho
 router.put('/orders/:id/prepare', supplierController.prepareSupplierOrder);

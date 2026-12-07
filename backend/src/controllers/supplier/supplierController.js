@@ -234,6 +234,9 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
        po.GhiChuNCC,
        po.GhiChuAdmin,
        po.NgayTao,
+       po.NgayXacNhan,
+       po.NgayGiaoKho,
+       po.LyDoTuChoi,
        ncc.TenNhaCungCap AS TenNhaCungCap,
        ncc.MaSoThue AS MaSoThueNCC,
        ncc.NguoiLienHe AS NguoiLienHeNCC,
@@ -342,6 +345,9 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
     GhiChuNCC: row.GhiChuNCC || null,
     GhiChuAdmin: row.GhiChuAdmin || null,
     NgayTao: row.NgayTao,
+    NgayXacNhan: row.NgayXacNhan || null,
+    NgayGiaoKho: row.NgayGiaoKho || null,
+    LyDoTuChoi: row.LyDoTuChoi || null,
     SoMatHang: chiTiet.length,
     TongSoLuongDat: tongSoLuongDat,
     TongGiaTri: tongGiaTri,
@@ -387,6 +393,9 @@ const getSupplierOrders = async (req, res, next) => {
          po.GhiChuNCC,
          po.GhiChuAdmin,
          po.NgayTao,
+         po.NgayXacNhan,
+         po.NgayGiaoKho,
+         po.LyDoTuChoi,
          ncc.TenNhaCungCap AS TenNhaCungCap,
          ncc.MaSoThue AS MaSoThueNCC,
          ncc.NguoiLienHe AS NguoiLienHeNCC,
@@ -504,6 +513,9 @@ const getSupplierOrders = async (req, res, next) => {
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
         NgayTao: row.NgayTao,
+        NgayXacNhan: row.NgayXacNhan || null,
+        NgayGiaoKho: row.NgayGiaoKho || null,
+        LyDoTuChoi: row.LyDoTuChoi || null,
         SoMatHang: chiTiet.length,
         TongSoLuongDat: tongSoLuongDat,
         TongGiaTri: tongGiaTri,
@@ -518,7 +530,8 @@ const getSupplierOrders = async (req, res, next) => {
           String(po.MaDonDatHang).includes(rawSearch) ||
           (po.SoHoaDonNCC || '').toLowerCase().includes(rawSearch) ||
           (po.GhiChuAdmin || '').toLowerCase().includes(rawSearch) ||
-          (po.GhiChuNCC || '').toLowerCase().includes(rawSearch);
+          (po.GhiChuNCC || '').toLowerCase().includes(rawSearch) ||
+          (po.LyDoTuChoi || '').toLowerCase().includes(rawSearch);
 
         if (matchHeader) return true;
 
@@ -671,7 +684,16 @@ const confirmSupplierOrder = async (req, res, next) => {
           });
         }
 
-        if (Number(matchedDetail.DonGiaNhap) !== donGiaNhap) {
+        const originalPrice = Number(matchedDetail.DonGiaNhap);
+        if (donGiaNhap > originalPrice) {
+          await connection.rollback();
+          return res.status(400).json({
+            success: false,
+            message: `Dòng #${idx + 1}: Không được phép tăng đơn giá nhập (${formatCurrencyVND(donGiaNhap)}) cao hơn đơn giá trên PO ban đầu (${formatCurrencyVND(originalPrice)}). Chỉ cho phép giữ nguyên hoặc giảm giá chiết khấu.`
+          });
+        }
+
+        if (originalPrice !== donGiaNhap) {
           await connection.query(
             `UPDATE chitiet_dondathang_ncc
              SET DonGiaNhap = ?
@@ -686,7 +708,8 @@ const confirmSupplierOrder = async (req, res, next) => {
     await connection.query(
       `UPDATE dondathang_ncc
        SET TrangThai = 'NCCDaXacNhan',
-           GhiChuNCC = ?
+           GhiChuNCC = ?,
+           NgayXacNhan = NOW()
        WHERE MaDonDatHang = ? AND MaNhaCungCap = ?`,
       [ghiChuNCC, orderId, supplier.MaNhaCungCap]
     );
@@ -723,6 +746,100 @@ const confirmSupplierOrder = async (req, res, next) => {
     next(error);
   } finally {
     connection.release();
+  }
+};
+
+/**
+ * 2b. PUT /api/v1/supplier/orders/:id/reject
+ * Nhà cung cấp từ chối đơn đặt hàng đang ở trạng thái ChoNCCXacNhan:
+ * - Bắt buộc nhập lý do từ chối (LyDoTuChoi)
+ * - Chuyển trạng thái từ ChoNCCXacNhan -> TuChoi và lưu LyDoTuChoi
+ * - Gửi thông báo về Admin (vaiTroNhan: 1)
+ */
+const rejectSupplierOrder = async (req, res, next) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đơn đặt hàng không hợp lệ'
+      });
+    }
+
+    const { supplier, errorStatus, errorMessage } = await resolveSupplierContext(req);
+    if (!supplier) {
+      return res.status(errorStatus).json({
+        success: false,
+        message: errorMessage
+      });
+    }
+
+    const rawReason = req.body?.LyDoTuChoi ?? req.body?.lyDoTuChoi ?? '';
+    const lyDoTuChoi = String(rawReason || '').trim();
+
+    if (!lyDoTuChoi) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do từ chối đơn đặt hàng (LyDoTuChoi)'
+      });
+    }
+
+    if (lyDoTuChoi.length > 255) {
+      return res.status(400).json({
+        success: false,
+        message: 'Lý do từ chối không được vượt quá 255 ký tự'
+      });
+    }
+
+    const [poRows] = await pool.query(
+      `SELECT MaDonDatHang, MaNhaCungCap, TrangThai
+       FROM dondathang_ncc
+       WHERE MaDonDatHang = ? AND MaNhaCungCap = ?
+       LIMIT 1`,
+      [orderId, supplier.MaNhaCungCap]
+    );
+
+    if (poRows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn đặt hàng hoặc đơn không thuộc Nhà cung cấp của bạn'
+      });
+    }
+
+    const po = poRows[0];
+    if (po.TrangThai !== 'ChoNCCXacNhan') {
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể từ chối đơn ở trạng thái 'ChoNCCXacNhan' (trạng thái hiện tại: ${po.TrangThai})`
+      });
+    }
+
+    await pool.query(
+      `UPDATE dondathang_ncc
+       SET TrangThai = 'TuChoi',
+           LyDoTuChoi = ?
+       WHERE MaDonDatHang = ? AND MaNhaCungCap = ?`,
+      [lyDoTuChoi, orderId, supplier.MaNhaCungCap]
+    );
+
+    const updatedOrder = await fetchFormattedSupplierOrder(orderId, supplier.MaNhaCungCap);
+    const poCode = formatPOCode(orderId);
+
+    await pushNotification({
+      vaiTroNhan: 1,
+      tieuDe: `${supplier.TenNhaCungCap} đã từ chối đơn ${poCode}`,
+      noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} đã từ chối đơn đặt hàng ${poCode}. Lý do: ${lyDoTuChoi}`,
+      loaiThongBao: 'KhoVan',
+      lienKet: '/admin/purchase-orders'
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã từ chối đơn đặt hàng ${poCode}`,
+      data: updatedOrder
+    });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -791,6 +908,23 @@ const prepareSupplierOrder = async (req, res, next) => {
 
     const updatedOrder = await fetchFormattedSupplierOrder(orderId, supplier.MaNhaCungCap);
     const poCode = formatPOCode(orderId);
+
+    await Promise.all([
+      pushNotification({
+        vaiTroNhan: 1,
+        tieuDe: `${supplier.TenNhaCungCap} đang giao đơn ${poCode} tới kho`,
+        noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} đã chuẩn bị xong và đang vận chuyển đơn ${poCode} (${updatedOrder?.SoMatHang || 0} biến thể, tổng ${updatedOrder?.TongSoLuongDat || 0} sản phẩm) tới kho SmartZone.${nextNote ? ` Ghi chú NCC: ${nextNote}` : ''}`,
+        loaiThongBao: 'KhoVan',
+        lienKet: '/admin/purchase-orders'
+      }),
+      pushNotification({
+        vaiTroNhan: 3,
+        tieuDe: `Đơn nhập ${poCode} đang trên đường giao tới kho — ${supplier.TenNhaCungCap}`,
+        noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} đang vận chuyển đơn ${poCode} (${updatedOrder?.SoMatHang || 0} biến thể, tổng ${updatedOrder?.TongSoLuongDat || 0} sản phẩm) tới kho SmartZone. Vui lòng chuẩn bị tiếp nhận hàng.${nextNote ? ` Ghi chú NCC: ${nextNote}` : ''}`,
+        loaiThongBao: 'KhoVan',
+        lienKet: '/warehouse/inventory'
+      })
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -896,7 +1030,8 @@ const deliverSupplierOrder = async (req, res, next) => {
        SET TrangThai = 'NCCDaGiaoKho',
            SoHoaDonNCC = ?,
            AnhHoaDonNCC = ?,
-           GhiChuNCC = ?
+           GhiChuNCC = ?,
+           NgayGiaoKho = NOW()
        WHERE MaDonDatHang = ? AND MaNhaCungCap = ?`,
       [soHoaDonNCC, anhHoaDonNCC, nextNote, orderId, supplier.MaNhaCungCap]
     );
@@ -1757,6 +1892,7 @@ const createSupplierProposals = async (req, res, next) => {
 module.exports = {
   getSupplierOrders,
   confirmSupplierOrder,
+  rejectSupplierOrder,
   prepareSupplierOrder,
   deliverSupplierOrder,
   getSupplierCatalog,
