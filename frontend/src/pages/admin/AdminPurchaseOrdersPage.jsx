@@ -228,14 +228,14 @@ const AdminPurchaseOrdersPage = () => {
     });
   };
 
-  const handleNavigateCreateForSupplierLowStock = (supplierId) => {
-    navigate('/admin/purchase-orders/new', {
-      state: { presetSupplierLowStockId: supplierId },
-    });
+  const handleNavigateCreateForManufacturerLowStock = (manufacturerId) => {
+    navigate(
+      `/admin/purchase-orders/new?manufacturerId=${encodeURIComponent(manufacturerId)}`
+    );
   };
 
-  // Nhóm số lượng biến thể sắp hết theo từng NCC để hiện nút đặt nhanh
-  const lowStockBySupplier = useMemo(() => {
+  // Nhóm số lượng biến thể sắp hết theo từng hãng sản xuất để hiện nút đặt nhanh
+  const lowStockByManufacturer = useMemo(() => {
     const map = new Map();
     for (const v of variants) {
       if (!v.CanhBaoTonThap || !v.MaNhaSanXuat) continue;
@@ -380,11 +380,11 @@ const AdminPurchaseOrdersPage = () => {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {lowStockBySupplier.map((grp) => (
+            {lowStockByManufacturer.map((grp) => (
               <button
                 key={grp.MaNhaSanXuat}
                 type="button"
-                onClick={() => handleNavigateCreateForSupplierLowStock(grp.MaNhaSanXuat)}
+                onClick={() => handleNavigateCreateForManufacturerLowStock(grp.MaNhaSanXuat)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition-colors shadow-sm cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />

@@ -44,12 +44,38 @@ const UserEditPage = () => {
   const [soDienThoai, setSoDienThoai] = useState('');
   const [diaChi, setDiaChi] = useState('');
   const [maVaiTro, setMaVaiTro] = useState(2);
+  const [maNhaCungCap, setMaNhaCungCap] = useState('');
+
+  // Danh sách Nhà cung cấp (dùng khi chọn vai trò Nhà cung cấp - MaVaiTro === 4)
+  const [suppliers, setSuppliers] = useState([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(false);
 
   // State lỗi validate theo từng trường
   const [errors, setErrors] = useState({});
 
   // Kiểm tra nếu tài khoản đang sửa chính là Admin đang đăng nhập (Tránh tự hạ quyền)
   const isSelf = currentUser && Number(currentUser.MaNguoiDung) === Number(id);
+
+  // Tải danh sách Công ty Nhà cung cấp từ /api/v1/admin/suppliers
+  useEffect(() => {
+    const fetchSuppliers = async () => {
+      try {
+        setLoadingSuppliers(true);
+        const res = await api.get('/admin/suppliers');
+        setSuppliers(Array.isArray(res.data?.data) ? res.data.data : []);
+      } catch (err) {
+        console.error('Lỗi khi tải danh sách nhà cung cấp:', err);
+        toast.error(
+          err.response?.data?.message || 'Không thể tải danh sách Công ty Nhà cung cấp',
+          { id: 'suppliers-fetch-error' }
+        );
+      } finally {
+        setLoadingSuppliers(false);
+      }
+    };
+
+    fetchSuppliers();
+  }, []);
 
   // Tải thông tin chi tiết người dùng
   useEffect(() => {
@@ -74,6 +100,7 @@ const UserEditPage = () => {
           setSoDienThoai(u.SoDienThoai || '');
           setDiaChi(u.DiaChi || '');
           setMaVaiTro(u.MaVaiTro || 2);
+          setMaNhaCungCap(u.MaNhaCungCap ? String(u.MaNhaCungCap) : '');
         } else {
           toast.error('Người dùng không tồn tại hoặc đã bị xóa!', { id: 'user-not-found' });
           navigate('/admin/users');
@@ -121,8 +148,26 @@ const UserEditPage = () => {
       newErrors.soDienThoai = 'Số điện thoại không đúng chuẩn Việt Nam (Vd: 0987654321 hoặc +84987654321)';
     }
 
+    // 4. Validate Công ty Nhà cung cấp khi vai trò là Nhà cung cấp (MaVaiTro === 4)
+    const effectiveRole = isSelf ? 1 : Number(maVaiTro);
+    if (effectiveRole === 4) {
+      const parsedSupplierId = Number(maNhaCungCap);
+      if (!maNhaCungCap || !Number.isInteger(parsedSupplierId) || parsedSupplierId <= 0) {
+        newErrors.maNhaCungCap = 'Vui lòng chọn Công ty Nhà cung cấp';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  // Chọn vai trò & xóa lỗi NCC nếu chuyển sang vai trò khác
+  const handleSelectRole = (nextRole) => {
+    if (isSelf) return;
+    setMaVaiTro(nextRole);
+    if (nextRole !== 4 && errors.maNhaCungCap) {
+      setErrors((prev) => ({ ...prev, maNhaCungCap: null }));
+    }
   };
 
   // Submit Form cập nhật
@@ -133,10 +178,12 @@ const UserEditPage = () => {
       return;
     }
 
+    const effectiveRole = isSelf ? 1 : Number(maVaiTro);
     const payload = {
       TaiKhoan: taiKhoan.trim(),
       Email: email.trim(),
-      MaVaiTro: isSelf ? 1 : Number(maVaiTro), // Giữ nguyên vai trò Admin nếu tự sửa chính mình
+      MaVaiTro: effectiveRole, // Giữ nguyên vai trò Admin nếu tự sửa chính mình
+      MaNhaCungCap: effectiveRole === 4 ? Number(maNhaCungCap) : null,
       SoDienThoai: soDienThoai.trim(),
       DiaChi: diaChi.trim(),
     };
@@ -294,6 +341,17 @@ const UserEditPage = () => {
                 </span>
               )}
             </div>
+
+            {Number(maVaiTro) === 4 && (
+              <div className="w-full mb-3 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                <span className="truncate">
+                  {suppliers.find((s) => Number(s.MaNhaCungCap) === Number(maNhaCungCap))?.TenNhaCungCap ||
+                    userData?.TenNhaCungCap ||
+                    'Chưa chọn Công ty NCC'}
+                </span>
+              </div>
+            )}
 
             {isSelf && (
               <div className="w-full p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-medium flex items-center justify-center gap-2">
@@ -506,7 +564,7 @@ const UserEditPage = () => {
                   name="MaVaiTro"
                   disabled={isSelf}
                   checked={Number(maVaiTro) === 1}
-                  onChange={() => !isSelf && setMaVaiTro(1)}
+                  onChange={() => handleSelectRole(1)}
                   className="mt-1 text-purple-600 focus:ring-purple-500"
                 />
                 <div>
@@ -535,7 +593,7 @@ const UserEditPage = () => {
                   name="MaVaiTro"
                   disabled={isSelf}
                   checked={Number(maVaiTro) === 3}
-                  onChange={() => !isSelf && setMaVaiTro(3)}
+                  onChange={() => handleSelectRole(3)}
                   className="mt-1 text-amber-600 focus:ring-amber-500"
                 />
                 <div>
@@ -564,7 +622,7 @@ const UserEditPage = () => {
                   name="MaVaiTro"
                   disabled={isSelf}
                   checked={Number(maVaiTro) === 2}
-                  onChange={() => !isSelf && setMaVaiTro(2)}
+                  onChange={() => handleSelectRole(2)}
                   className="mt-1 text-sky-600 focus:ring-sky-500"
                 />
                 <div>
@@ -593,7 +651,7 @@ const UserEditPage = () => {
                   name="MaVaiTro"
                   disabled={isSelf}
                   checked={Number(maVaiTro) === 4}
-                  onChange={() => !isSelf && setMaVaiTro(4)}
+                  onChange={() => handleSelectRole(4)}
                   className="mt-1 text-emerald-600 focus:ring-emerald-500"
                 />
                 <div>
@@ -622,7 +680,7 @@ const UserEditPage = () => {
                   name="MaVaiTro"
                   disabled={isSelf}
                   checked={Number(maVaiTro) === 5}
-                  onChange={() => !isSelf && setMaVaiTro(5)}
+                  onChange={() => handleSelectRole(5)}
                   className="mt-1 text-orange-600 focus:ring-orange-500"
                 />
                 <div>
@@ -636,6 +694,77 @@ const UserEditPage = () => {
                 </div>
               </label>
             </div>
+
+            {/* Dropdown bắt buộc chọn Công ty Nhà cung cấp khi vai trò là Nhà cung cấp (MaVaiTro === 4) */}
+            {!isSelf && Number(maVaiTro) === 4 && (
+              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label
+                    htmlFor="user-supplier-select"
+                    className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-2"
+                  >
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    Công ty Nhà cung cấp <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
+                    Bắt buộc với tài khoản NCC
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-emerald-600">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <select
+                    id="user-supplier-select"
+                    value={maNhaCungCap}
+                    onChange={(e) => {
+                      setMaNhaCungCap(e.target.value);
+                      if (errors.maNhaCungCap) {
+                        setErrors((prev) => ({ ...prev, maNhaCungCap: null }));
+                      }
+                    }}
+                    disabled={loadingSuppliers || isSubmitting}
+                    required
+                    className={`w-full pl-10 pr-4 py-2.5 bg-white border ${
+                      errors.maNhaCungCap
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500/20'
+                    } rounded-xl text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 transition-all shadow-xs disabled:bg-slate-50`}
+                  >
+                    <option value="">
+                      {loadingSuppliers
+                        ? 'Đang tải danh sách Công ty Nhà cung cấp...'
+                        : '-- Chọn Công ty Nhà cung cấp --'}
+                    </option>
+                    {suppliers.map((s) => (
+                      <option key={s.MaNhaCungCap} value={s.MaNhaCungCap}>
+                        {s.TenNhaCungCap}
+                        {Number(s.TrangThai) === 0 ? ' (Ngừng hợp tác)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {errors.maNhaCungCap ? (
+                  <p className="text-xs text-rose-600 font-medium flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {errors.maNhaCungCap}
+                  </p>
+                ) : (
+                  <p className="text-xs text-emerald-800/80">
+                    Tài khoản này sẽ được gắn với đối tác được chọn để nhận thông báo và xử lý đơn đặt hàng (PO) trên cổng Nhà cung cấp.
+                  </p>
+                )}
+
+                {!loadingSuppliers && suppliers.length === 0 && (
+                  <p className="text-xs text-amber-700 font-medium flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    Chưa có Nhà cung cấp nào trong hệ thống. Vui lòng tạo Nhà cung cấp trước khi gán vai trò này.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </form>

@@ -38,6 +38,20 @@ const isVariantSuppliedBy = (variant, supplierId) => {
   return supplierIds.includes(sid);
 };
 
+const doesSupplierDistributeManufacturer = (supplier, manufacturerId) => {
+  const mfgId = Number(manufacturerId);
+  if (!supplier || !Number.isInteger(mfgId) || mfgId <= 0) return false;
+
+  const ids = Array.isArray(supplier.manufacturerIds)
+    ? supplier.manufacturerIds
+    : Array.isArray(supplier.brandIds)
+      ? supplier.brandIds
+      : Array.isArray(supplier.NhaSanXuatPhanPhoi)
+        ? supplier.NhaSanXuatPhanPhoi.map((b) => b.MaNhaSanXuat)
+        : [];
+  return ids.some((id) => Number(id) === mfgId);
+};
+
 const getSupplierQuoteInfo = (variant, supplierId) => {
   if (!variant || !supplierId) return null;
   const sid = Number(supplierId);
@@ -109,6 +123,7 @@ const AdminPurchaseOrderCreatePage = () => {
   const [formItems, setFormItems] = useState([]); // [{ MaBienThe, SoLuongDat, DonGiaNhap, variant }]
   const [onlySupplierVariants, setOnlySupplierVariants] = useState(true);
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [filterManufacturerId, setFilterManufacturerId] = useState('');
   const [variantSearch, setVariantSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -171,25 +186,96 @@ const AdminPurchaseOrderCreatePage = () => {
       setLowStockThreshold(threshold);
 
       const presetContextKey = `${location.key || 'default'}|${location.search}`;
-      // Áp dụng preset từ URL query (?supplierId=...&skuId=...) hoặc router state
+      // Áp dụng preset từ URL query (?supplierId=...&skuId=... hoặc ?manufacturerId=...) hoặc router state
       if (presetAppliedKeyRef.current !== presetContextKey) {
         presetAppliedKeyRef.current = presetContextKey;
         const searchParams = new URLSearchParams(location.search);
         const rawSupplierParam =
           searchParams.get('supplierId') ?? searchParams.get('maNhaCungCap');
+        const rawManufacturerParam =
+          searchParams.get('manufacturerId') ?? searchParams.get('maNhaSanXuat');
         const rawSkuParam =
           searchParams.get('skuId') ?? searchParams.get('maBienThe');
         const parsedSupplierId = Number(rawSupplierParam);
+        const parsedManufacturerId = Number(rawManufacturerParam);
         const parsedSkuId = Number(rawSkuParam);
         const querySupplierId =
           Number.isInteger(parsedSupplierId) && parsedSupplierId > 0
             ? parsedSupplierId
             : null;
+        const queryManufacturerId =
+          Number.isInteger(parsedManufacturerId) && parsedManufacturerId > 0
+            ? parsedManufacturerId
+            : null;
         const querySkuId =
           Number.isInteger(parsedSkuId) && parsedSkuId > 0 ? parsedSkuId : null;
         const navState = location.state || {};
 
-        if (querySupplierId || querySkuId) {
+        if (queryManufacturerId && !querySkuId) {
+          const mfgVariant = loadedVariants.find(
+            (v) => Number(v.MaNhaSanXuat) === queryManufacturerId && v.TenNhaSanXuat
+          );
+          let mfgName = mfgVariant?.TenNhaSanXuat || '';
+          if (!mfgName) {
+            for (const s of loadedSuppliers) {
+              const foundBrand = (s.NhaSanXuatPhanPhoi || []).find(
+                (b) => Number(b.MaNhaSanXuat) === queryManufacturerId
+              );
+              if (foundBrand?.TenNhaSanXuat) {
+                mfgName = foundBrand.TenNhaSanXuat;
+                break;
+              }
+            }
+          }
+
+          const matchedSupplier = querySupplierId
+            ? loadedSuppliers.find(
+                (s) => Number(s.MaNhaCungCap) === querySupplierId
+              ) || null
+            : loadedSuppliers.find((s) =>
+                doesSupplierDistributeManufacturer(s, queryManufacturerId)
+              ) || null;
+
+          if (querySupplierId && !matchedSupplier) {
+            toast.error(
+              `Không tìm thấy Nhà cung cấp #${querySupplierId} đang hợp tác`
+            );
+          } else if (!querySupplierId && !matchedSupplier) {
+            toast.error(
+              `Hiện chưa có Nhà cung cấp nào đang hợp tác phân phối hãng ${
+                mfgName || `#${queryManufacturerId}`
+              }`
+            );
+          }
+
+          const resolvedSupplierId = matchedSupplier
+            ? String(matchedSupplier.MaNhaCungCap)
+            : '';
+
+          const matchingLowStock = resolvedSupplierId
+            ? loadedVariants.filter(
+                (v) =>
+                  v.CanhBaoTonThap &&
+                  Number(v.MaNhaSanXuat) === queryManufacturerId &&
+                  isVariantSuppliedBy(v, resolvedSupplierId)
+              )
+            : [];
+
+          setFormSupplierId(resolvedSupplierId);
+          setFilterManufacturerId(String(queryManufacturerId));
+          setOnlySupplierVariants(true);
+          setOnlyLowStock(true);
+          setFormNote(
+            mfgName
+              ? `Đặt nhập bổ sung các biến thể sắp hết hàng hãng ${mfgName}`
+              : 'Đặt nhập bổ sung các biến thể dưới mức tồn tối thiểu'
+          );
+          setFormItems(
+            matchingLowStock.map((v) =>
+              buildDraftItem(v, resolvedSupplierId, threshold)
+            )
+          );
+        } else if (querySupplierId || querySkuId) {
           const matchedSupplier = querySupplierId
             ? loadedSuppliers.find(
                 (s) => Number(s.MaNhaCungCap) === querySupplierId
@@ -225,6 +311,10 @@ const AdminPurchaseOrderCreatePage = () => {
           }
 
           setFormSupplierId(resolvedSupplierId);
+          setFilterManufacturerId(
+            queryManufacturerId ? String(queryManufacturerId) : ''
+          );
+          setOnlyLowStock(false);
 
           if (matchedVariant) {
             const draftItem = buildDraftItem(
@@ -274,32 +364,30 @@ const AdminPurchaseOrderCreatePage = () => {
               : '';
 
           setFormSupplierId(autoSupplierId);
+          setFilterManufacturerId('');
+          setOnlyLowStock(false);
           setFormNote(`Đặt nhập bổ sung tồn kho cho SKU ${matchedVariant.MaSKU}`);
           setFormItems([buildDraftItem(matchedVariant, autoSupplierId, threshold)]);
           setOnlySupplierVariants(true);
         } else if (navState.presetSupplierLowStockId) {
-          const presetIdNum = Number(navState.presetSupplierLowStockId);
-          const matchedSupplier =
-            loadedSuppliers.find(
-              (s) => Number(s.MaNhaCungCap) === presetIdNum
-            ) ||
-            loadedSuppliers.find(
-              (s) =>
-                Array.isArray(s.brandIds) &&
-                s.brandIds.some((bid) => Number(bid) === presetIdNum)
-            );
+          const presetSupplierIdNum = Number(navState.presetSupplierLowStockId);
+          const matchedSupplier = loadedSuppliers.find(
+            (s) => Number(s.MaNhaCungCap) === presetSupplierIdNum
+          );
           const resolvedSupplierId = matchedSupplier
             ? String(matchedSupplier.MaNhaCungCap)
             : '';
-          const matchingLowStock = loadedVariants.filter(
-            (v) =>
-              v.CanhBaoTonThap &&
-              (resolvedSupplierId
-                ? isVariantSuppliedBy(v, resolvedSupplierId)
-                : Number(v.MaNhaSanXuat) === presetIdNum)
-          );
+          const matchingLowStock = resolvedSupplierId
+            ? loadedVariants.filter(
+                (v) =>
+                  v.CanhBaoTonThap &&
+                  isVariantSuppliedBy(v, resolvedSupplierId)
+              )
+            : [];
 
           setFormSupplierId(resolvedSupplierId);
+          setFilterManufacturerId('');
+          setOnlyLowStock(true);
           setFormNote('Đặt nhập bổ sung các biến thể dưới mức tồn tối thiểu');
           setFormItems(
             matchingLowStock.map((v) =>
@@ -307,8 +395,12 @@ const AdminPurchaseOrderCreatePage = () => {
             )
           );
           setOnlySupplierVariants(true);
-        } else if (loadedSuppliers.length === 1) {
-          setFormSupplierId(String(loadedSuppliers[0].MaNhaCungCap));
+        } else {
+          setFilterManufacturerId('');
+          setOnlyLowStock(false);
+          if (loadedSuppliers.length === 1) {
+            setFormSupplierId(String(loadedSuppliers[0].MaNhaCungCap));
+          }
         }
       }
     } catch (err) {
@@ -367,6 +459,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
       setFormSupplierId(nextSupplierId);
       setOnlySupplierVariants(true);
+      setFilterManufacturerId('');
       if (clearCart) {
         setFormItems([]);
       }
@@ -433,11 +526,30 @@ const AdminPurchaseOrderCreatePage = () => {
     await applySupplierChange(targetId, { clearCart: true });
   };
 
+  const filterManufacturerName = useMemo(() => {
+    if (!filterManufacturerId) return '';
+    const targetId = Number(filterManufacturerId);
+    const fromVariant = variants.find(
+      (v) => Number(v.MaNhaSanXuat) === targetId && v.TenNhaSanXuat
+    );
+    if (fromVariant) return fromVariant.TenNhaSanXuat;
+    for (const s of suppliers) {
+      const found = (s.NhaSanXuatPhanPhoi || []).find(
+        (b) => Number(b.MaNhaSanXuat) === targetId
+      );
+      if (found?.TenNhaSanXuat) return found.TenNhaSanXuat;
+    }
+    return `Hãng #${targetId}`;
+  }, [filterManufacturerId, variants, suppliers]);
+
   // ── Danh sách biến thể SKU ở cột trái (bao gồm cả sản phẩm Ngừng bán & Tồn kho = 0) ──
   const candidateVariants = useMemo(() => {
     if (!selectedSupplierId) return [];
 
     const supplierIdNum = Number(selectedSupplierId);
+    const manufacturerIdNum = filterManufacturerId
+      ? Number(filterManufacturerId)
+      : null;
     const q = variantSearch.trim().toLowerCase();
     const selectedIds = new Set(formItems.map((i) => Number(i.MaBienThe)));
 
@@ -450,6 +562,12 @@ const AdminPurchaseOrderCreatePage = () => {
           if (!skuSupplierIds.includes(supplierIdNum)) {
             return false;
           }
+        }
+        if (
+          manufacturerIdNum &&
+          Number(sku.MaNhaSanXuat) !== manufacturerIdNum
+        ) {
+          return false;
         }
         if (onlyLowStock && !sku.CanhBaoTonThap) return false;
         if (q) {
@@ -479,6 +597,7 @@ const AdminPurchaseOrderCreatePage = () => {
     variants,
     onlySupplierVariants,
     selectedSupplierId,
+    filterManufacturerId,
     onlyLowStock,
     variantSearch,
     formItems,
@@ -516,7 +635,11 @@ const AdminPurchaseOrderCreatePage = () => {
       return;
     }
     const candidates = variants.filter(
-      (v) => v.CanhBaoTonThap && isVariantSuppliedBy(v, selectedSupplierId)
+      (v) =>
+        v.CanhBaoTonThap &&
+        isVariantSuppliedBy(v, selectedSupplierId) &&
+        (!filterManufacturerId ||
+          Number(v.MaNhaSanXuat) === Number(filterManufacturerId))
     );
     if (candidates.length === 0) {
       toast('Nhà cung cấp này hiện không có biến thể nào dưới mức tồn tối thiểu', {
@@ -861,6 +984,19 @@ const AdminPurchaseOrderCreatePage = () => {
                       />
                       Chỉ SKU sắp hết (≤ {lowStockThreshold})
                     </label>
+                    {filterManufacturerId && (
+                      <label className="inline-flex items-center gap-2 text-blue-700 font-medium cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(filterManufacturerId)}
+                          onChange={(e) => {
+                            if (!e.target.checked) setFilterManufacturerId('');
+                          }}
+                          className="rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        Chỉ hãng {filterManufacturerName}
+                      </label>
+                    )}
                   </div>
                 </>
               )}
