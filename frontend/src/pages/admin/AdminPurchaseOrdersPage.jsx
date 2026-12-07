@@ -1067,6 +1067,46 @@ const AdminPurchaseOrdersPage = () => {
 
             {/* Body */}
             <div className="p-6 overflow-y-auto space-y-5">
+              {/* Tiến độ đơn PO */}
+              {(() => {
+                const rejected = selectedPO.TrangThai === 'TuChoi';
+                const steps = [
+                  { label: 'Tạo đơn', time: selectedPO.NgayTao },
+                  { label: 'NCC xác nhận', time: selectedPO.NgayXacNhan },
+                  { label: 'NCC giao kho', time: selectedPO.NgayGiaoKho },
+                ];
+                return (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                      Tiến độ đơn hàng
+                    </p>
+                    <div className="grid grid-cols-3 gap-3">
+                      {steps.map((s, idx) => {
+                        const done = !!s.time;
+                        return (
+                          <div key={idx} className="flex flex-col items-center text-center gap-1">
+                            <span
+                              className={`w-3 h-3 rounded-full ${
+                                done ? 'bg-emerald-500' : 'bg-slate-300'
+                              }`}
+                            />
+                            <span className="text-xs font-semibold text-slate-700">{s.label}</span>
+                            <span className="text-[11px] text-slate-500">
+                              {done ? formatDateTime(s.time) : 'Chưa có'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {rejected && (
+                      <p className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                        <strong>Đơn bị từ chối/hủy.</strong> Lý do: {selectedPO.LyDoTuChoi || 'Không có'}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Thông tin NCC & Ghi chú */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">

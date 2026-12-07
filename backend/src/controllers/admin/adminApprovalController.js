@@ -1261,6 +1261,13 @@ const approveInventoryImport = async (req, res, next) => {
       });
     }
 
+    if (hanhDong === 'Reject' && !String(trimmedLyDoTuChoi || '').trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do từ chối phiếu nhập kho'
+      });
+    }
+
     await ensureImportRejectReasonColumn(pool);
 
     connection = await pool.getConnection();
@@ -1806,6 +1813,9 @@ const getImportReceipts = async (req, res, next) => {
          po.GhiChuNCC AS PO_GhiChuNCC,
          po.GhiChuAdmin AS PO_GhiChuAdmin,
          po.NgayTao AS PO_NgayTao,
+         po.NgayXacNhan AS PO_NgayXacNhan,
+         po.NgayGiaoKho AS PO_NgayGiaoKho,
+         po.LyDoTuChoi AS PO_LyDoTuChoi,
          u_po.TaiKhoan AS PO_TenAdminTao,
          ncc_po.TenNhaCungCap AS PO_TenNhaCungCap,
          ncc_po.SoDienThoai AS PO_SoDienThoaiNCC,
@@ -2006,6 +2016,9 @@ const getImportReceipts = async (req, res, next) => {
           GhiChuNCC: r.PO_GhiChuNCC || null,
           GhiChuAdmin: r.PO_GhiChuAdmin || null,
           NgayTao: r.PO_NgayTao || null,
+          NgayXacNhan: r.PO_NgayXacNhan || null,
+          NgayGiaoKho: r.PO_NgayGiaoKho || null,
+          LyDoTuChoi: r.PO_LyDoTuChoi || null,
           TenAdminTao: r.PO_TenAdminTao || 'Admin',
           TongSoLuongDat: tongSoLuongDat,
           TongSoLuongThucNhan: tongSoLuongThucNhan,

@@ -28,7 +28,13 @@ router.get('/incoming-purchase-orders', warehouseInventoryController.getIncoming
 router.post('/purchase-orders/:id/receive', warehouseInventoryController.receivePurchaseOrder);
 
 // POST /api/v1/warehouse/inventory/import - Nhập kho theo biến thể (tạo phiếu chờ duyệt)
-router.post('/import', warehouseInventoryController.importInventory);
+// ĐÃ KHÓA: nhập kho tự do ngoài luồng PO. Chỉ nhập kho qua đơn PO (/purchase-orders/:id/receive).
+router.post('/import', (req, res) =>
+  res.status(410).json({
+    success: false,
+    message: 'API nhập kho tự do đã bị khóa. Vui lòng nhập kho thông qua đơn đặt hàng PO.'
+  })
+);
 
 // POST /api/v1/warehouse/inventory/adjust-request - Lập phiếu đề nghị điều chỉnh lệch kho theo biến thể
 router.post('/adjust-request', warehouseInventoryController.createAdjustRequest);

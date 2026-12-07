@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const userController = require('../../controllers/admin/userController');
 
+// POST /api/v1/admin/users (đã được bảo vệ bởi verifyRole Admin tại admin/index.js)
+router.post('/', userController.createUser);
+
 // GET /api/v1/admin/users
 router.get('/', userController.getAllUsers);
 

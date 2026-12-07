@@ -613,6 +613,16 @@ const SupplierOrdersPage = () => {
                     <span className="text-xs text-slate-500 font-medium">
                       Ngày tạo: <strong className="text-slate-700">{formatDateTime(po.NgayTao)}</strong>
                     </span>
+                    {po.NgayXacNhan && (
+                      <span className="text-xs text-slate-500 font-medium">
+                        · Xác nhận: <strong className="text-slate-700">{formatDateTime(po.NgayXacNhan)}</strong>
+                      </span>
+                    )}
+                    {po.NgayGiaoKho && (
+                      <span className="text-xs text-slate-500 font-medium">
+                        · Giao kho: <strong className="text-slate-700">{formatDateTime(po.NgayGiaoKho)}</strong>
+                      </span>
+                    )}
                     {po.TenAdminTao && (
                       <span className="text-xs text-slate-500 hidden sm:inline">
                         · Người đặt: <strong className="text-slate-700">{po.TenAdminTao}</strong>

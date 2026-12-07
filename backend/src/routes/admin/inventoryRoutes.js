@@ -13,6 +13,12 @@ router.get('/stock-list', inventoryController.getStockList);
 router.get('/history', inventoryController.getInventoryHistory);
 
 // 2. POST /api/v1/admin/inventory/import - Tạo phiếu nhập kho mới
-router.post('/import', inventoryController.createImportReceipt);
+// ĐÃ KHÓA: nhập kho tự do ngoài luồng PO. Chỉ nhập kho qua đơn PO.
+router.post('/import', (req, res) =>
+  res.status(410).json({
+    success: false,
+    message: 'API nhập kho tự do đã bị khóa. Vui lòng nhập kho thông qua đơn đặt hàng PO.'
+  })
+);
 
 module.exports = router;

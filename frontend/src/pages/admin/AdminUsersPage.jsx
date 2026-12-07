@@ -116,6 +116,15 @@ const AdminUsersPage = () => {
       return;
     }
 
+    // Role 4 (Nhà cung cấp) cần chọn công ty NCC -> chuyển sang trang chỉnh sửa
+    if (newRoleId === 4) {
+      toast('Vui lòng chọn Công ty Nhà cung cấp cho tài khoản này', {
+        id: 'supplier-role-redirect',
+      });
+      navigate(`/admin/users/${targetUser.MaNguoiDung}/edit`);
+      return;
+    }
+
     setUpdatingRoleId(targetUser.MaNguoiDung);
     try {
       const res = await api.put(`/admin/users/${targetUser.MaNguoiDung}/role`, {
