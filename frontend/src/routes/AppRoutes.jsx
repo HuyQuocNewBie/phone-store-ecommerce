@@ -207,7 +207,11 @@ const AppRoutes = () => {
       >
         <Route index element={<Navigate to="fulfillment" replace />} />
         <Route path="fulfillment" element={<WarehouseFulfillmentPage />} />
-        <Route path="inventory" element={<WarehouseInventoryPage />} />
+        <Route path="inventory" element={<WarehouseInventoryPage section="inventory" />} />
+        <Route path="incoming-orders" element={<WarehouseInventoryPage section="incoming_pos" />} />
+        <Route path="import-receipts" element={<WarehouseInventoryPage section="import_receipts" />} />
+        <Route path="adjustments" element={<WarehouseInventoryPage section="adjust_requests" />} />
+        <Route path="history" element={<WarehouseInventoryPage section="history" />} />
         <Route path="returns" element={<WarehouseReturnsPage />} />
         <Route
           path="*"

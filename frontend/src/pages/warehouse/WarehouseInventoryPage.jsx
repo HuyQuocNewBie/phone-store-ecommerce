@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Boxes,
@@ -21,13 +22,10 @@ import {
   XCircle,
   X,
   Loader2,
-  ArrowRight,
   FileText,
   TrendingUp,
   TrendingDown,
   Minus,
-  Plus,
-  Trash2,
   Truck,
   Eye,
   ZoomIn,
@@ -38,6 +36,11 @@ import {
   PackageCheck,
   Phone,
   Mail,
+  History,
+  Calendar,
+  ArrowDownLeft,
+  ArrowUpRight,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
@@ -51,11 +54,34 @@ const STOCK_FILTERS = [
   { id: 'out_of_stock', label: 'Hết hàng (0)' },
 ];
 
+const INCOMING_PO_FILTERS = [
+  { id: 'all', label: 'Tất cả đơn PO' },
+  { id: 'upcoming', label: 'Đang chuẩn bị / Vận chuyển' },
+  { id: 'delivered', label: 'Đã tới kho (Kiểm đếm)' },
+  { id: 'imported', label: 'Đã nhập kho' },
+];
+
+const HISTORY_TYPE_FILTERS = [
+  { id: 'ALL', label: 'Tất cả giao dịch' },
+  { id: 'NhapKho', label: 'Nhập kho' },
+  { id: 'XuatBan', label: 'Xuất bán' },
+  { id: 'CapNhatThuCong', label: 'Điều chỉnh kho' },
+  { id: 'HuyDon', label: 'Hoàn tồn / Hủy đơn' },
+];
+
 const QUICK_ADJUST_REASONS = [
   'Kiểm kê định kỳ phát hiện chênh lệch thực tế trên kệ theo biến thể SKU',
   'Hàng bị trầy xước / móp hộp chuyển khu vực kiểm định',
   'Nhập bổ sung kiểm đếm thừa khi đối soát lô hàng biến thể',
 ];
+
+const isPdfDocumentUrl = (url) => {
+  if (!url) return false;
+  const normalized = String(url).trim().toLowerCase();
+  if (normalized.startsWith('data:application/pdf')) return true;
+  const cleanPath = normalized.split('?')[0].split('#')[0];
+  return cleanPath.endsWith('.pdf');
+};
 
 const formatImageUrl = (url) => {
   if (!url) return '';
@@ -183,12 +209,122 @@ const getAdjustStatusBadge = (status) => {
   );
 };
 
-const WarehouseInventoryPage = () => {
+const getPOStatusBadge = (trangThai) => {
+  if (trangThai === 'NCCDaXacNhan') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+        <Clock className="w-3.5 h-3.5 text-indigo-600" />
+        NCC đã xác nhận — Đang chuẩn bị hàng
+      </span>
+    );
+  }
+  if (trangThai === 'NCCDangGiao') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+        <Truck className="w-3.5 h-3.5 text-blue-600" />
+        NCC đang vận chuyển tới kho
+      </span>
+    );
+  }
+  if (trangThai === 'NCCDaGiaoKho') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200">
+        <PackageCheck className="w-3.5 h-3.5 text-cyan-600" />
+        NCC đã giao tới kho
+      </span>
+    );
+  }
+  if (trangThai === 'DaNhapKho') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+        Đã nhập kho
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+      {trangThai || 'Không xác định'}
+    </span>
+  );
+};
+
+const getHistoryTypeBadge = (loaiBienDong) => {
+  if (loaiBienDong === 'NhapKho') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" />
+        Nhập kho
+      </span>
+    );
+  }
+  if (loaiBienDong === 'XuatBan') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+        <ArrowUpRight className="w-3.5 h-3.5 text-blue-600" />
+        Xuất bán
+      </span>
+    );
+  }
+  if (loaiBienDong === 'CapNhatThuCong') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <ClipboardCheck className="w-3.5 h-3.5 text-amber-600" />
+        Điều chỉnh kho
+      </span>
+    );
+  }
+  if (loaiBienDong === 'HuyDon') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+        <RotateCcw className="w-3.5 h-3.5 text-purple-600" />
+        Hoàn tồn / Hủy đơn
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+      {loaiBienDong || 'Khác'}
+    </span>
+  );
+};
+
+const SECTION_HEADERS = {
+  inventory: {
+    title: 'Danh sách Tồn kho theo Biến thể SKU',
+    subtitle:
+      'Theo dõi tồn kho thực tế theo từng phiên bản Màu sắc & Dung lượng và lập phiếu báo lệch khi kiểm kê.',
+  },
+  incoming_pos: {
+    title: 'Đơn hàng chờ về từ Nhà cung cấp (PO)',
+    subtitle:
+      'Nắm lịch hàng đang chuẩn bị / đang vận chuyển, xem chứng từ PDF/Ảnh và kiểm đếm lập phiếu nhập khi hàng tới kho.',
+  },
+  import_receipts: {
+    title: 'Phiếu nhập kho hàng',
+    subtitle:
+      'Theo dõi danh sách phiếu nhập kho được lập từ đơn đặt hàng PO và tiến độ đối chiếu, phê duyệt từ Admin.',
+  },
+  adjust_requests: {
+    title: 'Phiếu báo lệch kho',
+    subtitle:
+      'Quản lý các phiếu đề nghị điều chỉnh chênh lệch tồn kho theo từng Biến thể SKU gửi Admin phê duyệt.',
+  },
+  history: {
+    title: 'Lịch sử nhập – xuất kho',
+    subtitle:
+      'Tra cứu toàn bộ nhật ký biến động nhập kho, xuất bán, hoàn tồn hủy đơn và điều chỉnh tồn kho theo biến thể SKU.',
+  },
+};
+
+const WarehouseInventoryPage = ({ section = 'inventory' }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const activeTab = section;
+  const headerMeta = SECTION_HEADERS[activeTab] || SECTION_HEADERS.inventory;
 
   // Core data state (danh sách Biến thể SKU từ sanpham_bienthe)
   const [products, setProducts] = useState([]);
-  const [manufacturers, setManufacturers] = useState([]);
   const [adjustRequests, setAdjustRequests] = useState([]);
   const [importReceipts, setImportReceipts] = useState([]);
   const [incomingPOs, setIncomingPOs] = useState([]);
@@ -197,31 +333,24 @@ const WarehouseInventoryPage = () => {
   const [error, setError] = useState(null);
 
   // Page view & filter state
-  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'incoming_pos' | 'import_receipts' | 'adjust_requests'
   const [searchTerm, setSearchTerm] = useState('');
   const [stockFilter, setStockFilter] = useState('all');
-  const [highlightedVariantId, setHighlightedVariantId] = useState(null);
+  const [incomingPOFilter, setIncomingPOFilter] = useState('all'); // 'all' | 'upcoming' | 'delivered' | 'imported'
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 5;
 
-  // Modal 1: Nhập kho hàng mới (hỗ trợ nhiều biến thể SKU trong cùng 1 phiếu)
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importForm, setImportForm] = useState({
-    MaNhaSanXuat: '',
-    GhiChu: '',
-    items: [
-      {
-        id: 'row-0',
-        MaBienThe: '',
-        SoLuongNhap: '1',
-        DonGiaNhap: '',
-      },
-    ],
-  });
-  const [importError, setImportError] = useState(null);
-  const [isSubmittingImport, setIsSubmittingImport] = useState(false);
+  // Tab Lịch sử nhập – xuất kho (GET /api/v1/warehouse/inventory/history)
+  const [historyLogs, setHistoryLogs] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyType, setHistoryType] = useState('ALL');
+  const [historyFromDate, setHistoryFromDate] = useState('');
+  const [historyToDate, setHistoryToDate] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const HISTORY_ITEMS_PER_PAGE = 10;
 
-  // Modal 2: Báo lệch kho (theo MaBienThe)
+  // Modal Báo lệch kho (theo MaBienThe)
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
   const [adjustForm, setAdjustForm] = useState({
     maBienThe: '',
@@ -231,14 +360,14 @@ const WarehouseInventoryPage = () => {
   const [adjustError, setAdjustError] = useState(null);
   const [isSubmittingAdjust, setIsSubmittingAdjust] = useState(false);
 
-  // Modal 3: Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO)
+  // Modal Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO)
   const [inspectingPO, setInspectingPO] = useState(null);
   const [inspectItems, setInspectItems] = useState([]);
   const [inspectNote, setInspectNote] = useState('');
   const [inspectError, setInspectError] = useState(null);
   const [isSubmittingInspect, setIsSubmittingInspect] = useState(false);
 
-  // Lightbox xem ảnh hóa đơn / chứng từ NCC
+  // Lightbox xem chứng từ PDF / Ảnh hóa đơn NCC
   const [invoiceLightbox, setInvoiceLightbox] = useState(null);
 
   // Fetch danh sách Biến thể SKU (TonKho từ bảng sanpham_bienthe), NSX, PO chờ về từ NCC, phiếu lệch kho & phiếu nhập kho
@@ -343,7 +472,6 @@ const WarehouseInventoryPage = () => {
       });
 
       setProducts(normalizedVariants);
-      setManufacturers(manuList);
 
       if (Array.isArray(adjRes.data?.data)) {
         setAdjustRequests(adjRes.data.data);
@@ -370,9 +498,64 @@ const WarehouseInventoryPage = () => {
     }
   }, []);
 
+  // Fetch lịch sử nhập – xuất kho theo bộ lọc
+  const fetchInventoryHistory = useCallback(
+    async ({ silent = false } = {}) => {
+      if (historyFromDate && historyToDate && historyFromDate > historyToDate) {
+        setHistoryError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+        return;
+      }
+
+      if (!silent) {
+        setHistoryLoading(true);
+      }
+      setHistoryError(null);
+
+      try {
+        const params = { limit: 200 };
+        if (historyType && historyType !== 'ALL') {
+          params.type = historyType;
+        }
+        if (historySearch.trim()) {
+          params.search = historySearch.trim();
+        }
+        if (historyFromDate) {
+          params.fromDate = historyFromDate;
+        }
+        if (historyToDate) {
+          params.toDate = historyToDate;
+        }
+
+        const res = await api.get('/warehouse/inventory/history', { params });
+        setHistoryLogs(Array.isArray(res.data?.data) ? res.data.data : []);
+        setHistoryPage(1);
+      } catch (err) {
+        const msg =
+          err.response?.data?.message ||
+          'Không thể tải lịch sử nhập – xuất kho. Vui lòng thử lại.';
+        setHistoryError(msg);
+        if (silent) {
+          toast.error(msg, { id: 'warehouse-history-fetch-err' });
+        }
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [historyType, historySearch, historyFromDate, historyToDate]
+  );
+
   useEffect(() => {
     fetchInventoryData();
   }, [fetchInventoryData]);
+
+  // Tự động tải lịch sử nhập – xuất khi mở Tab Lịch sử hoặc thay đổi bộ lọc (debounce cho ô tìm kiếm)
+  useEffect(() => {
+    if (activeTab !== 'history') return undefined;
+    const timer = setTimeout(() => {
+      fetchInventoryHistory();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [activeTab, fetchInventoryHistory]);
 
   // Escape key to close active modal (when not submitting)
   useEffect(() => {
@@ -382,8 +565,6 @@ const WarehouseInventoryPage = () => {
         setInvoiceLightbox(null);
       } else if (inspectingPO && !isSubmittingInspect) {
         setInspectingPO(null);
-      } else if (isImportModalOpen && !isSubmittingImport) {
-        setIsImportModalOpen(false);
       } else if (isAdjustModalOpen && !isSubmittingAdjust) {
         setIsAdjustModalOpen(false);
       }
@@ -394,8 +575,6 @@ const WarehouseInventoryPage = () => {
     invoiceLightbox,
     inspectingPO,
     isSubmittingInspect,
-    isImportModalOpen,
-    isSubmittingImport,
     isAdjustModalOpen,
     isSubmittingAdjust,
   ]);
@@ -423,6 +602,12 @@ const WarehouseInventoryPage = () => {
       (req) => req.TrangThai === 'ChoDuyet'
     ).length;
     const incomingPOTotal = incomingPOs.length;
+    const upcomingPOs = incomingPOs.filter(
+      (po) => po.TrangThai === 'NCCDaXacNhan' || po.TrangThai === 'NCCDangGiao'
+    ).length;
+    const deliveredPOs = incomingPOs.filter(
+      (po) => po.TrangThai === 'NCCDaGiaoKho'
+    ).length;
     const readyToInspectPOs = incomingPOs.filter(
       (po) => po.TrangThai === 'NCCDaGiaoKho' && !po.HasPendingReceipt && !po.HasApprovedReceipt
     ).length;
@@ -436,6 +621,8 @@ const WarehouseInventoryPage = () => {
       pendingAdjustCount,
       pendingImportCount,
       incomingPOTotal,
+      upcomingPOs,
+      deliveredPOs,
       readyToInspectPOs,
     };
   }, [products, adjustRequests, importReceipts, incomingPOs]);
@@ -509,12 +696,27 @@ const WarehouseInventoryPage = () => {
     });
   }, [importReceipts, searchTerm]);
 
-  // Filtered incoming purchase orders from Suppliers (NCCDaGiaoKho)
+  // Filtered incoming purchase orders from Suppliers (NCCDaXacNhan, NCCDangGiao, NCCDaGiaoKho, DaNhapKho)
   const filteredIncomingPOs = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return incomingPOs;
 
     return incomingPOs.filter((po) => {
+      if (
+        incomingPOFilter === 'upcoming' &&
+        po.TrangThai !== 'NCCDaXacNhan' &&
+        po.TrangThai !== 'NCCDangGiao'
+      ) {
+        return false;
+      }
+      if (incomingPOFilter === 'delivered' && po.TrangThai !== 'NCCDaGiaoKho') {
+        return false;
+      }
+      if (incomingPOFilter === 'imported' && po.TrangThai !== 'DaNhapKho') {
+        return false;
+      }
+
+      if (!keyword) return true;
+
       const poCode = String(po.MaPO || '').toLowerCase();
       const poId = String(po.MaDonDatHang || '');
       const supplierName = String(po.TenNhaCungCap || '').toLowerCase();
@@ -539,7 +741,7 @@ const WarehouseInventoryPage = () => {
         matchItem
       );
     });
-  }, [incomingPOs, searchTerm]);
+  }, [incomingPOs, incomingPOFilter, searchTerm]);
 
   // Filtered adjustment requests
   const filteredAdjustRequests = useMemo(() => {
@@ -571,10 +773,22 @@ const WarehouseInventoryPage = () => {
     });
   }, [adjustRequests, searchTerm]);
 
-  // Reset trang về 1 khi đổi tab, bộ lọc hoặc từ khóa tìm kiếm
+  // Reset từ khóa tìm kiếm và trang về 1 khi chuyển mục trên sidebar
+  useEffect(() => {
+    setSearchTerm('');
+    setCurrentPage(1);
+  }, [activeTab]);
+
+  // Reset trang về 1 khi đổi bộ lọc hoặc từ khóa tìm kiếm
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchTerm, stockFilter]);
+  }, [searchTerm, stockFilter, incomingPOFilter]);
+
+  const totalHistoryPages = Math.ceil(historyLogs.length / HISTORY_ITEMS_PER_PAGE) || 1;
+  const paginatedHistoryLogs = useMemo(() => {
+    const startIndex = (historyPage - 1) * HISTORY_ITEMS_PER_PAGE;
+    return historyLogs.slice(startIndex, startIndex + HISTORY_ITEMS_PER_PAGE);
+  }, [historyLogs, historyPage]);
 
   const totalProductPages = Math.ceil(filteredProducts.length / ITEMS_PER_PAGE) || 1;
   const paginatedProducts = useMemo(() => {
@@ -742,7 +956,9 @@ const WarehouseInventoryPage = () => {
     setInspectError(null);
 
     const payloadItems = [];
+    let totalReceived = 0;
     let totalPassed = 0;
+    let totalDefective = 0;
 
     for (let i = 0; i < inspectItems.length; i += 1) {
       const row = inspectItems[i];
@@ -769,7 +985,9 @@ const WarehouseInventoryPage = () => {
         return;
       }
 
+      totalReceived += thucNhan;
       totalPassed += datYeuCau;
+      totalDefective += loi;
       payloadItems.push({
         MaCT: row.MaCT,
         MaBienThe: row.MaBienThe,
@@ -779,12 +997,14 @@ const WarehouseInventoryPage = () => {
       });
     }
 
-    if (totalPassed <= 0) {
+    if (totalReceived <= 0) {
       setInspectError(
-        'Phải có ít nhất 1 sản phẩm đạt yêu cầu (SL đạt yêu cầu > 0) để lập phiếu nhập kho'
+        'Tổng số lượng thực nhận phải lớn hơn 0 để lập biên bản kiểm đếm'
       );
       return;
     }
+
+    const isAllDefective = totalPassed === 0 && totalDefective === totalReceived;
 
     setIsSubmittingInspect(true);
     try {
@@ -796,19 +1016,26 @@ const WarehouseInventoryPage = () => {
         }
       );
 
+      const isReturnedAllDefective =
+        Boolean(res.data?.data?.AllDefectiveReturned) || isAllDefective;
+
       toast.success(
         res.data?.message ||
-          `Đã lập phiếu nhập kho cho đơn ${inspectingPO.MaPO} — Chờ Admin đối chiếu & phê duyệt!`,
+          (isReturnedAllDefective
+            ? `Đã ghi nhận biên bản trả hàng toàn bộ (lỗi 100%) cho đơn ${inspectingPO.MaPO}!`
+            : `Đã lập phiếu nhập kho cho đơn ${inspectingPO.MaPO} — Chờ Admin đối chiếu & phê duyệt!`),
         { duration: 4500 }
       );
 
       setInspectingPO(null);
-      setActiveTab('import_receipts');
+      if (!isReturnedAllDefective) {
+        navigate('/warehouse/import-receipts');
+      }
       fetchInventoryData({ silent: true });
     } catch (err) {
       const msg =
         err.response?.data?.message ||
-        'Không thể lập phiếu nhập kho từ đơn đặt hàng NCC. Vui lòng kiểm tra lại.';
+        'Không thể gửi biên bản kiểm đếm cho đơn đặt hàng NCC. Vui lòng kiểm tra lại.';
       setInspectError(msg);
       toast.error(msg, { id: 'inspect-po-err' });
     } finally {
@@ -816,257 +1043,7 @@ const WarehouseInventoryPage = () => {
     }
   };
 
-  // ── Open Modal 1: Nhập kho hàng mới (hỗ trợ nhiều Biến thể SKU trong 1 phiếu) ──
-  const openImportModal = (preselectedVariant = null) => {
-    const targetVariant = preselectedVariant || products[0] || null;
-    const defaultVariantId = targetVariant ? String(targetVariant.MaBienThe) : '';
-    const defaultManuId = targetVariant?.MaNhaSanXuat
-      ? String(targetVariant.MaNhaSanXuat)
-      : manufacturers[0]?.MaNhaSanXuat
-      ? String(manufacturers[0].MaNhaSanXuat)
-      : '';
-
-    setImportForm({
-      MaNhaSanXuat: defaultManuId,
-      GhiChu: '',
-      items: [
-        {
-          id: `row-${Date.now()}-0`,
-          MaBienThe: defaultVariantId,
-          SoLuongNhap: '1',
-          DonGiaNhap: '',
-        },
-      ],
-    });
-    setImportError(null);
-    setIsImportModalOpen(true);
-  };
-
-  const handleImportRowChange = (rowIndex, field, value) => {
-    setImportForm((prev) => {
-      const nextItems = prev.items.map((item, idx) =>
-        idx === rowIndex ? { ...item, [field]: value } : item
-      );
-      let nextManuId = prev.MaNhaSanXuat;
-      if (field === 'MaBienThe') {
-        const selected = variantMap.get(String(value));
-        if (selected?.MaNhaSanXuat && (rowIndex === 0 || !prev.MaNhaSanXuat)) {
-          nextManuId = String(selected.MaNhaSanXuat);
-        }
-      }
-      return {
-        ...prev,
-        MaNhaSanXuat: nextManuId,
-        items: nextItems,
-      };
-    });
-    if (importError) setImportError(null);
-  };
-
-  const handleAddImportRow = () => {
-    setImportForm((prev) => {
-      const usedIds = new Set(
-        prev.items.map((r) => String(r.MaBienThe)).filter(Boolean)
-      );
-      const lastSelectedId = [...prev.items]
-        .reverse()
-        .find((r) => r.MaBienThe)?.MaBienThe;
-      const refVariant = lastSelectedId
-        ? variantMap.get(String(lastSelectedId))
-        : null;
-
-      // Ưu tiên gợi ý biến thể tiếp theo cùng dòng máy (MaSanPham) chưa có trong phiếu
-      let nextVariant = null;
-      if (refVariant) {
-        nextVariant = products.find(
-          (v) =>
-            Number(v.MaSanPham) === Number(refVariant.MaSanPham) &&
-            !usedIds.has(String(v.MaBienThe))
-        );
-      }
-      if (!nextVariant && prev.MaNhaSanXuat) {
-        nextVariant = products.find(
-          (v) =>
-            Number(v.MaNhaSanXuat) === Number(prev.MaNhaSanXuat) &&
-            !usedIds.has(String(v.MaBienThe))
-        );
-      }
-      if (!nextVariant) {
-        nextVariant = products.find((v) => !usedIds.has(String(v.MaBienThe))) || null;
-      }
-
-      return {
-        ...prev,
-        items: [
-          ...prev.items,
-          {
-            id: `row-${Date.now()}-${prev.items.length}`,
-            MaBienThe: nextVariant ? String(nextVariant.MaBienThe) : '',
-            SoLuongNhap: '1',
-            DonGiaNhap: '',
-          },
-        ],
-      };
-    });
-    if (importError) setImportError(null);
-  };
-
-  const handleRemoveImportRow = (rowIndex) => {
-    setImportForm((prev) => {
-      if (prev.items.length <= 1) return prev;
-      return {
-        ...prev,
-        items: prev.items.filter((_, idx) => idx !== rowIndex),
-      };
-    });
-    if (importError) setImportError(null);
-  };
-
-  const importRowsDetailed = useMemo(() => {
-    return (importForm.items || []).map((row) => {
-      const variant = variantMap.get(String(row.MaBienThe)) || null;
-      const parsedQty = Number(row.SoLuongNhap);
-      const parsedPrice = Number(row.DonGiaNhap);
-      const rowSubtotal =
-        Number.isFinite(parsedQty) &&
-        parsedQty > 0 &&
-        Number.isFinite(parsedPrice) &&
-        parsedPrice > 0
-          ? parsedQty * parsedPrice
-          : 0;
-      return {
-        ...row,
-        variant,
-        parsedQty,
-        parsedPrice,
-        rowSubtotal,
-      };
-    });
-  }, [importForm.items, variantMap]);
-
-  const importTotalAmount = useMemo(
-    () => importRowsDetailed.reduce((sum, r) => sum + r.rowSubtotal, 0),
-    [importRowsDetailed]
-  );
-
-  const importTotalQty = useMemo(
-    () =>
-      importRowsDetailed.reduce(
-        (sum, r) =>
-          sum + (Number.isInteger(r.parsedQty) && r.parsedQty > 0 ? r.parsedQty : 0),
-        0
-      ),
-    [importRowsDetailed]
-  );
-
-  // Submit Nhập kho hàng mới -> POST /api/v1/warehouse/inventory/import
-  const handleSubmitImport = async (e) => {
-    e.preventDefault();
-    if (isSubmittingImport) return;
-    setImportError(null);
-
-    if (!importForm.MaNhaSanXuat && manufacturers.length > 0) {
-      setImportError('Vui lòng chọn Nhà sản xuất');
-      return;
-    }
-
-    const rows = importForm.items || [];
-    if (rows.length === 0) {
-      setImportError('Vui lòng thêm ít nhất 1 biến thể SKU vào phiếu nhập');
-      return;
-    }
-
-    const seenVariantIds = new Set();
-    const chiTietPayload = [];
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const prefix = rows.length > 1 ? `Dòng biến thể #${i + 1}: ` : '';
-
-      if (!row.MaBienThe) {
-        setImportError(`${prefix}Vui lòng chọn Biến thể SKU cần nhập kho`);
-        return;
-      }
-
-      const variantIdStr = String(row.MaBienThe);
-      const selectedVariant = variantMap.get(variantIdStr) || null;
-
-      if (seenVariantIds.has(variantIdStr)) {
-        setImportError(
-          `${prefix}Biến thể "${formatVariantDropdownLabel(
-            selectedVariant
-          )}" đã được chọn ở dòng khác trong cùng phiếu nhập`
-        );
-        return;
-      }
-      seenVariantIds.add(variantIdStr);
-
-      const qty = Number(row.SoLuongNhap);
-      if (!Number.isInteger(qty) || qty <= 0) {
-        setImportError(`${prefix}Số lượng nhập phải là số nguyên dương lớn hơn 0`);
-        return;
-      }
-
-      const price = Number(row.DonGiaNhap);
-      if (!Number.isFinite(price) || price < 1000000) {
-        setImportError(`${prefix}Đơn giá nhập tối thiểu là 1.000.000đ`);
-        return;
-      }
-
-      const currentSellPrice =
-        Number(selectedVariant?.GiaBan ?? selectedVariant?.Gia) || 0;
-      if (selectedVariant && currentSellPrice > 0 && price >= currentSellPrice) {
-        setImportError(
-          `${prefix}Đơn giá nhập (${formatVND(price)}) phải thấp hơn giá bán hiện tại (${formatVND(
-            currentSellPrice
-          )}) của biến thể "${formatVariantDropdownLabel(selectedVariant)}"`
-        );
-        return;
-      }
-
-      chiTietPayload.push({
-        MaBienThe: Number(row.MaBienThe),
-        MaSanPham: Number(selectedVariant?.MaSanPham || 0),
-        SoLuongNhap: qty,
-        DonGiaNhap: price,
-      });
-    }
-
-    const payload = {
-      MaNhaSanXuat: importForm.MaNhaSanXuat ? Number(importForm.MaNhaSanXuat) : null,
-      GhiChu: importForm.GhiChu.trim() || null,
-      ChiTietPhieuNhap: chiTietPayload,
-    };
-
-    setIsSubmittingImport(true);
-    try {
-      await api.post('/warehouse/inventory/import', payload);
-
-      const firstVariant = variantMap.get(String(chiTietPayload[0].MaBienThe));
-      toast.success(
-        chiTietPayload.length === 1
-          ? `Đã gửi phiếu nhập kho biến thể "${formatVariantDropdownLabel(
-              firstVariant
-            )}" chờ Admin duyệt`
-          : `Đã gửi phiếu nhập kho gồm ${chiTietPayload.length} biến thể SKU chờ Admin duyệt`
-      );
-
-      setHighlightedVariantId(Number(chiTietPayload[0].MaBienThe));
-      setIsImportModalOpen(false);
-      setActiveTab('import_receipts');
-      fetchInventoryData({ silent: true });
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        'Không thể lập phiếu nhập kho. Vui lòng kiểm tra lại dữ liệu.';
-      setImportError(msg);
-      toast.error(msg, { id: 'import-err' });
-    } finally {
-      setIsSubmittingImport(false);
-    }
-  };
-
-  // ── Open Modal 2: Báo lệch kho (theo Biến thể SKU - MaBienThe) ──
+  // ── Open Modal: Báo lệch kho (theo Biến thể SKU - MaBienThe) ──
   const openAdjustModal = (preselectedVariant = null) => {
     const targetVariant = preselectedVariant || products[0] || null;
     setAdjustForm({
@@ -1159,7 +1136,9 @@ const WarehouseInventoryPage = () => {
       );
 
       setIsAdjustModalOpen(false);
-      setActiveTab('adjust_requests');
+      if (activeTab !== 'adjust_requests') {
+        navigate('/warehouse/adjustments');
+      }
       fetchInventoryData({ silent: true });
     } catch (err) {
       const msg =
@@ -1174,391 +1153,508 @@ const WarehouseInventoryPage = () => {
 
   return (
     <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
-      {/* ── Action Banner ── */}
+      {/* ── Section Header Banner ── */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-            Quản lý Tồn kho theo Biến thể SKU &amp; Đề nghị Điều chỉnh Lệch kho
+            {headerMeta.title}
           </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{headerMeta.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => fetchInventoryData({ silent: true })}
-            disabled={loading || refreshing}
+            onClick={() => {
+              if (activeTab === 'history') {
+                fetchInventoryHistory({ silent: true });
+              } else {
+                fetchInventoryData({ silent: true });
+              }
+            }}
+            disabled={loading || refreshing || historyLoading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 cursor-pointer"
-            title="Tải lại tồn kho biến thể thực tế"
+            title="Tải lại dữ liệu"
           >
             <RefreshCw
               className={`w-4 h-4 text-blue-600 ${
-                loading || refreshing ? 'animate-spin' : ''
+                loading || refreshing || historyLoading ? 'animate-spin' : ''
               }`}
             />
             <span>Làm mới</span>
           </button>
 
-          <button
-            type="button"
-            id="btn-warehouse-import"
-            onClick={() => openImportModal()}
-            disabled={loading || products.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-sm font-bold shadow-md shadow-blue-600/20 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <PackagePlus className="w-4 h-4" />
-            <span>Nhập kho hàng mới</span>
-          </button>
-
-          <button
-            type="button"
-            id="btn-warehouse-adjust"
-            onClick={() => openAdjustModal()}
-            disabled={loading || products.length === 0}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span>Báo lệch kho</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Summary KPI Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('inventory');
-            setStockFilter('all');
-          }}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'inventory' && stockFilter === 'all'
-              ? 'border-blue-400 ring-2 ring-blue-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Tổng Biến thể SKU
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-blue-600">
-                {summaryStats.totalVariants}
-              </span>
-              <span className="text-xs font-medium text-slate-500">biến thể</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Tổng tồn:{' '}
-              <strong className="text-slate-800">
-                {summaryStats.totalUnits.toLocaleString('vi-VN')}
-              </strong>{' '}
-              máy
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-            <Boxes className="w-5 h-5" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('inventory');
-            setStockFilter(
-              summaryStats.outOfStockCount > 0 ? 'out_of_stock' : 'low_stock'
-            );
-          }}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'inventory' &&
-            (stockFilter === 'low_stock' || stockFilter === 'out_of_stock')
-              ? 'border-rose-400 ring-2 ring-rose-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Sắp hết / Hết hàng
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-rose-600">
-                {summaryStats.attentionCount}
-              </span>
-              <span className="text-xs font-medium text-slate-500">biến thể</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Hết: <strong className="text-rose-600">{summaryStats.outOfStockCount}</strong> · Sắp
-              hết: <strong className="text-amber-600">{summaryStats.lowStockCount}</strong>
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('incoming_pos')}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'incoming_pos'
-              ? 'border-cyan-400 ring-2 ring-cyan-500/15 shadow-md'
-              : summaryStats.readyToInspectPOs > 0
-              ? 'border-cyan-200 hover:border-cyan-300 shadow-sm'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Đơn NCC chờ về kho
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-cyan-600">
-                {summaryStats.readyToInspectPOs}
-              </span>
-              <span className="text-xs font-medium text-slate-500">chờ kiểm đếm</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Tổng NCC đã giao:{' '}
-              <strong className="text-slate-700">{summaryStats.incomingPOTotal}</strong> đơn PO
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-600 shrink-0">
-            <Truck className="w-5 h-5" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('import_receipts')}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'import_receipts'
-              ? 'border-indigo-400 ring-2 ring-indigo-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Phiếu nhập chờ duyệt
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-indigo-600">
-                {summaryStats.pendingImportCount}
-              </span>
-              <span className="text-xs font-medium text-slate-500">phiếu</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Tổng đã tạo: <strong className="text-slate-700">{importReceipts.length}</strong> phiếu
-              nhập
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-            <PackagePlus className="w-5 h-5" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('adjust_requests')}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'adjust_requests'
-              ? 'border-amber-400 ring-2 ring-amber-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Lệch kho chờ duyệt
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-amber-600">
-                {summaryStats.pendingAdjustCount}
-              </span>
-              <span className="text-xs font-medium text-slate-500">phiếu</span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Tổng đã lập: <strong className="text-slate-700">{adjustRequests.length}</strong> phiếu
-            </p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-            <ClipboardCheck className="w-5 h-5" />
-          </div>
-        </button>
-      </div>
-
-      {/* ── Tabs + Search & Filter Bar ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-b border-slate-200">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'inventory'}
-            onClick={() => setActiveTab('inventory')}
-            className={`flex items-center justify-center gap-2 px-4 py-4 text-sm font-semibold transition-all border-b-2 cursor-pointer ${
-              activeTab === 'inventory'
-                ? 'border-blue-600 text-blue-700 bg-blue-50/60'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <Package className="w-4 h-4 shrink-0" />
-            <span>Danh sách Tồn kho (SKU)</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'inventory'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
+          {(activeTab === 'inventory' || activeTab === 'adjust_requests') && (
+            <button
+              type="button"
+              id="btn-warehouse-adjust"
+              onClick={() => openAdjustModal()}
+              disabled={loading || products.length === 0}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {products.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'incoming_pos'}
-            onClick={() => setActiveTab('incoming_pos')}
-            className={`flex items-center justify-center gap-2 px-4 py-4 text-sm font-semibold transition-all border-b-2 cursor-pointer ${
-              activeTab === 'incoming_pos'
-                ? 'border-cyan-600 text-cyan-700 bg-cyan-50/60'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <Truck className="w-4 h-4 shrink-0" />
-            <span>Đơn hàng chờ về từ NCC</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'incoming_pos'
-                  ? 'bg-cyan-600 text-white'
-                  : summaryStats.readyToInspectPOs > 0
-                  ? 'bg-cyan-500 text-white animate-pulse'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {incomingPOs.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'import_receipts'}
-            onClick={() => setActiveTab('import_receipts')}
-            className={`flex items-center justify-center gap-2 px-4 py-4 text-sm font-semibold transition-all border-b-2 cursor-pointer ${
-              activeTab === 'import_receipts'
-                ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <PackagePlus className="w-4 h-4 shrink-0" />
-            <span>Phiếu nhập kho hàng</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'import_receipts'
-                  ? 'bg-indigo-600 text-white'
-                  : summaryStats.pendingImportCount > 0
-                  ? 'bg-amber-100 text-amber-800 border border-amber-300 font-extrabold'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {importReceipts.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'adjust_requests'}
-            onClick={() => setActiveTab('adjust_requests')}
-            className={`flex items-center justify-center gap-2 px-4 py-4 text-sm font-semibold transition-all border-b-2 cursor-pointer ${
-              activeTab === 'adjust_requests'
-                ? 'border-amber-500 text-amber-700 bg-amber-50/60'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-          >
-            <ClipboardCheck className="w-4 h-4 shrink-0" />
-            <span>Phiếu báo lệch kho</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'adjust_requests'
-                  ? 'bg-amber-500 text-white'
-                  : summaryStats.pendingAdjustCount > 0
-                  ? 'bg-amber-100 text-amber-800 border border-amber-300 font-extrabold'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {adjustRequests.length}
-            </span>
-          </button>
-        </div>
-
-        <div className="p-3.5 sm:p-4 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {activeTab === 'inventory' ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {STOCK_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStockFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    stockFilter === f.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          ) : activeTab === 'incoming_pos' ? (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <Truck className="w-4 h-4 text-cyan-600 shrink-0" />
-              <span>
-                Hiển thị các đơn đặt hàng <strong>PO</strong> đã được Nhà cung cấp giao tới kho kèm hóa đơn. Kiểm đếm tách rõ <strong>SL đạt yêu cầu</strong> &amp; <strong>SL lỗi</strong> rồi gửi phiếu chờ Admin phê duyệt.
-              </span>
-            </div>
-          ) : activeTab === 'import_receipts' ? (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <AlertCircle className="w-4 h-4 text-indigo-500 shrink-0" />
-              <span>
-                Phiếu nhập kho gắn với từng <strong>Biến thể SKU</strong> và chỉ cộng{' '}
-                <strong>TonKho</strong> (đúng số lượng đạt chuẩn) sau khi Admin đối chiếu và phê duyệt.
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs text-slate-600">
-              <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>
-                Phiếu báo lệch gắn với đúng <strong>Biến thể SKU (Màu sắc &amp; Dung lượng)</strong>{' '}
-                — chỉ cập nhật tồn kho sau khi Admin phê duyệt.
-              </span>
-            </div>
+              <AlertTriangle className="w-4 h-4" />
+              <span>Báo lệch kho</span>
+            </button>
           )}
+        </div>
+      </div>
 
-          <div className="relative w-full lg:w-96">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={
-                activeTab === 'inventory'
-                  ? 'Tìm tên SP, mã SKU, màu sắc, dung lượng, NSX...'
-                  : activeTab === 'incoming_pos'
-                  ? 'Tìm mã PO, nhà cung cấp, số hóa đơn NCC, SKU...'
-                  : 'Tìm mã phiếu, mã PO, tên sản phẩm, màu sắc...'
-              }
-              className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Xóa từ khóa tìm kiếm"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+      {/* ── Contextual KPI Cards theo từng mục nghiệp vụ ── */}
+      {activeTab === 'inventory' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => setStockFilter('all')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              stockFilter === 'all'
+                ? 'border-blue-400 ring-2 ring-blue-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Tổng Biến thể SKU
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-blue-600">
+                  {summaryStats.totalVariants}
+                </span>
+                <span className="text-xs font-medium text-slate-500">biến thể</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Tổng tồn:{' '}
+                <strong className="text-slate-800">
+                  {summaryStats.totalUnits.toLocaleString('vi-VN')}
+                </strong>{' '}
+                máy
+              </p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+              <Boxes className="w-5 h-5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStockFilter('low_stock')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              stockFilter === 'low_stock'
+                ? 'border-amber-400 ring-2 ring-amber-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Sắp hết hàng (1 – 4)
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-amber-600">
+                  {summaryStats.lowStockCount}
+                </span>
+                <span className="text-xs font-medium text-slate-500">biến thể</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">Cần theo dõi kế hoạch nhập PO</p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStockFilter('out_of_stock')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              stockFilter === 'out_of_stock'
+                ? 'border-rose-400 ring-2 ring-rose-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Hết hàng (0 máy)
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-rose-600">
+                  {summaryStats.outOfStockCount}
+                </span>
+                <span className="text-xs font-medium text-slate-500">biến thể</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">Không còn tồn khả dụng trên kệ</p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+              <XCircle className="w-5 h-5" />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'incoming_pos' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => setIncomingPOFilter('upcoming')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              incomingPOFilter === 'upcoming'
+                ? 'border-indigo-400 ring-2 ring-indigo-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Đang chuẩn bị / Vận chuyển
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-indigo-600">
+                  {summaryStats.upcomingPOs}
+                </span>
+                <span className="text-xs font-medium text-slate-500">đơn PO</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">Chỉ xem trước hàng sắp về</p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+              <Truck className="w-5 h-5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIncomingPOFilter('delivered')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              incomingPOFilter === 'delivered'
+                ? 'border-cyan-400 ring-2 ring-cyan-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Đã tới kho — Chờ kiểm đếm
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-cyan-600">
+                  {summaryStats.readyToInspectPOs}
+                </span>
+                <span className="text-xs font-medium text-slate-500">đơn PO</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Tổng đã giao kho: <strong className="text-slate-700">{summaryStats.deliveredPOs}</strong>
+              </p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-600 shrink-0">
+              <PackageCheck className="w-5 h-5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIncomingPOFilter('all')}
+            className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
+              incomingPOFilter === 'all'
+                ? 'border-blue-400 ring-2 ring-blue-500/15 shadow-md'
+                : 'border-slate-200 hover:border-slate-300 shadow-sm'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Tổng đơn PO theo dõi
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-slate-800">
+                  {summaryStats.incomingPOTotal}
+                </span>
+                <span className="text-xs font-medium text-slate-500">đơn PO</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">Bao gồm đơn sắp về, tới kho &amp; đã nhập</p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+              <Package className="w-5 h-5" />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'import_receipts' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Tổng phiếu nhập kho
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-indigo-600">
+                  {importReceipts.length}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+              <PackagePlus className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Chờ Admin duyệt
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-amber-600">
+                  {summaryStats.pendingImportCount}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Admin đã duyệt
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-emerald-600">
+                  {importReceipts.filter((r) => r.TrangThai === 'DaDuyet').length}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
           </div>
         </div>
+      )}
+
+      {activeTab === 'adjust_requests' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Tổng phiếu báo lệch
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-slate-800">
+                  {adjustRequests.length}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+              <ClipboardCheck className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Chờ Admin duyệt
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-amber-600">
+                  {summaryStats.pendingAdjustCount}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Admin đã duyệt
+              </p>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="text-2xl font-extrabold text-emerald-600">
+                  {adjustRequests.filter((r) => r.TrangThai === 'DaDuyet').length}
+                </span>
+                <span className="text-xs font-medium text-slate-500">phiếu</span>
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Search & Filter Bar ── */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+
+        {activeTab === 'history' ? (
+          <div className="p-3.5 sm:p-4 bg-slate-50/60 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {HISTORY_TYPE_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setHistoryType(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      historyType === f.id
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {(historySearch || historyType !== 'ALL' || historyFromDate || historyToDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistorySearch('');
+                    setHistoryType('ALL');
+                    setHistoryFromDate('');
+                    setHistoryToDate('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Đặt lại bộ lọc
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div className="relative md:col-span-6">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="Tìm tên sản phẩm, mã SKU, màu sắc, dung lượng, mã tham chiếu, ghi chú..."
+                  className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                />
+                {historySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setHistorySearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    aria-label="Xóa từ khóa tìm kiếm lịch sử"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="md:col-span-3">
+                <div className="relative flex items-center">
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={historyFromDate}
+                    onChange={(e) => setHistoryFromDate(e.target.value)}
+                    aria-label="Từ ngày"
+                    title="Từ ngày"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-3">
+                <div className="relative flex items-center">
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={historyToDate}
+                    onChange={(e) => setHistoryToDate(e.target.value)}
+                    aria-label="Đến ngày"
+                    title="Đến ngày"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-3.5 sm:p-4 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {activeTab === 'inventory' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {STOCK_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStockFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      stockFilter === f.id
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            ) : activeTab === 'incoming_pos' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {INCOMING_PO_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setIncomingPOFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      incomingPOFilter === f.id
+                        ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            ) : activeTab === 'import_receipts' ? (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <AlertCircle className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span>
+                  Mọi phiếu nhập kho đều được lập từ đơn đặt hàng <strong>PO</strong> và chỉ cộng{' '}
+                  <strong>TonKho</strong> (đúng số lượng đạt chuẩn) sau khi Admin đối chiếu và phê duyệt.
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>
+                  Phiếu báo lệch gắn với đúng <strong>Biến thể SKU (Màu sắc &amp; Dung lượng)</strong>{' '}
+                  — chỉ cập nhật tồn kho sau khi Admin phê duyệt.
+                </span>
+              </div>
+            )}
+
+            <div className="relative w-full lg:w-96">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={
+                  activeTab === 'inventory'
+                    ? 'Tìm tên SP, mã SKU, màu sắc, dung lượng, NSX...'
+                    : activeTab === 'incoming_pos'
+                    ? 'Tìm mã PO, nhà cung cấp, số hóa đơn NCC, SKU...'
+                    : 'Tìm mã phiếu, mã PO, tên sản phẩm, màu sắc...'
+                }
+                className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Tab Content Area ── */}
@@ -1636,13 +1732,10 @@ const WarehouseInventoryPage = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {paginatedProducts.map((variant) => {
-                    const isHighlighted = highlightedVariantId === variant.MaBienThe;
                     return (
                       <tr
                         key={variant.MaBienThe}
-                        className={`transition-colors ${
-                          isHighlighted ? 'bg-emerald-50/70' : 'hover:bg-slate-50/80'
-                        }`}
+                        className="transition-colors hover:bg-slate-50/80"
                       >
                         <td className="py-4 px-4">
                           <div className="flex items-center gap-3">
@@ -1755,16 +1848,6 @@ const WarehouseInventoryPage = () => {
                           <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => openImportModal(variant)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition-colors cursor-pointer"
-                              title={`Nhập kho thêm cho ${formatVariantDropdownLabel(variant)}`}
-                            >
-                              <PackagePlus className="w-3.5 h-3.5" />
-                              <span>Nhập kho</span>
-                            </button>
-
-                            <button
-                              type="button"
                               onClick={() => openAdjustModal(variant)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition-colors cursor-pointer"
                               title={`Báo lệch kho cho ${formatVariantDropdownLabel(variant)}`}
@@ -1793,7 +1876,7 @@ const WarehouseInventoryPage = () => {
           )}
         </div>
       ) : activeTab === 'incoming_pos' ? (
-        /* ── Tab 2: Đơn hàng chờ về từ Nhà cung cấp (dondathang_ncc: NCCDaGiaoKho) ── */
+        /* ── Tab 2: Đơn hàng chờ về từ Nhà cung cấp (NCCDaXacNhan, NCCDangGiao, NCCDaGiaoKho, DaNhapKho) ── */
         <div className="space-y-4">
           {filteredIncomingPOs.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3 shadow-sm">
@@ -1801,23 +1884,26 @@ const WarehouseInventoryPage = () => {
                 <Truck className="w-7 h-7" />
               </div>
               <h3 className="text-base font-bold text-slate-800">
-                {searchTerm
+                {searchTerm || incomingPOFilter !== 'all'
                   ? 'Không tìm thấy đơn hàng NCC phù hợp'
-                  : 'Chưa có đơn hàng nào từ Nhà cung cấp chờ kiểm đếm'}
+                  : 'Chưa có đơn hàng nào từ Nhà cung cấp'}
               </h3>
               <p className="text-sm text-slate-500 max-w-lg mx-auto">
-                Khi Nhà cung cấp hoàn tất giao hàng tới kho SmartZone kèm số hóa đơn &amp; ảnh chứng từ
-                (trạng thái <strong>NCC đã giao kho</strong>), đơn đặt hàng sẽ xuất hiện tại đây để Kho
-                tiến hành kiểm đếm và lập phiếu nhập kho.
+                Các đơn đặt hàng PO đang được Nhà cung cấp chuẩn bị, đang vận chuyển hoặc đã giao tới
+                kho SmartZone sẽ xuất hiện tại đây để Kho nắm lịch hàng về, kiểm đếm và lập phiếu nhập
+                kho theo quy trình khép kín.
               </p>
-              {searchTerm && (
+              {(searchTerm || incomingPOFilter !== 'all') && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm('')}
+                  onClick={() => {
+                    setSearchTerm('');
+                    setIncomingPOFilter('all');
+                  }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  Xóa từ khóa tìm kiếm
+                  Đặt lại bộ lọc
                 </button>
               )}
             </div>
@@ -1827,24 +1913,43 @@ const WarehouseInventoryPage = () => {
                 const items = Array.isArray(po.ChiTiet) ? po.ChiTiet : [];
                 const linkedReceipt = po.PhieuNhapLienKet || null;
                 const isRejectedReceipt = linkedReceipt?.TrangThai === 'TuChoi';
+                const isUpcoming =
+                  po.TrangThai === 'NCCDaXacNhan' || po.TrangThai === 'NCCDangGiao';
+                const isDelivered = po.TrangThai === 'NCCDaGiaoKho';
+                const isImported = po.TrangThai === 'DaNhapKho';
+                const canInspect =
+                  isDelivered && !po.HasPendingReceipt && !po.HasApprovedReceipt;
+                const invoiceUrl = po.AnhHoaDonNCC ? formatImageUrl(po.AnhHoaDonNCC) : '';
+                const isInvoicePdf = isPdfDocumentUrl(invoiceUrl);
 
                 return (
                   <div
                     key={po.MaDonDatHang}
-                    className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden hover:border-cyan-300/80 transition-all"
+                    className={`bg-white border rounded-2xl shadow-sm overflow-hidden transition-all ${
+                      canInspect
+                        ? 'border-cyan-200 hover:border-cyan-300'
+                        : isUpcoming
+                        ? 'border-indigo-200/80 hover:border-indigo-300/80'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
                   >
                     {/* PO Card Header */}
-                    <div className="px-5 py-4 bg-gradient-to-r from-slate-50 via-white to-cyan-50/40 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div
+                      className={`px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                        isUpcoming
+                          ? 'bg-gradient-to-r from-indigo-50/50 via-white to-blue-50/40'
+                          : isImported
+                          ? 'bg-gradient-to-r from-emerald-50/40 via-white to-slate-50/40'
+                          : 'bg-gradient-to-r from-slate-50 via-white to-cyan-50/40'
+                      }`}
+                    >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-200 font-mono text-xs font-extrabold text-cyan-800">
                             <Package className="w-3.5 h-3.5 text-cyan-600" />
                             {po.MaPO}
                           </span>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200">
-                            <Truck className="w-3.5 h-3.5" />
-                            NCC đã giao tới kho
-                          </span>
+                          {getPOStatusBadge(po.TrangThai)}
                           {po.HasPendingReceipt && linkedReceipt && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                               <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
@@ -1880,47 +1985,98 @@ const WarehouseInventoryPage = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {po.AnhHoaDonNCC && (
+                        {invoiceUrl && (
                           <button
                             type="button"
                             onClick={() =>
                               setInvoiceLightbox({
-                                url: formatImageUrl(po.AnhHoaDonNCC),
+                                url: invoiceUrl,
+                                isPdf: isInvoicePdf,
                                 title: `Hóa đơn / Chứng từ NCC — ${po.MaPO}`,
                                 subtitle: `${po.TenNhaCungCap} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
                               })
                             }
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Xem ảnh hóa đơn NCC</span>
+                            {isInvoicePdf ? (
+                              <FileText className="w-3.5 h-3.5 text-rose-600" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {isInvoicePdf ? 'Xem chứng từ PDF NCC' : 'Xem ảnh hóa đơn NCC'}
+                            </span>
                           </button>
                         )}
 
-                        {po.HasPendingReceipt ? (
+                        {isUpcoming ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold">
+                            <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                            <span>
+                              {po.TrangThai === 'NCCDangGiao'
+                                ? 'Đang vận chuyển — Chờ tới kho để kiểm đếm'
+                                : 'Đang chuẩn bị — Chưa bật kiểm đếm'}
+                            </span>
+                          </span>
+                        ) : isImported ? (
+                          linkedReceipt ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate('/warehouse/import-receipts')}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Đã nhập ({linkedReceipt.MaPhieuNhapCode})</span>
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Đã hoàn tất nhập kho</span>
+                            </span>
+                          )
+                        ) : po.HasPendingReceipt ? (
                           <button
                             type="button"
-                            onClick={() => setActiveTab('import_receipts')}
+                            onClick={() => navigate('/warehouse/import-receipts')}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-all cursor-pointer"
                           >
                             <PackagePlus className="w-4 h-4" />
                             <span>Theo dõi phiếu {linkedReceipt?.MaPhieuNhapCode}</span>
                           </button>
-                        ) : (
+                        ) : canInspect ? (
                           <button
                             type="button"
                             onClick={() => openInspectModal(po)}
                             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-cyan-600/20 active:scale-[0.99] transition-all cursor-pointer"
                           >
                             <ClipboardCheck className="w-4 h-4" />
-                            <span>Kiểm đếm &amp; Lập phiếu nhập kho</span>
+                            <span>Kiểm đếm &amp; Lập phiếu nhập</span>
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     </div>
 
+                    {/* Thông báo xem trước cho đơn đang chuẩn bị / đang vận chuyển */}
+                    {isUpcoming && (
+                      <div className="px-5 py-2.5 bg-indigo-50/70 border-b border-indigo-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-800">
+                        <div className="flex items-center gap-2 font-medium">
+                          <Truck className="w-4 h-4 text-indigo-600 shrink-0" />
+                          <span>
+                            {po.TrangThai === 'NCCDangGiao'
+                              ? 'Nhà cung cấp đang vận chuyển lô hàng tới kho SmartZone. Bạn có thể xem trước danh sách hàng sắp về; nút Kiểm đếm & Lập phiếu nhập sẽ tự mở khi NCC xác nhận đã giao tới kho.'
+                              : 'Nhà cung cấp đã xác nhận đơn hàng và đang chuẩn bị xuất kho. Bạn có thể xem trước danh sách hàng sắp về để chủ động sắp xếp vị trí lưu kho.'}
+                          </span>
+                        </div>
+                        {po.NgayXacNhan && (
+                          <span className="text-[11px] text-indigo-600 font-semibold shrink-0">
+                            NCC xác nhận: {formatDateTime(po.NgayXacNhan)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Cảnh báo nếu phiếu trước bị từ chối */}
-                    {isRejectedReceipt && !po.HasPendingReceipt && (
+                    {isDelivered && isRejectedReceipt && !po.HasPendingReceipt && (
                       <div className="px-5 py-2.5 bg-rose-50 border-b border-rose-200 flex items-center gap-2 text-xs text-rose-700 font-medium">
                         <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                         <span>
@@ -1936,9 +2092,18 @@ const WarehouseInventoryPage = () => {
                           <Receipt className="w-3.5 h-3.5 text-cyan-600" />
                           <span className="text-slate-500">Số hóa đơn / Phiếu giao NCC:</span>
                           <strong className="font-mono text-slate-900">
-                            {po.SoHoaDonNCC || 'Chưa cập nhật'}
+                            {po.SoHoaDonNCC || (isUpcoming ? 'Cập nhật khi giao kho' : 'Chưa cập nhật')}
                           </strong>
                         </div>
+
+                        {po.NgayGiaoKho && (
+                          <span className="text-slate-500">
+                            Giao tới kho:{' '}
+                            <strong className="text-slate-700">
+                              {formatDateTime(po.NgayGiaoKho)}
+                            </strong>
+                          </span>
+                        )}
 
                         {po.GhiChuNCC && (
                           <span className="text-slate-600 italic">
@@ -1952,29 +2117,42 @@ const WarehouseInventoryPage = () => {
                         )}
                       </div>
 
-                      {po.AnhHoaDonNCC && (
+                      {invoiceUrl && (
                         <button
                           type="button"
                           onClick={() =>
                             setInvoiceLightbox({
-                              url: formatImageUrl(po.AnhHoaDonNCC),
+                              url: invoiceUrl,
+                              isPdf: isInvoicePdf,
                               title: `Hóa đơn / Chứng từ NCC — ${po.MaPO}`,
                               subtitle: `${po.TenNhaCungCap} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
                             })
                           }
                           className="inline-flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-cyan-400 transition-all group cursor-pointer shrink-0 self-start md:self-auto"
                         >
-                          <img
-                            src={formatImageUrl(po.AnhHoaDonNCC)}
-                            alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
-                            className="w-9 h-9 rounded-lg object-cover border border-slate-200"
-                          />
+                          {isInvoicePdf ? (
+                            <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                              <FileText className="w-5 h-5" />
+                            </div>
+                          ) : (
+                            <img
+                              src={invoiceUrl}
+                              alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200"
+                            />
+                          )}
                           <div className="text-left">
                             <p className="text-[11px] font-bold text-slate-800 group-hover:text-cyan-700 flex items-center gap-1">
-                              <ZoomIn className="w-3 h-3" />
-                              Ảnh chứng từ NCC
+                              {isInvoicePdf ? (
+                                <FileText className="w-3 h-3 text-rose-600" />
+                              ) : (
+                                <ZoomIn className="w-3 h-3" />
+                              )}
+                              {isInvoicePdf ? 'Chứng từ PDF NCC' : 'Ảnh chứng từ NCC'}
                             </p>
-                            <p className="text-[10px] text-slate-400">Bấm để phóng to</p>
+                            <p className="text-[10px] text-slate-400">
+                              {isInvoicePdf ? 'Bấm để xem tài liệu PDF' : 'Bấm để phóng to'}
+                            </p>
                           </div>
                         </button>
                       )}
@@ -2101,12 +2279,11 @@ const WarehouseInventoryPage = () => {
               {!searchTerm && (
                 <button
                   type="button"
-                  onClick={() => openImportModal()}
-                  disabled={products.length === 0}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  onClick={() => navigate('/warehouse/incoming-orders')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <PackagePlus className="w-3.5 h-3.5" />
-                  Lập phiếu nhập kho mới
+                  <Truck className="w-3.5 h-3.5" />
+                  Xem đơn hàng chờ về từ NCC
                 </button>
               )}
             </div>
@@ -2158,22 +2335,31 @@ const WarehouseInventoryPage = () => {
                                 <span>HĐ NCC: <strong className="font-mono text-slate-800">{receipt.SoHoaDonNCC}</strong></span>
                               </div>
                             )}
-                            {receipt.AnhHoaDonNCC && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setInvoiceLightbox({
-                                    url: formatImageUrl(receipt.AnhHoaDonNCC),
-                                    title: `Hóa đơn NCC — ${receipt.MaPO || `#PN${String(receipt.MaPhieuNhap).padStart(4, '0')}`}`,
-                                    subtitle: `${receipt.TenNhaSanXuat || ''} · Số HĐ: ${receipt.SoHoaDonNCC || 'N/A'}`,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-[11px] font-semibold transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-3 h-3" />
-                                Xem ảnh HĐ
-                              </button>
-                            )}
+                            {receipt.AnhHoaDonNCC && (() => {
+                              const receiptInvoiceUrl = formatImageUrl(receipt.AnhHoaDonNCC);
+                              const receiptIsPdf = isPdfDocumentUrl(receiptInvoiceUrl);
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setInvoiceLightbox({
+                                      url: receiptInvoiceUrl,
+                                      isPdf: receiptIsPdf,
+                                      title: `Hóa đơn NCC — ${receipt.MaPO || `#PN${String(receipt.MaPhieuNhap).padStart(4, '0')}`}`,
+                                      subtitle: `${receipt.TenNhaSanXuat || ''} · Số HĐ: ${receipt.SoHoaDonNCC || 'N/A'}`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  {receiptIsPdf ? (
+                                    <FileText className="w-3 h-3 text-rose-600" />
+                                  ) : (
+                                    <Eye className="w-3 h-3" />
+                                  )}
+                                  {receiptIsPdf ? 'Xem PDF HĐ' : 'Xem ảnh HĐ'}
+                                </button>
+                              );
+                            })()}
                             {receipt.GhiChu && (
                               <p className="text-xs text-slate-500 line-clamp-2 italic">
                                 &ldquo;{receipt.GhiChu}&rdquo;
@@ -2312,8 +2498,8 @@ const WarehouseInventoryPage = () => {
             />
           )}
         </div>
-      ) : (
-        /* ── Tab 3: Submitted Adjust Requests History ── */
+      ) : activeTab === 'adjust_requests' ? (
+        /* ── Tab 4: Submitted Adjust Requests History ── */
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
           {filteredAdjustRequests.length === 0 ? (
             <div className="p-12 text-center space-y-3">
@@ -2464,479 +2650,211 @@ const WarehouseInventoryPage = () => {
             />
           )}
         </div>
-      )}
-
-      {/* ══════════════════════════════════════════════════════════════════════════ */}
-      {/* ── MODAL 1: NHẬP KHO HÀNG MỚI (POST /api/v1/warehouse/inventory/import) ── */}
-      {/* ══════════════════════════════════════════════════════════════════════════ */}
-      {isImportModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-            onClick={() => !isSubmittingImport && setIsImportModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="import-modal-title"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto"
-            >
-              {/* Modal Header */}
-              <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/20 shrink-0">
-                    <PackagePlus className="w-5 h-5" />
+      ) : (
+        /* ── Tab 5: Lịch sử nhập – xuất kho (GET /api/v1/warehouse/inventory/history) ── */
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+          {historyLoading ? (
+            <div className="p-6 space-y-4">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="flex items-center gap-4 animate-pulse">
+                  <div className="w-10 h-10 rounded-xl bg-slate-200 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-56 bg-slate-200 rounded" />
+                    <div className="h-3 w-40 bg-slate-100 rounded" />
                   </div>
-                  <div>
-                    <h3 id="import-modal-title" className="text-base font-bold text-slate-900">
-                      Nhập kho hàng mới (Theo Biến thể SKU)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Hỗ trợ nhập cùng lúc nhiều biến thể <strong>Dung lượng - Màu sắc</strong> trong 1 phiếu nhập
-                    </p>
-                  </div>
+                  <div className="h-6 w-24 bg-slate-200 rounded-lg" />
+                  <div className="h-6 w-16 bg-slate-100 rounded-lg" />
                 </div>
-
+              ))}
+            </div>
+          ) : historyError ? (
+            <div className="p-10 text-center space-y-3">
+              <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+              <h3 className="text-base font-bold text-slate-800">
+                Không tải được lịch sử nhập – xuất kho
+              </h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">{historyError}</p>
+              <button
+                type="button"
+                onClick={() => fetchInventoryHistory()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Thử lại
+              </button>
+            </div>
+          ) : historyLogs.length === 0 ? (
+            <div className="p-12 text-center space-y-3">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-500 border border-emerald-100 flex items-center justify-center mx-auto">
+                <History className="w-7 h-7" />
+              </div>
+              <h3 className="text-base font-bold text-slate-800">
+                {historySearch || historyType !== 'ALL' || historyFromDate || historyToDate
+                  ? 'Không có giao dịch kho phù hợp với bộ lọc'
+                  : 'Chưa có dữ liệu lịch sử nhập – xuất kho'}
+              </h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                Mọi biến động nhập kho từ PO, xuất bán đơn hàng, hoàn tồn hủy đơn và điều chỉnh tồn
+                kho theo từng biến thể SKU sẽ được ghi nhận đầy đủ tại đây.
+              </p>
+              {(historySearch || historyType !== 'ALL' || historyFromDate || historyToDate) && (
                 <button
                   type="button"
-                  onClick={() => !isSubmittingImport && setIsImportModalOpen(false)}
-                  disabled={isSubmittingImport}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer disabled:opacity-50"
-                  aria-label="Đóng modal nhập kho"
+                  onClick={() => {
+                    setHistorySearch('');
+                    setHistoryType('ALL');
+                    setHistoryFromDate('');
+                    setHistoryToDate('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-3.5 h-3.5" />
+                  Đặt lại bộ lọc
                 </button>
-              </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="w-full overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      <th className="py-3.5 px-4 whitespace-nowrap">Thời gian</th>
+                      <th className="py-3.5 px-4 min-w-[260px]">Biến thể SKU</th>
+                      <th className="py-3.5 px-4 text-center whitespace-nowrap">Loại giao dịch</th>
+                      <th className="py-3.5 px-4 text-center whitespace-nowrap">Biến động SL</th>
+                      <th className="py-3.5 px-4 text-center whitespace-nowrap">Tồn sau GD</th>
+                      <th className="py-3.5 px-4 min-w-[220px]">Tham chiếu / Ghi chú</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {paginatedHistoryLogs.map((log) => {
+                      const delta = Number(log.SoLuongThayDoi) || 0;
+                      return (
+                        <tr
+                          key={log.MaLichSuTon}
+                          className="hover:bg-slate-50/80 transition-colors"
+                        >
+                          <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600">
+                            <div className="font-semibold text-slate-800">
+                              {formatDateTime(log.NgayThucHien)}
+                            </div>
+                            <div className="text-[11px] text-slate-400 font-mono">
+                              #LS{String(log.MaLichSuTon).padStart(5, '0')}
+                            </div>
+                          </td>
 
-              {/* Modal Form */}
-              <form onSubmit={handleSubmitImport} className="p-6 space-y-4">
-                {importError && (
-                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                    <span>{importError}</span>
-                  </div>
-                )}
-
-                {/* 1. Nhà sản xuất */}
-                <div>
-                  <label
-                    htmlFor="import-manufacturer"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    Nhà sản xuất <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <select
-                      id="import-manufacturer"
-                      value={importForm.MaNhaSanXuat}
-                      onChange={(e) => {
-                        setImportForm((prev) => ({ ...prev, MaNhaSanXuat: e.target.value }));
-                        if (importError) setImportError(null);
-                      }}
-                      disabled={isSubmittingImport}
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                    >
-                      <option value="">-- Chọn Nhà sản xuất --</option>
-                      {manufacturers.map((m) => (
-                        <option key={m.MaNhaSanXuat} value={m.MaNhaSanXuat}>
-                          {m.TenNhaSanXuat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* 2. Danh sách các dòng Biến thể SKU trong phiếu nhập */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">
-                      Danh sách Biến thể SKU nhập kho ({importRowsDetailed.length} dòng){' '}
-                      <span className="text-rose-500">*</span>
-                    </span>
-                  </div>
-
-                  {importRowsDetailed.map((row, index) => {
-                    const selectedVariant = row.variant;
-                    const parsedRowPrice = row.parsedPrice;
-                    const otherSelectedIds = new Set(
-                      importRowsDetailed
-                        .filter((_, idx) => idx !== index)
-                        .map((r) => String(r.MaBienThe))
-                        .filter(Boolean)
-                    );
-
-                    return (
-                      <div
-                        key={row.id || index}
-                        className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold">
-                            <Smartphone className="w-3.5 h-3.5" />
-                            Biến thể #{index + 1}
-                          </span>
-
-                          {importRowsDetailed.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveImportRow(index)}
-                              disabled={isSubmittingImport}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
-                              title="Xóa biến thể này khỏi phiếu nhập"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Xóa dòng</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Chọn Biến thể SKU */}
-                        <div>
-                          <label
-                            htmlFor={index === 0 ? 'import-product' : `import-product-${index}`}
-                            className="block text-xs font-bold text-slate-700 mb-1.5"
-                          >
-                            Chọn Biến thể SKU <span className="text-rose-500">*</span>
-                          </label>
-                          <select
-                            id={index === 0 ? 'import-product' : `import-product-${index}`}
-                            value={row.MaBienThe}
-                            onChange={(e) =>
-                              handleImportRowChange(index, 'MaBienThe', e.target.value)
-                            }
-                            disabled={isSubmittingImport}
-                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                          >
-                            <option value="">
-                              -- Chọn Biến thể: Tên sản phẩm (Dung lượng - Màu sắc) --
-                            </option>
-                            {products.map((v) => {
-                              const isTaken = otherSelectedIds.has(String(v.MaBienThe));
-                              return (
-                                <option
-                                  key={v.MaBienThe}
-                                  value={v.MaBienThe}
-                                  disabled={isTaken}
-                                >
-                                  {formatVariantDropdownLabel(v)}
-                                  {isTaken ? ' (Đã có trong phiếu)' : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
-
-                          {selectedVariant && (
-                            <div className="mt-2.5 p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5 text-xs text-slate-600 shadow-2xs">
-                              <div className="flex items-center gap-3">
-                                {/* Bên trái: Ảnh biến thể (AnhBienThe) */}
-                                <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
-                                  {selectedVariant.AnhBienThe || selectedVariant.Anh ? (
-                                    <img
-                                      src={formatImageUrl(
-                                        selectedVariant.AnhBienThe || selectedVariant.Anh
-                                      )}
-                                      alt={selectedVariant.TenSanPham}
-                                      className="w-full h-full object-contain"
-                                      onError={(e) => {
-                                        e.currentTarget.onerror = null;
-                                        e.currentTarget.style.display = 'none';
-                                        if (e.currentTarget.nextSibling) {
-                                          e.currentTarget.nextSibling.style.display = 'flex';
-                                        }
-                                      }}
-                                    />
-                                  ) : null}
-                                  <div
-                                    className={`w-full h-full items-center justify-center text-slate-300 ${
-                                      selectedVariant.AnhBienThe || selectedVariant.Anh
-                                        ? 'hidden'
-                                        : 'flex'
-                                    }`}
-                                  >
-                                    <Smartphone className="w-6 h-6" />
-                                  </div>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                {log.Anh ? (
+                                  <img
+                                    src={formatImageUrl(log.Anh)}
+                                    alt={log.TenSanPham}
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : (
+                                  <Smartphone className="w-4 h-4 text-slate-300" />
+                                )}
+                              </div>
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="font-bold text-slate-900 leading-snug">
+                                    {log.TenSanPham}
+                                  </p>
+                                  {log.MaSKU && (
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-600">
+                                      {log.MaSKU}
+                                    </span>
+                                  )}
                                 </div>
-
-                                {/* Bên phải: Tên sản phẩm ở trên, Dung lượng & Màu sắc ở dưới */}
-                                <div className="min-w-0 flex-1 space-y-1.5">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="text-sm font-bold text-slate-900 leading-snug truncate">
-                                      {selectedVariant.TenSanPham}
-                                    </p>
-                                    {selectedVariant.MaSKU && (
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
-                                        <Barcode className="w-3 h-3 text-slate-500" />
-                                        {selectedVariant.MaSKU}
+                                {(log.MauSac || log.DungLuong) && (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    {log.MauSac && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                                        <span
+                                          className={`w-2 h-2 rounded-full ${getColorDotClass(
+                                            log.MauSac
+                                          )}`}
+                                        />
+                                        {log.MauSac}
+                                      </span>
+                                    )}
+                                    {log.DungLuong && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                        <HardDrive className="w-3 h-3" />
+                                        {log.DungLuong}
                                       </span>
                                     )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                      <HardDrive className="w-3 h-3" />
-                                      {selectedVariant.DungLuong}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                      <span
-                                        className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                          selectedVariant.MauSac
-                                        )}`}
-                                      />
-                                      <Palette className="w-3 h-3" />
-                                      {selectedVariant.MauSac}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-                                <span>
-                                  Tồn kho biến thể:{' '}
-                                  <strong className="text-slate-900">
-                                    {selectedVariant.TonKho} máy
-                                  </strong>
-                                </span>
-                                <span>
-                                  Giá bán hiện tại:{' '}
-                                  <strong className="text-blue-600">
-                                    {formatVND(selectedVariant.GiaBan)}
-                                  </strong>
-                                </span>
+                                )}
                               </div>
                             </div>
-                          )}
-                        </div>
+                          </td>
 
-                        {/* Số lượng nhập + Giá nhập/máy */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label
-                              htmlFor={index === 0 ? 'import-qty' : `import-qty-${index}`}
-                              className="block text-xs font-bold text-slate-700 mb-1.5"
-                            >
-                              Số lượng nhập <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              id={index === 0 ? 'import-qty' : `import-qty-${index}`}
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={row.SoLuongNhap}
-                              onChange={(e) =>
-                                handleImportRowChange(index, 'SoLuongNhap', e.target.value)
-                              }
-                              disabled={isSubmittingImport}
-                              placeholder="Ví dụ: 10"
-                              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                            />
-                          </div>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            {getHistoryTypeBadge(log.LoaiBienDong)}
+                          </td>
 
-                          <div>
-                            <label
-                              htmlFor={index === 0 ? 'import-price' : `import-price-${index}`}
-                              className="block text-xs font-bold text-slate-700 mb-1.5"
-                            >
-                              Giá nhập lô mới / máy (VNĐ) <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              id={index === 0 ? 'import-price' : `import-price-${index}`}
-                              type="number"
-                              min="1000000"
-                              step="1"
-                              value={row.DonGiaNhap}
-                              onChange={(e) =>
-                                handleImportRowChange(index, 'DonGiaNhap', e.target.value)
-                              }
-                              disabled={isSubmittingImport}
-                              placeholder="Tối thiểu 1.000.000"
-                              className={`w-full px-3.5 py-2.5 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:outline-none transition-all ${
-                                parsedRowPrice > 0 &&
-                                (parsedRowPrice < 1000000 ||
-                                  (selectedVariant &&
-                                    parsedRowPrice >= Number(selectedVariant.GiaBan)))
-                                  ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-                                  : 'border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold border ${
+                                delta > 0
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : delta < 0
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
                               }`}
-                            />
-                            {parsedRowPrice > 0 && (
-                              <p className="mt-1.5 text-xs font-bold text-blue-600">
-                                {parsedRowPrice.toLocaleString('vi-VN')} VNĐ
-                              </p>
-                            )}
-                            {parsedRowPrice > 0 && parsedRowPrice < 1000000 && (
-                              <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
-                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                Đơn giá nhập tối thiểu là 1.000.000đ
-                              </p>
-                            )}
-                            {selectedVariant &&
-                              parsedRowPrice >= Number(selectedVariant.GiaBan) && (
-                                <p className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
-                                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                  Giá nhập phải nhỏ hơn giá bán hiện tại (
-                                  {formatVND(selectedVariant.GiaBan)})
-                                </p>
-                              )}
-                            {selectedVariant &&
-                              parsedRowPrice >= 1000000 &&
-                              parsedRowPrice < Number(selectedVariant.GiaBan) && (
-                                <p className="mt-1.5 text-xs text-emerald-600 font-medium flex items-center gap-1">
-                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                  Hợp lệ (
-                                  {Math.round(
-                                    (parsedRowPrice / Number(selectedVariant.GiaBan)) * 100
-                                  )}
-                                  % giá bán hiện tại)
-                                </p>
-                              )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Nút Thêm biến thể khác vào phiếu */}
-                  <button
-                    type="button"
-                    onClick={handleAddImportRow}
-                    disabled={
-                      isSubmittingImport || importRowsDetailed.length >= products.length
-                    }
-                    className="w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-400 text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <span>+ Thêm biến thể khác vào phiếu</span>
-                  </button>
-                </div>
-
-                {/* 5. Ghi chú */}
-                <div>
-                  <label
-                    htmlFor="import-note"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    Ghi chú phiếu nhập <span className="text-slate-400 font-normal">(Tùy chọn)</span>
-                  </label>
-                  <div className="relative">
-                    <FileText className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-                    <input
-                      id="import-note"
-                      type="text"
-                      value={importForm.GhiChu}
-                      onChange={(e) =>
-                        setImportForm((prev) => ({ ...prev, GhiChu: e.target.value }))
-                      }
-                      disabled={isSubmittingImport}
-                      placeholder="Ví dụ: Nhập bổ sung lô hàng chính hãng đủ 4 màu..."
-                      className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
-                    />
-                  </div>
-                </div>
-
-                {/* Khung tóm tắt dưới cùng */}
-                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-2">
-                  {importRowsDetailed.length === 1 ? (
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 flex items-center gap-1.5 font-medium">
-                        <Boxes className="w-3.5 h-3.5 text-blue-600" />
-                        Dự kiến tồn biến thể sau khi Admin duyệt:
-                      </span>
-                      <span className="font-bold text-blue-700 flex items-center gap-1.5">
-                        <span>{importRowsDetailed[0]?.variant?.TonKho ?? 0}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                        <span>
-                          {(importRowsDetailed[0]?.variant?.TonKho ?? 0) +
-                            (Number.isInteger(importRowsDetailed[0]?.parsedQty) &&
-                            importRowsDetailed[0]?.parsedQty > 0
-                              ? importRowsDetailed[0].parsedQty
-                              : 0)}{' '}
-                          máy
-                        </span>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-600 flex items-center gap-1.5 font-medium">
-                          <Boxes className="w-3.5 h-3.5 text-blue-600" />
-                          Tổng số biến thể &amp; số lượng máy nhập:
-                        </span>
-                        <span className="font-bold text-blue-700">
-                          {importRowsDetailed.length} biến thể SKU · {importTotalQty} máy
-                        </span>
-                      </div>
-                      <div className="space-y-1 pt-1 border-t border-blue-200/50">
-                        {importRowsDetailed.map((r, idx) => {
-                          if (!r.variant) return null;
-                          const addQty =
-                            Number.isInteger(r.parsedQty) && r.parsedQty > 0 ? r.parsedQty : 0;
-                          return (
-                            <div
-                              key={r.id || idx}
-                              className="flex items-center justify-between text-[11px] text-slate-600"
                             >
-                              <span className="truncate pr-2">
-                                • {formatVariantDropdownLabel(r.variant)}
-                              </span>
-                              <span className="font-semibold text-blue-700 shrink-0 flex items-center gap-1">
-                                <span>{r.variant.TonKho ?? 0}</span>
-                                <ArrowRight className="w-3 h-3" />
-                                <span>{(r.variant.TonKho ?? 0) + addQty} máy</span>
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                              {delta > 0 ? (
+                                <TrendingUp className="w-3.5 h-3.5" />
+                              ) : delta < 0 ? (
+                                <TrendingDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <Minus className="w-3.5 h-3.5" />
+                              )}
+                              {delta > 0 ? `+${delta}` : delta}
+                            </span>
+                          </td>
 
-                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-blue-200/60">
-                    <span className="text-slate-600 flex items-center gap-1.5 font-medium">
-                      <Calculator className="w-3.5 h-3.5 text-emerald-600" />
-                      Tổng tiền phiếu nhập:
-                    </span>
-                    <span className="text-sm font-extrabold text-emerald-600">
-                      {formatVND(importTotalAmount)}
-                    </span>
-                  </div>
-                </div>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className="inline-flex items-center justify-center min-w-[52px] px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 font-mono text-xs font-extrabold">
+                              {Number(log.TonThucTeSauDoi).toLocaleString('vi-VN')}
+                            </span>
+                          </td>
 
-                {/* Modal Actions */}
-                <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setIsImportModalOpen(false)}
-                    disabled={isSubmittingImport}
-                    className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmittingImport}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition-all disabled:opacity-60 cursor-pointer"
-                  >
-                    {isSubmittingImport ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Đang tạo phiếu...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ClipboardCheck className="w-4 h-4" />
-                        <span>Gửi phiếu chờ Admin duyệt</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>,
-          document.body
-        )}
+                          <td className="py-3.5 px-4 text-xs text-slate-600 leading-relaxed max-w-sm">
+                            {log.MaThamChieu && (
+                              <div className="mb-1">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
+                                  Mã tham chiếu: #{log.MaThamChieu}
+                                </span>
+                              </div>
+                            )}
+                            <p className="text-slate-700">{log.GhiChu || '—'}</p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <Pagination
+                currentPage={historyPage}
+                totalPages={totalHistoryPages}
+                totalItems={historyLogs.length}
+                itemsPerPage={HISTORY_ITEMS_PER_PAGE}
+                onPageChange={setHistoryPage}
+                className="border-t border-slate-200"
+              />
+            </>
+          )}
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {/* ── MODAL 2: BÁO LỆCH KHO (POST /api/v1/warehouse/inventory/adjust-request) ── */}
+      {/* ── MODAL: BÁO LỆCH KHO (POST /api/v1/warehouse/inventory/adjust-request) ── */}
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
       {isAdjustModalOpen && (
         <div
@@ -3202,22 +3120,33 @@ const WarehouseInventoryPage = () => {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {inspectingPO.AnhHoaDonNCC && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setInvoiceLightbox({
-                          url: formatImageUrl(inspectingPO.AnhHoaDonNCC),
-                          title: `Hóa đơn / Chứng từ NCC — ${inspectingPO.MaPO}`,
-                          subtitle: `${inspectingPO.TenNhaCungCap} · Số HĐ: ${inspectingPO.SoHoaDonNCC || 'N/A'}`,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Xem hóa đơn NCC</span>
-                    </button>
-                  )}
+                  {inspectingPO.AnhHoaDonNCC && (() => {
+                    const modalInvoiceUrl = formatImageUrl(inspectingPO.AnhHoaDonNCC);
+                    const modalInvoiceIsPdf = isPdfDocumentUrl(modalInvoiceUrl);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInvoiceLightbox({
+                            url: modalInvoiceUrl,
+                            isPdf: modalInvoiceIsPdf,
+                            title: `Hóa đơn / Chứng từ NCC — ${inspectingPO.MaPO}`,
+                            subtitle: `${inspectingPO.TenNhaCungCap} · Số HĐ: ${inspectingPO.SoHoaDonNCC || 'N/A'}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        {modalInvoiceIsPdf ? (
+                          <FileText className="w-3.5 h-3.5 text-rose-600" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {modalInvoiceIsPdf ? 'Xem PDF chứng từ NCC' : 'Xem hóa đơn NCC'}
+                        </span>
+                      </button>
+                    );
+                  })()}
 
                   <button
                     type="button"
@@ -3250,9 +3179,24 @@ const WarehouseInventoryPage = () => {
                     Quy tắc kiểm đếm: <strong>SL Đạt yêu cầu + SL Lỗi = SL Thực nhận</strong>. Khi bạn
                     nhập <strong>SL Đạt yêu cầu</strong> hoặc <strong>SL Lỗi</strong>, ô còn lại sẽ tự
                     động tính khớp với <strong>SL Thực nhận</strong>. Admin sẽ đối chiếu biên bản này với
-                    PO &amp; Hóa đơn NCC và <strong>chỉ cộng SL Đạt yêu cầu vào tồn kho</strong>.
+                    PO &amp; Chứng từ NCC và <strong>chỉ cộng SL Đạt yêu cầu vào tồn kho</strong>. Nếu
+                    toàn bộ lô hàng lỗi 100% (SL Đạt = 0), bạn vẫn có thể gửi biên bản để ghi nhận trả
+                    hàng toàn bộ cho NCC.
                   </span>
                 </div>
+
+                {/* Cảnh báo trả hàng toàn bộ nếu lỗi 100% */}
+                {inspectSummary.tongThucNhan > 0 && inspectSummary.tongDatYeuCau === 0 && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Lô hàng lỗi 100% (0 sản phẩm đạt yêu cầu):</strong> Khi gửi biên bản,
+                      hệ thống sẽ lưu kết quả kiểm đếm, chuyển đơn <strong>{inspectingPO.MaPO}</strong>{' '}
+                      sang trạng thái <strong>Từ chối (Trả hàng toàn bộ)</strong>, thông báo tới Admin
+                      &amp; NCC và <strong>không tạo phiếu nhập kho</strong>.
+                    </span>
+                  </div>
+                )}
 
                 {/* Bảng kiểm đếm từng biến thể SKU */}
                 <div className="border border-slate-200 rounded-2xl overflow-hidden">
@@ -3521,13 +3465,26 @@ const WarehouseInventoryPage = () => {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmittingInspect || inspectSummary.tongDatYeuCau <= 0}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-cyan-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    disabled={isSubmittingInspect || inspectSummary.tongThucNhan <= 0}
+                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                      inspectSummary.tongThucNhan > 0 && inspectSummary.tongDatYeuCau === 0
+                        ? 'bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 shadow-rose-600/20'
+                        : 'bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 shadow-cyan-600/20'
+                    }`}
                   >
                     {isSubmittingInspect ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Đang lưu phiếu nhập kho...</span>
+                        <span>
+                          {inspectSummary.tongDatYeuCau === 0
+                            ? 'Đang gửi biên bản trả hàng...'
+                            : 'Đang lưu phiếu nhập kho...'}
+                        </span>
+                      </>
+                    ) : inspectSummary.tongThucNhan > 0 && inspectSummary.tongDatYeuCau === 0 ? (
+                      <>
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>Gửi biên bản trả hàng (Lỗi 100%)</span>
                       </>
                     ) : (
                       <>
@@ -3544,7 +3501,7 @@ const WarehouseInventoryPage = () => {
         )}
 
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {/* ── LIGHTBOX: XEM PHÓNG TO ẢNH HÓA ĐƠN / CHỨNG TỪ NCC ── */}
+      {/* ── LIGHTBOX: XEM CHỨNG TỪ PDF / PHÓNG TO ẢNH HÓA ĐƠN NCC ── */}
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
       {invoiceLightbox &&
         createPortal(
@@ -3561,7 +3518,11 @@ const WarehouseInventoryPage = () => {
               <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h4 className="font-bold text-sm sm:text-base truncate flex items-center gap-2">
-                    <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                    {invoiceLightbox.isPdf || isPdfDocumentUrl(invoiceLightbox.url) ? (
+                      <FileText className="w-4 h-4 text-rose-400 shrink-0" />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                    )}
                     {invoiceLightbox.title}
                   </h4>
                   {invoiceLightbox.subtitle && (
@@ -3585,7 +3546,7 @@ const WarehouseInventoryPage = () => {
                     type="button"
                     onClick={() => setInvoiceLightbox(null)}
                     className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-                    aria-label="Đóng ảnh hóa đơn"
+                    aria-label="Đóng chứng từ hóa đơn"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3593,11 +3554,19 @@ const WarehouseInventoryPage = () => {
               </div>
 
               <div className="flex-1 overflow-auto bg-slate-950/95 p-4 flex items-center justify-center">
-                <img
-                  src={invoiceLightbox.url}
-                  alt={invoiceLightbox.title}
-                  className="max-w-full max-h-[75vh] object-contain rounded-lg shadow-lg"
-                />
+                {invoiceLightbox.isPdf || isPdfDocumentUrl(invoiceLightbox.url) ? (
+                  <iframe
+                    src={invoiceLightbox.url}
+                    title={invoiceLightbox.title}
+                    className="w-full h-[76vh] rounded-lg bg-white border border-slate-700 shadow-lg"
+                  />
+                ) : (
+                  <img
+                    src={invoiceLightbox.url}
+                    alt={invoiceLightbox.title}
+                    className="max-w-full max-h-[75vh] object-contain rounded-lg shadow-lg"
+                  />
+                )}
               </div>
             </div>
           </div>,

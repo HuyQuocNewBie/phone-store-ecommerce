@@ -3,6 +3,10 @@ import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import {
   Package,
   Boxes,
+  Truck,
+  PackagePlus,
+  ClipboardCheck,
+  History,
   RotateCcw,
   Warehouse,
   LogOut,
@@ -24,8 +28,28 @@ const WAREHOUSE_NAV_ITEMS = [
   },
   {
     icon: Boxes,
-    label: 'Tồn kho & Lệch kho',
+    label: 'Danh sách Tồn kho',
     path: '/warehouse/inventory',
+  },
+  {
+    icon: Truck,
+    label: 'Đơn hàng chờ về từ NCC',
+    path: '/warehouse/incoming-orders',
+  },
+  {
+    icon: PackagePlus,
+    label: 'Phiếu nhập kho',
+    path: '/warehouse/import-receipts',
+  },
+  {
+    icon: ClipboardCheck,
+    label: 'Phiếu báo lệch kho',
+    path: '/warehouse/adjustments',
+  },
+  {
+    icon: History,
+    label: 'Lịch sử nhập – xuất kho',
+    path: '/warehouse/history',
   },
   {
     icon: RotateCcw,
@@ -42,8 +66,28 @@ const ROUTE_META = {
     badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
   },
   '/warehouse/inventory': {
-    title: 'Tồn kho & Lệch kho',
+    title: 'Danh sách Tồn kho (SKU)',
+    badge: 'Tồn kho',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+  },
+  '/warehouse/incoming-orders': {
+    title: 'Đơn hàng chờ về từ NCC',
+    badge: 'Nhập từ PO',
+    badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  },
+  '/warehouse/import-receipts': {
+    title: 'Phiếu nhập kho',
+    badge: 'Phiếu nhập',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  '/warehouse/adjustments': {
+    title: 'Phiếu báo lệch kho',
     badge: 'Kiểm kê',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  '/warehouse/history': {
+    title: 'Lịch sử nhập – xuất kho',
+    badge: 'Nhật ký kho',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   '/warehouse/returns': {
