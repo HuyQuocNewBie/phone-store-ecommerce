@@ -4,6 +4,43 @@ const { pushNotification } = require('../../utils/notificationHelper');
 const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
 const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
 
+const INCOMING_PO_STATUSES = [
+  'NCCDaXacNhan',
+  'NCCDangGiao',
+  'NCCDaGiaoKho',
+  'DaNhapKho'
+];
+
+const UPCOMING_PO_STATUSES = ['NCCDaXacNhan', 'NCCDangGiao'];
+
+const resolveIncomingPOGroup = (trangThai) => {
+  if (UPCOMING_PO_STATUSES.includes(trangThai)) {
+    return {
+      NhomTrangThai: 'Dự kiến về / Đang vận chuyển',
+      MaNhomTrangThai: 'DU_KIEN_VE',
+      TrangThaiLabel:
+        trangThai === 'NCCDaXacNhan'
+          ? 'NCC đã xác nhận (Dự kiến về)'
+          : 'NCC đang vận chuyển tới kho',
+      IsUpcoming: true
+    };
+  }
+  if (trangThai === 'NCCDaGiaoKho') {
+    return {
+      NhomTrangThai: 'Đã giao tới kho',
+      MaNhomTrangThai: 'DA_GIAO_KHO',
+      TrangThaiLabel: 'NCC đã giao tới kho',
+      IsUpcoming: false
+    };
+  }
+  return {
+    NhomTrangThai: 'Đã nhập kho',
+    MaNhomTrangThai: 'DA_NHAP_KHO',
+    TrangThaiLabel: 'Đã nhập kho',
+    IsUpcoming: false
+  };
+};
+
 /**
  * Helper tạo nhãn hiển thị biến thể SKU dễ đọc cho thông báo & phản hồi API
  */
@@ -890,20 +927,26 @@ const getImportReceipts = async (req, res, next) => {
 
 /**
  * 4. GET /api/v1/warehouse/inventory/incoming-purchase-orders
- * Lấy danh sách đơn đặt hàng từ NCC (dondathang_ncc) đang ở trạng thái 'NCCDaGiaoKho'
- * để Nhân viên Kho tiếp nhận, xem ảnh hóa đơn NCC, kiểm đếm & lập phiếu nhập kho
+ * Lấy danh sách đơn đặt hàng từ NCC (dondathang_ncc) bao gồm:
+ * - Nhóm "Dự kiến về / Đang vận chuyển": 'NCCDaXacNhan', 'NCCDangGiao' (giúp Kho chủ động nắm lịch hàng về)
+ * - Nhóm đã giao / đã nhập: 'NCCDaGiaoKho', 'DaNhapKho'
  */
 const getIncomingPurchaseOrders = async (req, res, next) => {
   try {
-    const rawStatus = String(req.query?.status || 'NCCDaGiaoKho').trim();
-    const allowedStatuses = ['NCCDaGiaoKho', 'DaNhapKho', 'ALL'];
-    const effectiveStatus = allowedStatuses.includes(rawStatus) ? rawStatus : 'NCCDaGiaoKho';
+    const rawStatus = String(req.query?.status || 'ALL').trim();
+    const allowedStatuses = [...INCOMING_PO_STATUSES, 'DU_KIEN_VE', 'UPCOMING', 'ALL'];
+    const effectiveStatus = allowedStatuses.includes(rawStatus) ? rawStatus : 'ALL';
 
-    const whereSql =
-      effectiveStatus === 'ALL'
-        ? "WHERE po.TrangThai IN ('NCCDaGiaoKho', 'DaNhapKho')"
-        : 'WHERE po.TrangThai = ?';
-    const params = effectiveStatus === 'ALL' ? [] : [effectiveStatus];
+    let whereSql = 'WHERE po.TrangThai IN (?)';
+    let params = [INCOMING_PO_STATUSES];
+
+    if (effectiveStatus === 'DU_KIEN_VE' || effectiveStatus === 'UPCOMING') {
+      whereSql = 'WHERE po.TrangThai IN (?)';
+      params = [UPCOMING_PO_STATUSES];
+    } else if (effectiveStatus !== 'ALL') {
+      whereSql = 'WHERE po.TrangThai = ?';
+      params = [effectiveStatus];
+    }
 
     const [poRows] = await pool.query(
       `SELECT
@@ -915,7 +958,10 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
          po.AnhHoaDonNCC,
          po.GhiChuNCC,
          po.GhiChuAdmin,
+         po.LyDoTuChoi,
          po.NgayTao,
+         po.NgayXacNhan,
+         po.NgayGiaoKho,
          ncc.TenNhaCungCap AS TenNhaCungCap,
          ncc.SoDienThoai AS SoDienThoaiNCC,
          ncc.Email AS EmailNCC,
@@ -936,6 +982,11 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
         message: 'Lấy danh sách đơn hàng chờ về từ NCC thành công',
         summary: {
           total: 0,
+          upcomingTotal: 0,
+          confirmedUpcoming: 0,
+          inTransit: 0,
+          deliveredToWarehouse: 0,
+          imported: 0,
           readyToInspect: 0,
           pendingApproval: 0
         },
@@ -1057,6 +1108,7 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
 
       const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
       const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
+      const groupMeta = resolveIncomingPOGroup(row.TrangThai);
 
       return {
         MaDonDatHang: row.MaDonDatHang,
@@ -1070,11 +1122,19 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
         TenAdminTao: row.TenAdminTao || 'SmartZone Admin',
         EmailAdminTao: row.EmailAdminTao || null,
         TrangThai: row.TrangThai,
+        NhomTrangThai: groupMeta.NhomTrangThai,
+        MaNhomTrangThai: groupMeta.MaNhomTrangThai,
+        TrangThaiLabel: groupMeta.TrangThaiLabel,
+        IsUpcoming: groupMeta.IsUpcoming,
+        CanInspect: row.TrangThai === 'NCCDaGiaoKho' && !pendingReceipt && !approvedReceipt,
         SoHoaDonNCC: row.SoHoaDonNCC || null,
         AnhHoaDonNCC: row.AnhHoaDonNCC || null,
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
+        LyDoTuChoi: row.LyDoTuChoi || null,
         NgayTao: row.NgayTao,
+        NgayXacNhan: row.NgayXacNhan || null,
+        NgayGiaoKho: row.NgayGiaoKho || null,
         SoMatHang: chiTiet.length,
         TongSoLuongDat: tongSoLuongDat,
         TongGiaTri: tongGiaTri,
@@ -1089,12 +1149,22 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
       (po) => po.TrangThai === 'NCCDaGiaoKho' && !po.HasPendingReceipt && !po.HasApprovedReceipt
     ).length;
     const pendingApproval = data.filter((po) => po.HasPendingReceipt).length;
+    const confirmedUpcoming = data.filter((po) => po.TrangThai === 'NCCDaXacNhan').length;
+    const inTransit = data.filter((po) => po.TrangThai === 'NCCDangGiao').length;
+    const upcomingTotal = confirmedUpcoming + inTransit;
+    const deliveredToWarehouse = data.filter((po) => po.TrangThai === 'NCCDaGiaoKho').length;
+    const imported = data.filter((po) => po.TrangThai === 'DaNhapKho').length;
 
     return res.status(200).json({
       success: true,
       message: 'Lấy danh sách đơn hàng chờ về từ NCC thành công',
       summary: {
         total: data.length,
+        upcomingTotal,
+        confirmedUpcoming,
+        inTransit,
+        deliveredToWarehouse,
+        imported,
         readyToInspect,
         pendingApproval
       },
@@ -1110,9 +1180,15 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
  * Nhân viên Kho kiểm đếm & lập phiếu nhập kho từ đơn đặt hàng NCC (dondathang_ncc ở trạng thái NCCDaGiaoKho):
  * - Nhận từng biến thể: SoLuongThucNhan, SoLuongDatYeuCau, SoLuongLoi
  * - Cập nhật kết quả kiểm đếm vào chitiet_dondathang_ncc
- * - Lưu phiếu nhập kho vào phieunhapkho (liên kết MaDonDatHang) ở trạng thái ChoDuyet
- * - Lưu chitietphieunhap với SoLuongNhap = SoLuongDatYeuCau (chỉ các biến thể có SL đạt > 0)
- * - Bắn thông báo cho Admin (VaiTroNhan = 1)
+ * - Nếu toàn bộ lô hàng lỗi 100% (tongSoLuongDatYeuCau === 0 và tongSoLuongLoi === tongSoLuongThucNhan):
+ *   + Ghi nhận biên bản kiểm đếm vào chitiet_dondathang_ncc
+ *   + Chuyển dondathang_ncc sang 'TuChoi' (kèm ghi chú trả hàng toàn bộ vào LyDoTuChoi)
+ *   + Không tạo phiếu nhập kho (phieunhapkho) / không cộng tồn kho
+ *   + Bắn thông báo cho Admin (VaiTroNhan = 1) và NCC (VaiTroNhan = 4, MaNhaCungCap)
+ * - Ngược lại (tongSoLuongDatYeuCau > 0):
+ *   + Lưu phiếu nhập kho vào phieunhapkho (liên kết MaDonDatHang) ở trạng thái ChoDuyet
+ *   + Lưu chitietphieunhap với SoLuongNhap = SoLuongDatYeuCau (chỉ các biến thể có SL đạt > 0)
+ *   + Bắn thông báo cho Admin (VaiTroNhan = 1)
  */
 const receivePurchaseOrder = async (req, res, next) => {
   let connection;
@@ -1353,7 +1429,18 @@ const receivePurchaseOrder = async (req, res, next) => {
     const tongSoLuongDatYeuCau = validatedLines.reduce((sum, l) => sum + l.soLuongDatYeuCau, 0);
     const tongSoLuongLoi = validatedLines.reduce((sum, l) => sum + l.soLuongLoi, 0);
 
-    if (tongSoLuongDatYeuCau <= 0) {
+    if (tongSoLuongThucNhan <= 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Tổng số lượng thực nhận phải lớn hơn 0 để lập biên bản kiểm đếm'
+      });
+    }
+
+    const isAllDefective =
+      tongSoLuongDatYeuCau === 0 && tongSoLuongLoi === tongSoLuongThucNhan;
+
+    if (tongSoLuongDatYeuCau <= 0 && !isAllDefective) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -1361,12 +1448,6 @@ const receivePurchaseOrder = async (req, res, next) => {
           'Phải có ít nhất 1 sản phẩm đạt yêu cầu (SoLuongDatYeuCau > 0) để lập phiếu nhập kho'
       });
     }
-
-    // Tổng tiền nhập thực tế chỉ tính theo số lượng đạt chuẩn QC được phép nhập kho
-    const tongTienNhap = validatedLines.reduce(
-      (sum, l) => sum + l.soLuongDatYeuCau * l.donGiaNhap,
-      0
-    );
 
     // 4. Lưu kết quả kiểm đếm vào chitiet_dondathang_ncc cho tất cả biến thể của PO
     for (const line of validatedLines) {
@@ -1386,7 +1467,94 @@ const receivePurchaseOrder = async (req, res, next) => {
       );
     }
 
-    // 5. Tạo phiếu nhập kho liên kết MaDonDatHang ở trạng thái ChoDuyet
+    // 5A. Trường hợp toàn bộ lô hàng lỗi 100%: chuyển PO sang 'TuChoi', không tạo phiếu nhập kho
+    if (isAllDefective) {
+      const returnBaseNote = `Trả hàng toàn bộ do lô hàng lỗi 100% (Thực nhận ${tongSoLuongThucNhan}/${tongSoLuongDat}, Đạt 0, Lỗi ${tongSoLuongLoi})`;
+      const returnReason = (
+        ghiChu ? `${returnBaseNote}. Ghi chú kho: ${ghiChu}` : returnBaseNote
+      ).slice(0, 255);
+
+      await connection.query(
+        `UPDATE dondathang_ncc
+         SET TrangThai = 'TuChoi',
+             LyDoTuChoi = ?
+         WHERE MaDonDatHang = ?`,
+        [returnReason, orderId]
+      );
+
+      await connection.commit();
+
+      const inspectionDetails = validatedLines.map((line) => ({
+        MaCT: line.poLine.MaCT,
+        MaBienThe: line.poLine.MaBienThe,
+        MaSanPham: line.poLine.MaSanPham,
+        MaSKU: line.poLine.MaSKU,
+        TenSanPham: line.poLine.TenSanPham,
+        MauSac: line.poLine.MauSac || null,
+        DungLuong: line.poLine.DungLuong || null,
+        SoLuongDat: line.soLuongDat,
+        SoLuongThucNhan: line.soLuongThucNhan,
+        SoLuongDatYeuCau: line.soLuongDatYeuCau,
+        SoLuongLoi: line.soLuongLoi,
+        DonGiaNhap: line.donGiaNhap
+      }));
+
+      await Promise.all([
+        pushNotification({
+          vaiTroNhan: 1,
+          tieuDe: `Đơn ${poCode} bị từ chối — Lô hàng lỗi 100% (Trả hàng toàn bộ)`,
+          noiDung: `Kho đã kiểm đếm đơn ${poCode} từ ${po.TenNhaCungCap} (HĐ: ${po.SoHoaDonNCC || 'N/A'}): Đặt ${tongSoLuongDat} · Thực nhận ${tongSoLuongThucNhan} · Đạt chuẩn 0 · Lỗi ${tongSoLuongLoi} (100%). Hệ thống đã chuyển đơn PO sang trạng thái Từ chối (trả hàng toàn bộ) và không lập phiếu nhập kho.${ghiChu ? ` Ghi chú kho: ${ghiChu}` : ''}`,
+          loaiThongBao: 'KhoVan',
+          lienKet: '/admin/purchase-orders'
+        }),
+        pushNotification({
+          vaiTroNhan: 4,
+          maNhaCungCap: po.MaNhaCungCap,
+          tieuDe: `Đơn đặt hàng ${poCode} bị từ chối — Trả hàng toàn bộ (Lỗi 100%)`,
+          noiDung: `Kho SmartZone đã kiểm đếm đơn ${poCode}${po.SoHoaDonNCC ? ` (HĐ: ${po.SoHoaDonNCC})` : ''} và ghi nhận toàn bộ ${tongSoLuongThucNhan} sản phẩm thực nhận đều bị lỗi (0 đạt yêu cầu). Đơn hàng đã chuyển sang trạng thái Từ chối để hoàn trả toàn bộ lô hàng.${ghiChu ? ` Ghi chú kho: ${ghiChu}` : ''}`,
+          loaiThongBao: 'KhoVan',
+          lienKet: '/supplier/orders'
+        })
+      ]);
+
+      return res.status(200).json({
+        success: true,
+        message: `Đã ghi nhận biên bản kiểm đếm đơn ${poCode}: toàn bộ lô hàng lỗi 100% (${tongSoLuongLoi}/${tongSoLuongThucNhan}). Đơn đặt hàng đã chuyển sang Từ chối (trả hàng toàn bộ) và không tạo phiếu nhập kho.`,
+        data: {
+          MaPhieuNhap: null,
+          MaPhieuNhapCode: null,
+          PhieuNhapCreated: false,
+          AllDefectiveReturned: true,
+          MaDonDatHang: orderId,
+          MaPO: poCode,
+          TrangThai: 'TuChoi',
+          TrangThaiPO: 'TuChoi',
+          LyDoTuChoi: returnReason,
+          MaNhaCungCap: po.MaNhaCungCap,
+          MaNhaSanXuat: po.MaNhaCungCap,
+          TenNhaCungCap: po.TenNhaCungCap,
+          TenNhaSanXuat: po.TenNhaCungCap,
+          SoHoaDonNCC: po.SoHoaDonNCC || null,
+          AnhHoaDonNCC: po.AnhHoaDonNCC || null,
+          TongTienNhap: 0,
+          TongSoLuongDat: tongSoLuongDat,
+          TongSoLuongThucNhan: tongSoLuongThucNhan,
+          TongSoLuongDatYeuCau: 0,
+          TongSoLuongLoi: tongSoLuongLoi,
+          GhiChu: returnReason,
+          ChiTietKiemDem: inspectionDetails,
+          ChiTietPhieuNhap: []
+        }
+      });
+    }
+
+    // Tổng tiền nhập thực tế chỉ tính theo số lượng đạt chuẩn QC được phép nhập kho
+    const tongTienNhap = validatedLines.reduce(
+      (sum, l) => sum + l.soLuongDatYeuCau * l.donGiaNhap,
+      0
+    );
+
+    // 5B. Tạo phiếu nhập kho liên kết MaDonDatHang ở trạng thái ChoDuyet
     const autoSummaryNote = ghiChu
       ? ghiChu
       : `Kiểm đếm tiếp nhận đơn ${poCode} (HĐ NCC: ${po.SoHoaDonNCC || 'N/A'}) — Nhận ${tongSoLuongThucNhan}/${tongSoLuongDat}, Đạt ${tongSoLuongDatYeuCau}, Lỗi ${tongSoLuongLoi}`;
