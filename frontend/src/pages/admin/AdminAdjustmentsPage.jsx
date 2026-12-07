@@ -67,6 +67,59 @@ const formatImageUrl = (url) => {
   return `${base}${cleanPath}`;
 };
 
+const isPdfDocumentUrl = (url) => {
+  if (!url) return false;
+  const trimmed = String(url).trim().toLowerCase();
+  if (trimmed.startsWith('data:application/pdf')) return true;
+  const cleanPath = trimmed.split('?')[0].split('#')[0];
+  return cleanPath.endsWith('.pdf');
+};
+
+const InvoicePreviewThumb = ({ url, alt, onClick }) => {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [url]);
+
+  if (isPdfDocumentUrl(url)) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-11 h-11 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex flex-col items-center justify-center shrink-0 cursor-pointer hover:bg-rose-100 transition-colors"
+        title="Xem chứng từ PDF"
+      >
+        <FileText className="w-4 h-4" />
+        <span className="text-[9px] font-extrabold leading-none mt-0.5">PDF</span>
+      </button>
+    );
+  }
+
+  if (!url || imgError) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-11 h-11 rounded-lg bg-slate-100 border border-cyan-200 text-slate-400 flex items-center justify-center shrink-0 cursor-pointer hover:bg-slate-200/70 transition-colors"
+        title="Xem chứng từ"
+      >
+        <ImageIcon className="w-4 h-4" />
+      </button>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt={alt}
+      onClick={onClick}
+      onError={() => setImgError(true)}
+      className="w-11 h-11 rounded-lg object-cover border border-cyan-300 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+    />
+  );
+};
+
 const getColorDotClass = (colorName) => {
   if (!colorName) return 'bg-slate-400';
   const c = String(colorName).toLowerCase();
@@ -143,11 +196,12 @@ const AdminAdjustmentsPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 4;
   const [processingMap, setProcessingMap] = useState({});
-  const [rejectItem, setRejectItem] = useState(null);
+  const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [invoiceLightbox, setInvoiceLightbox] = useState(null);
   const [isLightboxZoomed, setIsLightboxZoomed] = useState(false);
+  const [lightboxImageError, setLightboxImageError] = useState(false);
 
   // Đóng modal / lightbox khi bấm ESC
   useEffect(() => {
@@ -156,21 +210,23 @@ const AdminAdjustmentsPage = () => {
       if (invoiceLightbox) {
         setInvoiceLightbox(null);
         setIsLightboxZoomed(false);
-      } else if (rejectItem) {
-        setRejectItem(null);
+        setLightboxImageError(false);
+      } else if (rejectModal) {
+        setRejectModal(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [rejectItem, invoiceLightbox]);
+  }, [rejectModal, invoiceLightbox]);
 
   const openInvoiceLightbox = ({ url, title, subtitle }) => {
     setIsLightboxZoomed(false);
+    setLightboxImageError(false);
     setInvoiceLightbox({ url, title, subtitle });
   };
 
-  const openRejectModal = (item) => {
-    setRejectItem(item);
+  const openRejectModal = (item, type = 'adjust') => {
+    setRejectModal({ type, item });
     setRejectReason('');
     setRejectError('');
   };
@@ -387,7 +443,7 @@ const AdminAdjustmentsPage = () => {
   }, [filteredAdjustments, currentPage]);
 
   // 1. Phê duyệt / Từ chối Phiếu Nhập Kho: PUT /api/v1/admin/inventory/imports/:id/approve
-  const handleImportDecision = async (item, hanhDong) => {
+  const handleImportDecision = async (item, hanhDong, lyDoTuChoi = '') => {
     const importId = item.MaPhieuNhap;
     const processKey = `import_${importId}`;
     if (processingMap[processKey]) return;
@@ -395,9 +451,14 @@ const AdminAdjustmentsPage = () => {
     setProcessingMap((prev) => ({ ...prev, [processKey]: hanhDong }));
 
     try {
+      const payload = { hanhDong };
+      if (hanhDong === 'Reject' && lyDoTuChoi) {
+        payload.LyDoTuChoi = lyDoTuChoi;
+      }
+
       const res = await api.put(
         `/admin/inventory/imports/${importId}/approve`,
-        { hanhDong }
+        payload
       );
       const updated = res.data?.data;
 
@@ -453,6 +514,7 @@ const AdminAdjustmentsPage = () => {
               ChiTiet: nextChiTiet,
               DonDatHang: nextDonDatHang,
               TrangThai: hanhDong === 'Approve' ? 'DaDuyet' : 'TuChoi',
+              LyDoTuChoi: lyDoTuChoi || row.LyDoTuChoi,
             };
           }
           return {
@@ -461,6 +523,7 @@ const AdminAdjustmentsPage = () => {
             ChiTiet: nextChiTiet,
             DonDatHang: nextDonDatHang,
             TrangThai: hanhDong === 'Approve' ? 'DaDuyet' : 'TuChoi',
+            LyDoTuChoi: updated.LyDoTuChoi || lyDoTuChoi || row.LyDoTuChoi,
           };
         })
       );
@@ -979,9 +1042,9 @@ const AdminAdjustmentsPage = () => {
                             <button
                               type="button"
                               disabled={Boolean(activeAction)}
-                              onClick={() => handleImportDecision(receipt, 'Reject')}
+                              onClick={() => openRejectModal(receipt, 'import')}
                               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                              title="Từ chối phiếu nhập kho và không thay đổi tồn kho"
+                              title="Từ chối phiếu nhập kho và yêu cầu nhập lý do"
                             >
                               {activeAction === 'Reject' ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1008,6 +1071,16 @@ const AdminAdjustmentsPage = () => {
                         )}
                       </div>
                     </div>
+
+                    {receipt.TrangThai === 'TuChoi' && receipt.LyDoTuChoi && (
+                      <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                        <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold">Lý do từ chối: </span>
+                          <span>{receipt.LyDoTuChoi}</span>
+                        </div>
+                      </div>
+                    )}
 
                     {isThreeWayMatch ? (
                       <>
@@ -1066,43 +1139,60 @@ const AdminAdjustmentsPage = () => {
                                 </span>
                               </div>
 
-                              {po.AnhHoaDonNCC ? (
-                                <div className="flex items-center justify-between gap-2 pt-1">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <img
-                                      src={formatImageUrl(po.AnhHoaDonNCC)}
-                                      alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
-                                      onClick={() =>
-                                        openInvoiceLightbox({
-                                          url: formatImageUrl(po.AnhHoaDonNCC),
-                                          title: `Ảnh hóa đơn / Chứng từ NCC — ${po.MaPO} (${receiptCode})`,
-                                          subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
-                                        })
-                                      }
-                                      className="w-11 h-11 rounded-lg object-cover border border-cyan-300 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
-                                    />
-                                    <span className="text-[11px] text-slate-500 leading-tight">
-                                      Ảnh chụp hóa đơn / phiếu giao hàng của NCC
-                                    </span>
+                              {(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC) ? (() => {
+                                const invoiceUrl = formatImageUrl(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC);
+                                const isPdf = isPdfDocumentUrl(invoiceUrl);
+                                const lightboxPayload = {
+                                  url: invoiceUrl,
+                                  title: `${isPdf ? 'Chứng từ PDF' : 'Ảnh hóa đơn / Chứng từ NCC'} — ${po.MaPO} (${receiptCode})`,
+                                  subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
+                                };
+
+                                return (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <InvoicePreviewThumb
+                                        url={invoiceUrl}
+                                        alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
+                                        onClick={() => openInvoiceLightbox(lightboxPayload)}
+                                      />
+                                      <span className="text-[11px] text-slate-500 leading-tight">
+                                        {isPdf
+                                          ? 'Chứng từ hóa đơn định dạng PDF của NCC'
+                                          : 'Ảnh chụp hóa đơn / phiếu giao hàng của NCC'}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openInvoiceLightbox(lightboxPayload)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                      >
+                                        {isPdf ? (
+                                          <Eye className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <ZoomIn className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>{isPdf ? 'Xem PDF' : 'Phóng to HĐ'}</span>
+                                      </button>
+                                      {isPdf && (
+                                        <a
+                                          href={invoiceUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-cyan-200 text-cyan-800 hover:bg-cyan-100/70 text-[11px] font-bold transition-colors"
+                                          title="Mở PDF ở tab mới"
+                                        >
+                                          <ExternalLink className="w-3.5 h-3.5" />
+                                          <span>Tab mới</span>
+                                        </a>
+                                      )}
+                                    </div>
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      openInvoiceLightbox({
-                                        url: formatImageUrl(po.AnhHoaDonNCC),
-                                        title: `Ảnh hóa đơn / Chứng từ NCC — ${po.MaPO} (${receiptCode})`,
-                                        subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold shadow-2xs transition-colors shrink-0 cursor-pointer"
-                                  >
-                                    <ZoomIn className="w-3.5 h-3.5" />
-                                    <span>Phóng to HĐ</span>
-                                  </button>
-                                </div>
-                              ) : (
+                                );
+                              })() : (
                                 <p className="text-[11px] text-amber-700 italic">
-                                  Chưa đính kèm ảnh hóa đơn NCC
+                                  Chưa đính kèm chứng từ / ảnh hóa đơn NCC
                                 </p>
                               )}
 
@@ -1850,7 +1940,7 @@ const AdminAdjustmentsPage = () => {
                               <button
                                 type="button"
                                 disabled={Boolean(activeAction)}
-                                onClick={() => openRejectModal(item)}
+                                onClick={() => openRejectModal(item, 'adjust')}
                                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 title="Từ chối phiếu điều chỉnh và yêu cầu nhập lý do"
                               >
@@ -1909,258 +1999,381 @@ const AdminAdjustmentsPage = () => {
         )}
       </div>
 
-      {/* ── Modal popup nhập lý do từ chối phiếu điều chỉnh kho ── */}
-      {rejectItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reject-modal-title"
-          onClick={() => {
-            if (!processingMap[`adjust_${rejectItem.MaPhieuAdjust}`]) {
-              setRejectItem(null);
-            }
-          }}
-        >
+      {/* ── Modal popup nhập lý do từ chối phiếu nhập kho / phiếu điều chỉnh kho ── */}
+      {rejectModal && (() => {
+        const isImportReject = rejectModal.type === 'import';
+        const targetItem = rejectModal.item;
+        const processKey = isImportReject
+          ? `import_${targetItem.MaPhieuNhap}`
+          : `adjust_${targetItem.MaPhieuAdjust}`;
+        const isSubmitting = Boolean(processingMap[processKey]);
+        const targetCode = isImportReject
+          ? `#PN${String(targetItem.MaPhieuNhap).padStart(4, '0')}`
+          : `#ADJ${String(targetItem.MaPhieuAdjust).padStart(4, '0')}`;
+        const poInfo = isImportReject ? targetItem.DonDatHang : null;
+        const variantRows = isImportReject
+          ? poInfo?.ChiTietDoiChieu?.length > 0
+            ? poInfo.ChiTietDoiChieu
+            : targetItem.ChiTiet || []
+          : [];
+        const presetReasons = isImportReject
+          ? [
+              'Số lượng kiểm đếm không khớp hóa đơn / chứng từ NCC',
+              'Chứng từ hóa đơn NCC bị mờ, thiếu thông tin hoặc sai lệch',
+              'Đơn giá nhập hoặc biến thể SKU chưa chính xác',
+              'Yêu cầu Kho kiểm tra lại hàng đạt chuẩn và hàng lỗi',
+            ]
+          : [
+              'Kiểm đếm lại biến thể SKU chưa khớp thực tế',
+              'Cần bổ sung biên bản giải trình chi tiết',
+              'Số liệu đề xuất không có cơ sở xác thực',
+              'Yêu cầu thủ kho kiểm tra lại vị trí kệ theo mã SKU',
+            ];
+
+        return (
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-rose-50/50">
-              <div className="flex items-center gap-2 text-rose-700">
-                <AlertCircle className="w-5 h-5 shrink-0" />
-                <h3 id="reject-modal-title" className="font-bold text-slate-800 text-sm sm:text-base">
-                  Từ chối phiếu lệch kho #ADJ{String(rejectItem.MaPhieuAdjust).padStart(4, '0')}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!processingMap[`adjust_${rejectItem.MaPhieuAdjust}`]) {
-                    setRejectItem(null);
-                  }
-                }}
-                disabled={Boolean(processingMap[`adjust_${rejectItem.MaPhieuAdjust}`])}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-5 space-y-4 text-xs sm:text-sm">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-                <p className="font-bold text-slate-800 line-clamp-1">
-                  {rejectItem.TenSanPham || `Sản phẩm #${rejectItem.MaSanPham}`}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                    <Palette className="w-3 h-3" />
-                    Màu: {rejectItem.MauSac || 'Mặc định'}
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                    <HardDrive className="w-3 h-3" />
-                    Dung lượng: {rejectItem.DungLuong || 'Tiêu chuẩn'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200/70">
-                  <span>
-                    Tồn HT: <strong className="text-slate-700">{Number(rejectItem.TonKhoHeThong ?? rejectItem.TonKhoHienTai ?? 0).toLocaleString('vi-VN')}</strong>
-                  </span>
-                  <ArrowRight className="w-3 h-3 text-slate-400" />
-                  <span>
-                    Thực tế: <strong className="text-blue-700">{Number(rejectItem.SoLuongThucTe).toLocaleString('vi-VN')}</strong>
-                  </span>
-                  <span>
-                    Lệch: <strong className={Number(rejectItem.SoLuongChechLech) < 0 ? 'text-rose-600' : 'text-emerald-600'}>
-                      {Number(rejectItem.SoLuongChechLech) > 0 ? `+${rejectItem.SoLuongChechLech}` : rejectItem.SoLuongChechLech}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="reject-reason-input" className="block font-semibold text-slate-700 mb-1.5">
-                  Lý do từ chối <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  id="reject-reason-input"
-                  rows={3}
-                  value={rejectReason}
-                  onChange={(e) => {
-                    setRejectReason(e.target.value);
-                    if (rejectError) setRejectError('');
-                  }}
-                  placeholder="Nhập lý do từ chối để Nhân viên Kho biết nguyên nhân..."
-                  className={`w-full p-3 rounded-xl border text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all resize-none ${
-                    rejectError
-                      ? 'border-rose-400 focus:ring-rose-500/20 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20 bg-slate-50 focus:bg-white'
-                  }`}
-                  disabled={Boolean(processingMap[`adjust_${rejectItem.MaPhieuAdjust}`])}
-                  autoFocus
-                />
-                {rejectError && (
-                  <p className="text-xs text-rose-600 font-medium mt-1">{rejectError}</p>
-                )}
-              </div>
-
-              {/* Quick suggestion tags */}
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Gợi ý nhanh:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    'Kiểm đếm lại biến thể SKU chưa khớp thực tế',
-                    'Cần bổ sung biên bản giải trình chi tiết',
-                    'Số liệu đề xuất không có cơ sở xác thực',
-                    'Yêu cầu thủ kho kiểm tra lại vị trí kệ theo mã SKU',
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setRejectReason(preset);
-                        if (rejectError) setRejectError('');
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition-colors cursor-pointer"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-slate-50 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setRejectItem(null)}
-                disabled={Boolean(processingMap[`adjust_${rejectItem.MaPhieuAdjust}`])}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(processingMap[`adjust_${rejectItem.MaPhieuAdjust}`])}
-                onClick={async () => {
-                  if (!rejectReason.trim()) {
-                    setRejectError('Vui lòng nhập lý do từ chối');
-                    return;
-                  }
-                  const itemToReject = rejectItem;
-                  const reasonToReject = rejectReason.trim();
-                  setRejectItem(null);
-                  await handleAdjustDecision(itemToReject, 'Reject', reasonToReject);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs shadow-rose-600/20 disabled:opacity-50 cursor-pointer"
-              >
-                {processingMap[`adjust_${rejectItem.MaPhieuAdjust}`] === 'Reject' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <XCircle className="w-3.5 h-3.5" />
-                )}
-                <span>Xác nhận từ chối</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Lightbox phóng to Ảnh hóa đơn / Chứng từ NCC ── */}
-      {invoiceLightbox &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-modal-title"
             onClick={() => {
-              setInvoiceLightbox(null);
-              setIsLightboxZoomed(false);
+              if (!isSubmitting) {
+                setRejectModal(null);
+              }
             }}
           >
             <div
-              role="dialog"
-              aria-modal="true"
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all animate-in zoom-in-95 duration-200"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
             >
-              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h4 className="font-bold text-sm sm:text-base truncate flex items-center gap-2">
-                    <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
-                    {invoiceLightbox.title}
-                  </h4>
-                  {invoiceLightbox.subtitle && (
-                    <p className="text-xs text-slate-300 truncate mt-0.5">
-                      {invoiceLightbox.subtitle}
+              {/* Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-rose-50/50">
+                <div className="flex items-center gap-2 text-rose-700">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
+                  <h3 id="reject-modal-title" className="font-bold text-slate-800 text-sm sm:text-base">
+                    {isImportReject
+                      ? `Từ chối phiếu nhập kho ${targetCode}`
+                      : `Từ chối phiếu lệch kho ${targetCode}`}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isSubmitting) {
+                      setRejectModal(null);
+                    }
+                  }}
+                  disabled={isSubmitting}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Đóng"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Content */}
+              <div className="p-5 space-y-4 text-xs sm:text-sm">
+                {isImportReject ? (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="font-bold text-slate-800">
+                        {targetItem.TenNhaSanXuat || poInfo?.TenNhaCungCap || 'Nhà cung cấp đối tác'}
+                      </p>
+                      {poInfo?.MaPO && (
+                        <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono text-[11px] font-bold text-blue-700">
+                          {poInfo.MaPO}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1 border-t border-slate-200/70">
+                      <span>
+                        Số biến thể: <strong className="text-slate-800">{variantRows.length} SKU</strong>
+                      </span>
+                      <span>
+                        Giá trị phiếu:{' '}
+                        <strong className="text-emerald-700">
+                          {formatVND(targetItem.TongTienNhap)}
+                        </strong>
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Tồn kho hiện tại sẽ được giữ nguyên; thông báo lý do từ chối sẽ gửi về Nhân viên Kho để kiểm tra lại.
                     </p>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                    <p className="font-bold text-slate-800 line-clamp-1">
+                      {targetItem.TenSanPham || `Sản phẩm #${targetItem.MaSanPham}`}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                        <Palette className="w-3 h-3" />
+                        Màu: {targetItem.MauSac || 'Mặc định'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                        <HardDrive className="w-3 h-3" />
+                        Dung lượng: {targetItem.DungLuong || 'Tiêu chuẩn'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200/70">
+                      <span>
+                        Tồn HT: <strong className="text-slate-700">{Number(targetItem.TonKhoHeThong ?? targetItem.TonKhoHienTai ?? 0).toLocaleString('vi-VN')}</strong>
+                      </span>
+                      <ArrowRight className="w-3 h-3 text-slate-400" />
+                      <span>
+                        Thực tế: <strong className="text-blue-700">{Number(targetItem.SoLuongThucTe).toLocaleString('vi-VN')}</strong>
+                      </span>
+                      <span>
+                        Lệch: <strong className={Number(targetItem.SoLuongChechLech) < 0 ? 'text-rose-600' : 'text-emerald-600'}>
+                          {Number(targetItem.SoLuongChechLech) > 0 ? `+${targetItem.SoLuongChechLech}` : targetItem.SoLuongChechLech}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="reject-reason-input" className="block font-semibold text-slate-700 mb-1.5">
+                    Lý do từ chối <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    id="reject-reason-input"
+                    rows={3}
+                    value={rejectReason}
+                    onChange={(e) => {
+                      setRejectReason(e.target.value);
+                      if (rejectError) setRejectError('');
+                    }}
+                    placeholder={
+                      isImportReject
+                        ? 'Nhập lý do từ chối phiếu nhập để Nhân viên Kho kiểm đếm / lập lại phiếu...'
+                        : 'Nhập lý do từ chối để Nhân viên Kho biết nguyên nhân...'
+                    }
+                    className={`w-full p-3 rounded-xl border text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all resize-none ${
+                      rejectError
+                        ? 'border-rose-400 focus:ring-rose-500/20 bg-rose-50/20'
+                        : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20 bg-slate-50 focus:bg-white'
+                    }`}
+                    disabled={isSubmitting}
+                    autoFocus
+                  />
+                  {rejectError && (
+                    <p className="text-xs text-rose-600 font-medium mt-1">{rejectError}</p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsLightboxZoomed((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    {isLightboxZoomed ? (
-                      <>
-                        <ZoomOut className="w-3.5 h-3.5" />
-                        <span>Thu gọn</span>
-                      </>
-                    ) : (
-                      <>
-                        <ZoomIn className="w-3.5 h-3.5" />
-                        <span>Phóng to</span>
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={invoiceLightbox.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Mở ảnh gốc</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInvoiceLightbox(null);
-                      setIsLightboxZoomed(false);
-                    }}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-                    aria-label="Đóng ảnh hóa đơn"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                {/* Quick suggestion tags */}
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                    Gợi ý nhanh:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {presetReasons.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setRejectReason(preset);
+                          if (rejectError) setRejectError('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition-colors cursor-pointer text-left"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex-1 overflow-auto bg-slate-950/95 p-4 flex items-center justify-center">
-                <img
-                  src={invoiceLightbox.url}
-                  alt={invoiceLightbox.title}
-                  onClick={() => setIsLightboxZoomed((prev) => !prev)}
-                  title={isLightboxZoomed ? 'Bấm để thu gọn' : 'Bấm để phóng to'}
-                  className={`rounded-lg shadow-lg transition-transform duration-200 ${
-                    isLightboxZoomed
-                      ? 'w-auto max-w-none scale-125 sm:scale-150 origin-top cursor-zoom-out my-8'
-                      : 'max-w-full max-h-[75vh] object-contain cursor-zoom-in'
-                  }`}
-                />
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-slate-50 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setRejectModal(null)}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={async () => {
+                    if (!rejectReason.trim()) {
+                      setRejectError('Vui lòng nhập lý do từ chối');
+                      return;
+                    }
+                    const { type, item } = rejectModal;
+                    const reasonToReject = rejectReason.trim();
+                    setRejectModal(null);
+                    if (type === 'import') {
+                      await handleImportDecision(item, 'Reject', reasonToReject);
+                    } else {
+                      await handleAdjustDecision(item, 'Reject', reasonToReject);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs shadow-rose-600/20 disabled:opacity-50 cursor-pointer"
+                >
+                  {processingMap[processKey] === 'Reject' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>Xác nhận từ chối</span>
+                </button>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+        );
+      })()}
+
+      {/* ── Lightbox xem chứng từ (Ảnh & PDF) Hóa đơn NCC ── */}
+      {invoiceLightbox &&
+        (() => {
+          const isPdf = isPdfDocumentUrl(invoiceLightbox.url);
+
+          return createPortal(
+            <div
+              className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => {
+                setInvoiceLightbox(null);
+                setIsLightboxZoomed(false);
+                setLightboxImageError(false);
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+              >
+                <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-sm sm:text-base truncate flex items-center gap-2">
+                      {isPdf ? (
+                        <FileText className="w-4 h-4 text-rose-400 shrink-0" />
+                      ) : (
+                        <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                      )}
+                      {invoiceLightbox.title}
+                    </h4>
+                    {invoiceLightbox.subtitle && (
+                      <p className="text-xs text-slate-300 truncate mt-0.5">
+                        {invoiceLightbox.subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!isPdf && !lightboxImageError && (
+                      <button
+                        type="button"
+                        onClick={() => setIsLightboxZoomed((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        {isLightboxZoomed ? (
+                          <>
+                            <ZoomOut className="w-3.5 h-3.5" />
+                            <span>Thu gọn</span>
+                          </>
+                        ) : (
+                          <>
+                            <ZoomIn className="w-3.5 h-3.5" />
+                            <span>Phóng to</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <a
+                      href={invoiceLightbox.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{isPdf ? 'Mở PDF tab mới' : 'Mở ảnh gốc'}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInvoiceLightbox(null);
+                        setIsLightboxZoomed(false);
+                        setLightboxImageError(false);
+                      }}
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                      aria-label="Đóng trình xem chứng từ"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-auto bg-slate-950/95 p-4 flex flex-col items-center justify-center">
+                  {isPdf ? (
+                    <div className="w-full flex flex-col gap-3">
+                      <div className="w-full h-[70vh] min-h-[420px] rounded-xl overflow-hidden border border-slate-700 bg-white shadow-lg">
+                        <iframe
+                          src={invoiceLightbox.url}
+                          title={invoiceLightbox.title}
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-300 px-1">
+                        <span>
+                          Tệp chứng từ định dạng PDF — nếu trình duyệt chặn xem nhúng hoặc không hiển thị, vui lòng bấm &ldquo;Mở PDF tab mới&rdquo;.
+                        </span>
+                        <a
+                          href={invoiceLightbox.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-semibold text-cyan-400 hover:text-cyan-300 hover:underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Mở PDF tab mới</span>
+                        </a>
+                      </div>
+                    </div>
+                  ) : lightboxImageError ? (
+                    <div className="py-16 px-6 text-center space-y-3 text-slate-300">
+                      <FileText className="w-12 h-12 text-slate-500 mx-auto" />
+                      <p className="text-sm font-semibold text-white">
+                        Không thể hiển thị trực tiếp tệp chứng từ này dưới dạng ảnh
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        Tệp có thể bị lỗi hoặc thuộc định dạng khác. Bạn có thể mở trực tiếp ở tab mới để kiểm tra.
+                      </p>
+                      <a
+                        href={invoiceLightbox.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Mở chứng từ ở tab mới</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <img
+                      src={invoiceLightbox.url}
+                      alt={invoiceLightbox.title}
+                      onClick={() => setIsLightboxZoomed((prev) => !prev)}
+                      onError={() => setLightboxImageError(true)}
+                      title={isLightboxZoomed ? 'Bấm để thu gọn' : 'Bấm để phóng to'}
+                      className={`rounded-lg shadow-lg transition-transform duration-200 ${
+                        isLightboxZoomed
+                          ? 'w-auto max-w-none scale-125 sm:scale-150 origin-top cursor-zoom-out my-8'
+                          : 'max-w-full max-h-[75vh] object-contain cursor-zoom-in'
+                      }`}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 };

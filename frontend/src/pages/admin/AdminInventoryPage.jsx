@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Boxes,
@@ -19,6 +19,7 @@ import {
   Package,
   XCircle,
   X,
+  Calendar,
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
@@ -56,6 +57,16 @@ const formatImageUrl = (url) => {
       ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/v1\/?$/, '')
       : 'http://localhost:5000');
   return `${base}${cleanPath}`;
+};
+
+const toLocalDateKey = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 };
 
 const getColorDotClass = (colorName) => {
@@ -197,8 +208,13 @@ const AdminInventoryPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [stockFilter, setStockFilter] = useState(initialStockFilter);
   const [historyType, setHistoryType] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 5;
+  const isFirstDateEffect = useRef(true);
+  const isDateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
   useEffect(() => {
     if (location.state?.stockFilter) {
@@ -217,12 +233,18 @@ const AdminInventoryPage = () => {
     setError(null);
 
     try {
+      const historyParams = { limit: 250 };
+      if (!isDateRangeInvalid) {
+        if (fromDate) historyParams.fromDate = fromDate;
+        if (toDate) historyParams.toDate = toDate;
+      }
+
       const fetchVariantsPromise = api
         .get('/warehouse/inventory/stock-list')
         .catch(() => api.get('/admin/inventory/stock-list'));
 
       const fetchHistoryPromise = api
-        .get('/admin/inventory/history', { params: { limit: 250 } })
+        .get('/admin/inventory/history', { params: historyParams })
         .catch(() => ({ data: { data: [] } }));
 
       const [stockRes, historyRes] = await Promise.all([
@@ -268,11 +290,48 @@ const AdminInventoryPage = () => {
       setLoading(false);
       setRefreshing(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     fetchInventoryOverview();
   }, [fetchInventoryOverview]);
+
+  // Tải lại lịch sử biến động khi Admin thay đổi bộ lọc Từ ngày - Đến ngày
+  useEffect(() => {
+    if (isFirstDateEffect.current) {
+      isFirstDateEffect.current = false;
+      return;
+    }
+    if (isDateRangeInvalid) {
+      return;
+    }
+
+    let cancelled = false;
+    const fetchFilteredHistory = async () => {
+      setHistoryLoading(true);
+      try {
+        const params = { limit: 250 };
+        if (fromDate) params.fromDate = fromDate;
+        if (toDate) params.toDate = toDate;
+        const res = await api.get('/admin/inventory/history', { params });
+        if (!cancelled) {
+          setHistoryList(Array.isArray(res.data?.data) ? res.data.data : []);
+        }
+      } catch {
+        // Giữ nguyên danh sách hiện tại nếu lỗi mạng tạm thời
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      }
+    };
+
+    fetchFilteredHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate, isDateRangeInvalid]);
 
   // Summary metrics
   const summary = useMemo(() => {
@@ -323,23 +382,37 @@ const AdminInventoryPage = () => {
 
   // Filtered History List
   const filteredHistory = useMemo(() => {
+    if (isDateRangeInvalid) return [];
+
     const keyword = searchTerm.trim().toLowerCase();
     return historyList.filter((item) => {
       if (historyType !== 'ALL' && item.LoaiBienDong !== historyType) return false;
+
+      if (fromDate || toDate) {
+        const dateKey = toLocalDateKey(item.NgayThucHien);
+        if (!dateKey) return false;
+        if (fromDate && dateKey < fromDate) return false;
+        if (toDate && dateKey > toDate) return false;
+      }
+
       if (!keyword) return true;
       return (
         (item.TenSanPham || '').toLowerCase().includes(keyword) ||
-        String(item.MaSanPham).includes(keyword) ||
+        String(item.MaSKU || '').toLowerCase().includes(keyword) ||
+        String(item.MauSac || '').toLowerCase().includes(keyword) ||
+        String(item.DungLuong || '').toLowerCase().includes(keyword) ||
+        String(item.MaBienThe || '').includes(keyword) ||
+        String(item.MaSanPham || '').includes(keyword) ||
         (item.GhiChu || '').toLowerCase().includes(keyword) ||
         String(item.MaThamChieu || '').includes(keyword)
       );
     });
-  }, [historyList, searchTerm, historyType]);
+  }, [historyList, searchTerm, historyType, fromDate, toDate, isDateRangeInvalid]);
 
   // Reset về trang 1 khi đổi tab, bộ lọc hoặc từ khóa tìm kiếm
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchTerm, stockFilter, historyType]);
+  }, [activeTab, searchTerm, stockFilter, historyType, fromDate, toDate]);
 
   const totalStockPages = Math.ceil(filteredStock.length / ITEMS_PER_PAGE) || 1;
   const paginatedStock = useMemo(() => {
@@ -562,67 +635,131 @@ const AdminInventoryPage = () => {
         </div>
 
         {/* Toolbar */}
-        <div className="p-4 bg-slate-50/60 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {activeTab === 'stock' ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {STOCK_FILTERS.map((f) => (
+        <div className="p-4 bg-slate-50/60 border-b border-slate-200 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {activeTab === 'stock' ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STOCK_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStockFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      stockFilter === f.id
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {HISTORY_TYPES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setHistoryType(t.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      historyType === t.id
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="relative w-full lg:w-80">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder={
+                  activeTab === 'stock'
+                    ? 'Tìm tên SP, màu sắc, dung lượng, mã SKU...'
+                    : 'Tìm sản phẩm, mã SKU, màu, dung lượng, ghi chú...'
+                }
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 placeholder-slate-400"
+              />
+              {searchTerm && (
                 <button
-                  key={f.id}
                   type="button"
-                  onClick={() => setStockFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    stockFilter === f.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  aria-label="Xóa tìm kiếm"
                 >
-                  {f.label}
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              ))}
+              )}
             </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {HISTORY_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setHistoryType(t.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    historyType === t.id
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+          </div>
+
+          {activeTab === 'history' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-200/80">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Khoảng thời gian:</span>
+                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                    <span className="font-medium text-slate-500">Từ ngày</span>
+                    <input
+                      type="date"
+                      value={fromDate}
+                      max={toDate || undefined}
+                      onChange={(e) => setFromDate(e.target.value)}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </label>
+
+                  <span className="text-slate-400 text-xs">–</span>
+
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                    <span className="font-medium text-slate-500">Đến ngày</span>
+                    <input
+                      type="date"
+                      value={toDate}
+                      min={fromDate || undefined}
+                      onChange={(e) => setToDate(e.target.value)}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </label>
+
+                  {(fromDate || toDate) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFromDate('');
+                        setToDate('');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Xóa ngày</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isDateRangeInvalid ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Từ ngày không được lớn hơn Đến ngày</span>
+                </span>
+              ) : (
+                <span className="text-[11px] text-slate-500">
+                  Hiển thị <strong className="text-indigo-700">{filteredHistory.length}</strong> bản ghi biến động
+                </span>
+              )}
             </div>
           )}
-
-          <div className="relative w-full lg:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'stock'
-                  ? 'Tìm tên SP, màu sắc, dung lượng, mã SKU...'
-                  : 'Tìm sản phẩm, ghi chú, mã tham chiếu...'
-              }
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 placeholder-slate-400"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Xóa tìm kiếm"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Table Content */}
@@ -762,36 +899,57 @@ const AdminInventoryPage = () => {
         ) : (
           /* ── Tab 2: Lịch sử nhập / xuất kho (Chỉ xem) ── */
           <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[820px]">
+            <table className="w-full text-left text-slate-700 min-w-[1060px]">
               <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                 <tr>
-                  <th className="px-5 py-3.5 w-44">Thời gian</th>
-                  <th className="px-5 py-3.5">Sản phẩm</th>
-                  <th className="px-5 py-3.5 w-44 text-center">Loại biến động</th>
-                  <th className="px-5 py-3.5 w-28 text-center">Thay đổi</th>
-                  <th className="px-5 py-3.5 w-28 text-center">Tồn sau đổi</th>
-                  <th className="px-5 py-3.5">Ghi chú &amp; Biến thể SKU</th>
+                  <th className="px-4 py-3.5 w-40 whitespace-nowrap">Thời gian</th>
+                  <th className="px-4 py-3.5 min-w-[200px]">Sản phẩm</th>
+                  <th className="px-4 py-3.5 w-40 whitespace-nowrap">Mã SKU</th>
+                  <th className="px-4 py-3.5 min-w-[210px]">Phân loại (Màu / Dung lượng)</th>
+                  <th className="px-4 py-3.5 w-40 text-center whitespace-nowrap">Loại biến động</th>
+                  <th className="px-4 py-3.5 w-24 text-center whitespace-nowrap">Thay đổi</th>
+                  <th className="px-4 py-3.5 w-28 text-center whitespace-nowrap">Tồn sau đổi</th>
+                  <th className="px-4 py-3.5 min-w-[200px]">Ghi chú</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {loading ? (
+                {loading || historyLoading ? (
                   Array.from({ length: 6 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td className="px-5 py-4"><div className="h-4 bg-slate-200 rounded w-32" /></td>
-                      <td className="px-5 py-4"><div className="h-4 bg-slate-200 rounded w-44" /></td>
-                      <td className="px-5 py-4 text-center"><div className="h-6 bg-slate-200 rounded-full w-28 mx-auto" /></td>
-                      <td className="px-5 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
-                      <td className="px-5 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
-                      <td className="px-5 py-4"><div className="h-4 bg-slate-200 rounded w-56" /></td>
+                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
+                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-40" /></td>
+                      <td className="px-4 py-4"><div className="h-5 bg-slate-200 rounded w-28" /></td>
+                      <td className="px-4 py-4"><div className="h-5 bg-slate-200 rounded-full w-40" /></td>
+                      <td className="px-4 py-4 text-center"><div className="h-6 bg-slate-200 rounded-full w-24 mx-auto" /></td>
+                      <td className="px-4 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
+                      <td className="px-4 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
+                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-44" /></td>
                     </tr>
                   ))
                 ) : filteredHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                    <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
                       <History className="w-10 h-10 mx-auto mb-2 opacity-40" />
                       <p className="text-sm font-medium text-slate-500">
-                        Chưa có dữ liệu lịch sử nhập/xuất phù hợp
+                        {isDateRangeInvalid
+                          ? 'Khoảng ngày không hợp lệ — Từ ngày phải nhỏ hơn hoặc bằng Đến ngày'
+                          : 'Chưa có dữ liệu lịch sử nhập/xuất phù hợp'}
                       </p>
+                      {(historyType !== 'ALL' || searchTerm || fromDate || toDate) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHistoryType('ALL');
+                            setSearchTerm('');
+                            setFromDate('');
+                            setToDate('');
+                          }}
+                          className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>Đặt lại bộ lọc</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -800,23 +958,58 @@ const AdminInventoryPage = () => {
                     const isPositive = delta > 0;
                     return (
                       <tr key={log.MaLichSuTon} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-5 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
                           {formatDateTime(log.NgayThucHien)}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3.5">
                           <div className="flex items-center gap-2.5">
-                            <ProductThumb src={log.Anh} alt={log.TenSanPham} />
+                            <ProductThumb src={log.AnhBienThe || log.Anh} alt={log.TenSanPham} />
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-800 truncate max-w-[240px]">
+                              <p className="font-semibold text-slate-800 truncate max-w-[220px]">
                                 {log.TenSanPham}
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 text-center whitespace-nowrap">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {log.MaSKU ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
+                              <Barcode className="w-3 h-3 text-slate-400 shrink-0" />
+                              {log.MaSKU}
+                            </span>
+                          ) : log.MaBienThe ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 font-mono text-[11px] font-semibold text-slate-500">
+                              #BT{log.MaBienThe}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {log.MauSac || log.DungLuong ? (
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold whitespace-nowrap">
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                    log.MauSac
+                                  )}`}
+                                />
+                                <Palette className="w-3 h-3 shrink-0" />
+                                <span>{log.MauSac || 'Mặc định'}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold whitespace-nowrap">
+                                <HardDrive className="w-3 h-3 shrink-0" />
+                                <span>{log.DungLuong || 'Tiêu chuẩn'}</span>
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400 italic">Mặc định</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
                           {getMovementBadge(log.LoaiBienDong)}
                         </td>
-                        <td className="px-5 py-3.5 text-center whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-mono text-xs font-bold ${
                               isPositive
@@ -829,10 +1022,10 @@ const AdminInventoryPage = () => {
                             {isPositive ? `+${delta}` : delta}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 text-center font-bold text-slate-800 whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-center font-bold text-slate-800 whitespace-nowrap">
                           {Number(log.TonThucTeSauDoi).toLocaleString('vi-VN')}
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-slate-600">
+                        <td className="px-4 py-3.5 text-xs text-slate-600">
                           <p className="leading-relaxed">
                             {log.GhiChu || 'Biến động tồn kho hệ thống'}
                           </p>
