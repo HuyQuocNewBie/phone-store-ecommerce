@@ -90,14 +90,66 @@ const formatVariantLabel = (tenSanPham, mauSac, dungLuong, maSKU) => {
 };
 
 /**
+ * Helper đảm bảo bảng `phieunhapkho` có cột `LyDoTuChoi` (tự động bổ sung nếu DB cũ chưa migrate).
+ */
+let importRejectReasonColReady = false;
+const ensureImportRejectReasonColumn = async (conn) => {
+  if (importRejectReasonColReady) return true;
+
+  const [rows] = await conn.query(
+    `SELECT COUNT(*) AS cnt
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'phieunhapkho'
+       AND COLUMN_NAME = 'LyDoTuChoi'`
+  );
+
+  if (Number(rows[0]?.cnt) > 0) {
+    importRejectReasonColReady = true;
+    return true;
+  }
+
+  try {
+    await conn.query(
+      `ALTER TABLE phieunhapkho
+       ADD COLUMN LyDoTuChoi VARCHAR(255) DEFAULT NULL
+       COMMENT 'Lý do Admin từ chối phiếu nhập kho'
+       AFTER NgayDuyet`
+    );
+    importRejectReasonColReady = true;
+    return true;
+  } catch (err) {
+    const [recheck] = await conn.query(
+      `SELECT COUNT(*) AS cnt
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'phieunhapkho'
+         AND COLUMN_NAME = 'LyDoTuChoi'`
+    );
+    if (Number(recheck[0]?.cnt) > 0) {
+      importRejectReasonColReady = true;
+      return true;
+    }
+    console.warn(
+      '[adminApprovalController] Không thể tự động thêm cột phieunhapkho.LyDoTuChoi:',
+      err.message
+    );
+    return false;
+  }
+};
+
+/**
  * Helper đồng bộ cột tổng `TonKho` và `TrangThai` trên bảng `sanpham`
- * dựa trên tổng `TonKho` thực tế của các biến thể thuộc `MaSanPham`
+ * dựa trên tổng `TonKho` thực tế của toàn bộ biến thể thuộc `MaSanPham`
+ * (bao gồm cả sản phẩm/biến thể đề xuất mới đang ở trạng thái `NgungBan` chờ Admin mở bán).
  */
 const syncParentProductStock = async (connection, maSanPham) => {
   const [[sumRow]] = await connection.query(
-    `SELECT COALESCE(SUM(TonKho), 0) AS totalTonKho
+    `SELECT
+       COALESCE(SUM(TonKho), 0) AS totalTonKho,
+       COALESCE(SUM(CASE WHEN TrangThai != 'NgungBan' THEN TonKho ELSE 0 END), 0) AS activeTonKho
      FROM sanpham_bienthe
-     WHERE MaSanPham = ? AND TrangThai != 'NgungBan'`,
+     WHERE MaSanPham = ?`,
     [maSanPham]
   );
 
@@ -108,10 +160,11 @@ const syncParentProductStock = async (connection, maSanPham) => {
 
   if (spRows.length > 0) {
     const totalTonKho = Number(sumRow?.totalTonKho) || 0;
+    const activeTonKho = Number(sumRow?.activeTonKho) || 0;
     let nextParentStatus = spRows[0].TrangThai;
-    if (totalTonKho <= 0 && nextParentStatus === 'DangBan') {
+    if (activeTonKho <= 0 && nextParentStatus === 'DangBan') {
       nextParentStatus = 'HetHang';
-    } else if (totalTonKho > 0 && nextParentStatus === 'HetHang') {
+    } else if (activeTonKho > 0 && nextParentStatus === 'HetHang') {
       nextParentStatus = 'DangBan';
     }
 
@@ -1148,18 +1201,18 @@ const getReturnRefunds = async (req, res, next) => {
 /**
  * 3. PUT /api/v1/admin/inventory/imports/:id/approve
  * Admin phê duyệt hoặc từ chối phiếu nhập kho theo từng biến thể SKU (`MaBienThe`):
- * - Nhận Body: { hanhDong: 'Approve' | 'Reject' } hoặc { action: 'Approve' | 'Reject' }.
+ * - Nhận Body: { hanhDong: 'Approve' | 'Reject', LyDoTuChoi } hoặc { action: 'Approve' | 'Reject', lyDoTuChoi }.
  * - NẾU phiếu nhập liên kết đơn đặt hàng NCC (`MaDonDatHang` NOT NULL) và Approve:
  *   + Duyệt theo `chitiet_dondathang_ncc`: CHỈ cộng `SoLuongDatYeuCau` (hàng kiểm định đạt chuẩn)
  *     vào `sanpham_bienthe.TonKho`, cập nhật `GiaNhapGanNhat = DonGiaNhap`, đồng bộ `sanpham.TonKho`,
  *     ghi `lichsutonkho` (`LoaiBienDong = 'NhapKho'`).
  *   + Chuyển `dondathang_ncc.TrangThai` sang `'DaNhapKho'`.
  *   + Cập nhật `phieunhapkho` SET `TrangThai = 'DaDuyet'`.
- *   + Bắn thông báo cho Nhân viên Kho (`VaiTroNhan = 3`) và Nhà cung cấp (`VaiTroNhan = 4`).
+ *   + Bắn thông báo cho Nhân viên Kho (`VaiTroNhan = 3`) và đúng Nhà cung cấp của đơn PO (`VaiTroNhan = 4`, `maNhaCungCap: linkedPo.MaNhaCungCap`).
  * - NẾU phiếu nhập thủ công (không gắn PO) và Approve: giữ nguyên luồng cộng `SoLuongNhap`.
  * - NẾU Reject:
- *   + Cập nhật `phieunhapkho` SET `TrangThai = 'TuChoi'` (giữ PO ở `NCCDaGiaoKho` để Kho kiểm đếm lại nếu cần)
- *     và gọi `pushNotification` báo cho Kho (`VaiTroNhan = 3`).
+ *   + Nhận `LyDoTuChoi` từ body, cập nhật `phieunhapkho` SET `TrangThai = 'TuChoi'`, `LyDoTuChoi = ?`
+ *     (giữ PO ở `NCCDaGiaoKho` để Kho kiểm đếm lại) và gọi `pushNotification` kèm lý do báo cho Kho (`VaiTroNhan = 3`).
  */
 const approveInventoryImport = async (req, res, next) => {
   let connection;
@@ -1187,12 +1240,28 @@ const approveInventoryImport = async (req, res, next) => {
     const hanhDong =
       rawHanhDong !== undefined && rawHanhDong !== null ? String(rawHanhDong).trim() : '';
 
+    const rawLyDoTuChoi =
+      body.LyDoTuChoi ??
+      body.lyDoTuChoi ??
+      body.lyDo ??
+      body.LyDo ??
+      body.reason ??
+      body.ghiChu ??
+      body.GhiChu;
+    const trimmedLyDoTuChoi =
+      rawLyDoTuChoi !== undefined && rawLyDoTuChoi !== null
+        ? String(rawLyDoTuChoi).trim()
+        : '';
+    const lyDoTuChoi = trimmedLyDoTuChoi ? trimmedLyDoTuChoi.slice(0, 255) : null;
+
     if (!hanhDong || !VALID_APPROVAL_ACTIONS.includes(hanhDong)) {
       return res.status(400).json({
         success: false,
         message: "Hành động (hanhDong) không hợp lệ. Chỉ chấp nhận 'Approve' hoặc 'Reject'"
       });
     }
+
+    await ensureImportRejectReasonColumn(pool);
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
@@ -1209,7 +1278,8 @@ const approveInventoryImport = async (req, res, next) => {
          GhiChu,
          TrangThai,
          MaNguoiDung_Admin,
-         NgayDuyet
+         NgayDuyet,
+         LyDoTuChoi
        FROM phieunhapkho
        WHERE MaPhieuNhap = ?
        FOR UPDATE`,
@@ -1286,7 +1356,7 @@ const approveInventoryImport = async (req, res, next) => {
       [importId]
     );
 
-    if (detailRows.length === 0 && !linkedPoId) {
+    if (hanhDong === 'Approve' && detailRows.length === 0 && !linkedPoId) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
@@ -1564,9 +1634,10 @@ const approveInventoryImport = async (req, res, next) => {
         `UPDATE phieunhapkho
          SET TrangThai = 'TuChoi',
              MaNguoiDung_Admin = ?,
+             LyDoTuChoi = ?,
              NgayDuyet = NOW()
          WHERE MaPhieuNhap = ?`,
-        [adminId, importId]
+        [adminId, lyDoTuChoi, importId]
       );
     }
 
@@ -1599,9 +1670,10 @@ const approveInventoryImport = async (req, res, next) => {
         lienKet: '/warehouse/inventory'
       });
 
-      if (poCode) {
+      if (poCode && linkedPo?.MaNhaCungCap) {
         await pushNotification({
           vaiTroNhan: 4,
+          maNhaCungCap: linkedPo.MaNhaCungCap,
           tieuDe: `Đơn hàng ${poCode} đã hoàn tất nhập kho SmartZone`,
           noiDung: `SmartZone đã kiểm đếm và phê duyệt nhập kho cho đơn ${poCode}${linkedPo?.SoHoaDonNCC ? ` (HĐ: ${linkedPo.SoHoaDonNCC})` : ''}: ghi nhận ${totalPassedApproved} máy đạt chuẩn${totalDefectiveExcluded > 0 ? ` và ${totalDefectiveExcluded} máy lỗi không đạt chuẩn` : ''}.`,
           loaiThongBao: 'KhoVan',
@@ -1609,14 +1681,15 @@ const approveInventoryImport = async (req, res, next) => {
         });
       }
     } else {
+      const rejectReasonSuffix = lyDoTuChoi ? ` Lý do: ${lyDoTuChoi}.` : '';
       await pushNotification({
         vaiTroNhan: 3,
         tieuDe: poCode
           ? `Phiếu nhập ${receiptCode} (${poCode}) bị từ chối`
           : `Phiếu nhập kho ${receiptCode} bị từ chối`,
         noiDung: poCode
-          ? `Admin đã từ chối phiếu nhập kho ${receiptCode} của đơn ${poCode}. Vui lòng kiểm đếm lại hàng hóa trên tab "Đơn hàng chờ về từ NCC" và lập lại phiếu nhập.`
-          : `Admin đã từ chối phiếu nhập kho ${receiptCode}. Vui lòng kiểm tra lại thông tin phiếu nhập.`,
+          ? `Admin đã từ chối phiếu nhập kho ${receiptCode} của đơn ${poCode}.${rejectReasonSuffix} Vui lòng kiểm đếm lại hàng hóa trên tab "Đơn hàng chờ về từ NCC" và lập lại phiếu nhập.`
+          : `Admin đã từ chối phiếu nhập kho ${receiptCode}.${rejectReasonSuffix} Vui lòng kiểm tra lại thông tin phiếu nhập.`,
         loaiThongBao: 'KhoVan',
         lienKet: '/warehouse/inventory'
       });
@@ -1640,6 +1713,7 @@ const approveInventoryImport = async (req, res, next) => {
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
          p.NgayDuyet,
+         p.LyDoTuChoi,
          po.TrangThai AS TrangThaiPO,
          po.SoHoaDonNCC,
          po.AnhHoaDonNCC
@@ -1655,6 +1729,7 @@ const approveInventoryImport = async (req, res, next) => {
     const updatedRecord = resultRows[0] || {};
     updatedRecord.TongTienNhap = Number(updatedRecord.TongTienNhap) || 0;
     updatedRecord.MaPO = updatedRecord.MaDonDatHang ? formatPOCode(updatedRecord.MaDonDatHang) : null;
+    updatedRecord.LyDoTuChoi = updatedRecord.LyDoTuChoi || null;
     if (hanhDong === 'Approve') {
       updatedRecord.ChiTietCapNhat = updatedProductDetails;
       updatedRecord.TongSoLuongDatYeuCau = totalPassedApproved;
@@ -1684,12 +1759,28 @@ const approveInventoryImport = async (req, res, next) => {
 };
 
 /**
+ * 3b. API chuyên biệt từ chối phiếu nhập kho (`rejectImportReceipt`)
+ * Nhận `LyDoTuChoi` từ body, lưu vào `phieunhapkho.LyDoTuChoi`,
+ * giữ PO liên kết (nếu có) ở trạng thái `NCCDaGiaoKho` và gửi thông báo kèm lý do cho Nhân viên Kho (`vaiTroNhan: 3`).
+ */
+const rejectImportReceipt = async (req, res, next) => {
+  const originalBody = req.body && typeof req.body === 'object' ? req.body : {};
+  req.body = {
+    ...originalBody,
+    hanhDong: 'Reject'
+  };
+  return approveInventoryImport(req, res, next);
+};
+
+/**
  * 4. GET /api/v1/admin/inventory/imports
  * Admin lấy danh sách phiếu nhập kho kèm chi tiết biến thể SKU và đầy đủ dữ liệu ĐỐI CHIẾU 3 BÊN
  * (Đơn đặt hàng PO của Admin <-> Chứng từ giao hàng NCC <-> Biên bản kiểm đếm của Kho)
  */
 const getImportReceipts = async (req, res, next) => {
   try {
+    await ensureImportRejectReasonColumn(pool);
+
     const [receipts] = await pool.query(
       `SELECT
          p.MaPhieuNhap,
@@ -1707,6 +1798,7 @@ const getImportReceipts = async (req, res, next) => {
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
          p.NgayDuyet,
+         p.LyDoTuChoi,
          po.MaNhaCungCap AS PO_MaNhaCungCap,
          po.TrangThai AS PO_TrangThai,
          po.SoHoaDonNCC AS PO_SoHoaDonNCC,
@@ -1945,6 +2037,7 @@ const getImportReceipts = async (req, res, next) => {
         TaiKhoanAdmin: r.TaiKhoanAdmin || null,
         EmailAdmin: r.EmailAdmin || null,
         NgayDuyet: r.NgayDuyet,
+        LyDoTuChoi: r.LyDoTuChoi || null,
         DonDatHang: donDatHang,
         ChiTiet: detailsByImportId.get(r.MaPhieuNhap) || []
       };
@@ -1966,5 +2059,6 @@ module.exports = {
   confirmReturnRefund,
   getReturnRefunds,
   approveInventoryImport,
+  rejectImportReceipt,
   getImportReceipts
 };
