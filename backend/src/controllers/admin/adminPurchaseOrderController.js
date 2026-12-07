@@ -54,6 +54,7 @@ const getPurchaseOrders = async (req, res, next) => {
          po.AnhHoaDonNCC,
          po.GhiChuNCC,
          po.GhiChuAdmin,
+         po.LyDoTuChoi,
          po.NgayTao,
          ncc.TenNhaCungCap AS TenNhaCungCap,
          ncc.MaSoThue AS MaSoThueNCC,
@@ -157,6 +158,7 @@ const getPurchaseOrders = async (req, res, next) => {
         AnhHoaDonNCC: row.AnhHoaDonNCC || null,
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
+        LyDoTuChoi: row.LyDoTuChoi || null,
         NgayTao: row.NgayTao,
         SoMatHang: chiTiet.length,
         TongSoLuongDat: tongSoLuongDat,
@@ -661,6 +663,203 @@ const getPurchaseOrderOptions = async (req, res, next) => {
 };
 
 /**
+ * Validate danh sách dòng biến thể SKU trong đơn PO:
+ * - Kiểm tra cấu trúc, không trùng lặp MaBienThe, SoLuongDat > 0, DonGiaNhap > 0
+ * - Kiểm tra tất cả MaBienThe tồn tại trong `sanpham_bienthe`
+ * - Kiểm tra ràng buộc toàn bộ MaBienThe phải thuộc các MaNhaSanXuat
+ *   có liên kết với MaNhaCungCap trong bảng `nhacungcap_nhasanxuat`
+ */
+const validateAndResolvePurchaseOrderItems = async (
+  connection,
+  { maNhaCungCap, supplierName, rawItems }
+) => {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return {
+      error: {
+        status: 400,
+        message: 'Vui lòng chọn ít nhất 1 biến thể sản phẩm cần đặt nhập'
+      }
+    };
+  }
+
+  const normalizedItems = [];
+  const seenVariantIds = new Set();
+
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const row = rawItems[idx] || {};
+    const maBienThe = Number(row.MaBienThe ?? row.maBienThe);
+    const soLuongDat = Number(row.SoLuongDat ?? row.soLuongDat);
+    const donGiaNhap = Number(row.DonGiaNhap ?? row.donGiaNhap);
+
+    if (!Number.isInteger(maBienThe) || maBienThe <= 0) {
+      return {
+        error: {
+          status: 400,
+          message: `Dòng #${idx + 1}: Mã biến thể SKU không hợp lệ`
+        }
+      };
+    }
+
+    if (seenVariantIds.has(maBienThe)) {
+      return {
+        error: {
+          status: 400,
+          message: `Biến thể #${maBienThe} bị trùng lặp trong danh sách đặt hàng`
+        }
+      };
+    }
+    seenVariantIds.add(maBienThe);
+
+    if (!Number.isInteger(soLuongDat) || soLuongDat <= 0) {
+      return {
+        error: {
+          status: 400,
+          message: `Dòng #${idx + 1}: Số lượng đặt phải là số nguyên lớn hơn 0`
+        }
+      };
+    }
+
+    if (!Number.isFinite(donGiaNhap) || donGiaNhap <= 0) {
+      return {
+        error: {
+          status: 400,
+          message: `Dòng #${idx + 1}: Đơn giá nhập (theo báo giá NCC) phải lớn hơn 0`
+        }
+      };
+    }
+
+    normalizedItems.push({
+      MaBienThe: maBienThe,
+      SoLuongDat: soLuongDat,
+      DonGiaNhap: donGiaNhap
+    });
+  }
+
+  // Kiểm tra toàn bộ biến thể SKU tồn tại và lấy kèm thông tin hãng sản xuất
+  const variantIds = normalizedItems.map((i) => i.MaBienThe);
+  const [existingVariants] = await connection.query(
+    `SELECT
+       bt.MaBienThe,
+       bt.MaSKU,
+       bt.MauSac,
+       bt.DungLuong,
+       sp.TenSanPham,
+       sp.MaNhaSanXuat,
+       nsx.TenNhaSanXuat
+     FROM sanpham_bienthe bt
+     INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+     LEFT JOIN nhasanxuat nsx ON sp.MaNhaSanXuat = nsx.MaNhaSanXuat
+     WHERE bt.MaBienThe IN (?)`,
+    [variantIds]
+  );
+
+  if (existingVariants.length !== variantIds.length) {
+    const foundSet = new Set(existingVariants.map((v) => Number(v.MaBienThe)));
+    const missingIds = variantIds.filter((id) => !foundSet.has(id));
+    return {
+      error: {
+        status: 404,
+        message: `Không tìm thấy biến thể SKU: ${missingIds.join(', ')}`
+      }
+    };
+  }
+
+  // Kiểm tra ràng buộc toàn bộ MaBienThe phải thuộc các MaNhaSanXuat liên kết với NCC
+  const [supplierBrandRows] = await connection.query(
+    `SELECT MaNhaSanXuat
+     FROM nhacungcap_nhasanxuat
+     WHERE MaNhaCungCap = ?`,
+    [maNhaCungCap]
+  );
+
+  const allowedBrandIds = new Set(
+    supplierBrandRows
+      .map((row) => Number(row.MaNhaSanXuat))
+      .filter((id) => Number.isInteger(id) && id > 0)
+  );
+
+  const invalidVariants = existingVariants.filter((variant) => {
+    const brandId = Number(variant.MaNhaSanXuat);
+    return !Number.isInteger(brandId) || brandId <= 0 || !allowedBrandIds.has(brandId);
+  });
+
+  if (invalidVariants.length > 0) {
+    const invalidLabels = invalidVariants.map((v) => {
+      const skuPart = v.MaSKU || `SKU #${v.MaBienThe}`;
+      const brandPart = v.TenNhaSanXuat || 'Chưa gán hãng';
+      return `${skuPart} (${v.TenSanPham} — hãng ${brandPart})`;
+    });
+
+    return {
+      error: {
+        status: 400,
+        message: `Nhà cung cấp "${supplierName}" không phân phối hãng sản xuất của các SKU sau: ${invalidLabels.join(', ')}`,
+        invalidItems: invalidVariants.map((v) => ({
+          MaBienThe: Number(v.MaBienThe),
+          MaSKU: v.MaSKU || null,
+          TenSanPham: v.TenSanPham || null,
+          MaNhaSanXuat: v.MaNhaSanXuat ? Number(v.MaNhaSanXuat) : null,
+          TenNhaSanXuat: v.TenNhaSanXuat || null
+        }))
+      }
+    };
+  }
+
+  return { normalizedItems, existingVariants };
+};
+
+/**
+ * Gửi thông báo đích danh tới các tài khoản Nhà cung cấp (MaVaiTro = 4) thuộc MaNhaCungCap
+ */
+const notifySupplierAccounts = async (
+  maNhaCungCap,
+  { title, contentWithAccounts, contentFallback, lienKet = '/supplier/orders' }
+) => {
+  const [supplierAccounts] = await pool.query(
+    `SELECT MaNguoiDung, TaiKhoan, Email
+     FROM nguoidung
+     WHERE MaVaiTro = 4 AND MaNhaCungCap = ?`,
+    [maNhaCungCap]
+  );
+
+  const accountNames = supplierAccounts.map((acc) => acc.TaiKhoan).join(', ');
+  const notificationContent =
+    supplierAccounts.length > 0 && typeof contentWithAccounts === 'function'
+      ? contentWithAccounts(accountNames)
+      : contentFallback;
+
+  let notifications = [];
+  if (supplierAccounts.length > 0) {
+    const results = await Promise.all(
+      supplierAccounts.map((acc) =>
+        pushNotification({
+          vaiTroNhan: 4,
+          maNhaCungCap,
+          maNguoiDungNhan: acc.MaNguoiDung,
+          tieuDe: title,
+          noiDung: notificationContent,
+          loaiThongBao: 'KhoVan',
+          lienKet
+        })
+      )
+    );
+    notifications = results.filter(Boolean);
+  } else {
+    const fallbackNotification = await pushNotification({
+      vaiTroNhan: 4,
+      maNhaCungCap,
+      tieuDe: title,
+      noiDung: notificationContent,
+      loaiThongBao: 'KhoVan',
+      lienKet
+    });
+    if (fallbackNotification) notifications.push(fallbackNotification);
+  }
+
+  return { supplierAccounts, notifications };
+};
+
+/**
  * 3. POST /api/v1/admin/purchase-orders
  * Admin tạo đơn đặt hàng NCC (dondathang_ncc) ở trạng thái ChoNCCXacNhan
  * và bắn thông báo (thongbao) tới tài khoản NCC (MaVaiTro = 4) thuộc nhà cung cấp đó
@@ -677,59 +876,6 @@ const createPurchaseOrder = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Vui lòng chọn Nhà cung cấp hợp lệ'
-      });
-    }
-
-    if (!Array.isArray(rawItems) || rawItems.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Vui lòng chọn ít nhất 1 biến thể sản phẩm cần đặt nhập'
-      });
-    }
-
-    // Validate từng dòng biến thể SKU
-    const normalizedItems = [];
-    const seenVariantIds = new Set();
-
-    for (let idx = 0; idx < rawItems.length; idx += 1) {
-      const row = rawItems[idx] || {};
-      const maBienThe = Number(row.MaBienThe ?? row.maBienThe);
-      const soLuongDat = Number(row.SoLuongDat ?? row.soLuongDat);
-      const donGiaNhap = Number(row.DonGiaNhap ?? row.donGiaNhap);
-
-      if (!Number.isInteger(maBienThe) || maBienThe <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Dòng #${idx + 1}: Mã biến thể SKU không hợp lệ`
-        });
-      }
-
-      if (seenVariantIds.has(maBienThe)) {
-        return res.status(400).json({
-          success: false,
-          message: `Biến thể #${maBienThe} bị trùng lặp trong danh sách đặt hàng`
-        });
-      }
-      seenVariantIds.add(maBienThe);
-
-      if (!Number.isInteger(soLuongDat) || soLuongDat <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Dòng #${idx + 1}: Số lượng đặt phải là số nguyên lớn hơn 0`
-        });
-      }
-
-      if (!Number.isFinite(donGiaNhap) || donGiaNhap <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Dòng #${idx + 1}: Đơn giá nhập (theo báo giá NCC) phải lớn hơn 0`
-        });
-      }
-
-      normalizedItems.push({
-        MaBienThe: maBienThe,
-        SoLuongDat: soLuongDat,
-        DonGiaNhap: donGiaNhap
       });
     }
 
@@ -756,24 +902,23 @@ const createPurchaseOrder = async (req, res, next) => {
       });
     }
 
-    // Kiểm tra toàn bộ biến thể SKU tồn tại
-    const variantIds = normalizedItems.map((i) => i.MaBienThe);
-    const [existingVariants] = await connection.query(
-      `SELECT bt.MaBienThe, bt.MaSKU, bt.MauSac, bt.DungLuong, sp.TenSanPham
-       FROM sanpham_bienthe bt
-       INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-       WHERE bt.MaBienThe IN (?)`,
-      [variantIds]
-    );
+    // Validate danh sách SKU & kiểm tra ràng buộc hãng sản xuất thuộc NCC
+    const validation = await validateAndResolvePurchaseOrderItems(connection, {
+      maNhaCungCap,
+      supplierName: supplier.TenNhaCungCap,
+      rawItems
+    });
 
-    if (existingVariants.length !== variantIds.length) {
-      const foundSet = new Set(existingVariants.map((v) => Number(v.MaBienThe)));
-      const missingIds = variantIds.filter((id) => !foundSet.has(id));
-      return res.status(404).json({
+    if (validation.error) {
+      const { status, message, invalidItems } = validation.error;
+      return res.status(status).json({
         success: false,
-        message: `Không tìm thấy biến thể SKU: ${missingIds.join(', ')}`
+        message,
+        ...(invalidItems ? { invalidItems } : {})
       });
     }
+
+    const { normalizedItems, existingVariants } = validation;
 
     const maAdminTao = Number(req.user?.MaNguoiDung || req.user?.id) || null;
     const ghiChuAdmin = String(rawNote || '').trim() || null;
@@ -814,46 +959,13 @@ const createPurchaseOrder = async (req, res, next) => {
     const totalAmount = normalizedItems.reduce((sum, i) => sum + i.SoLuongDat * i.DonGiaNhap, 0);
 
     // 3. Tìm tài khoản Nhà cung cấp (MaVaiTro = 4) thuộc Nhà cung cấp này & bắn thông báo đích danh
-    const [supplierAccounts] = await pool.query(
-      `SELECT MaNguoiDung, TaiKhoan, Email
-       FROM nguoidung
-       WHERE MaVaiTro = 4 AND MaNhaCungCap = ?`,
-      [maNhaCungCap]
-    );
-
-    const accountNames = supplierAccounts.map((acc) => acc.TaiKhoan).join(', ');
     const notificationTitle = `Đơn đặt hàng mới ${poCode} — ${supplier.TenNhaCungCap}`;
-    const notificationContent = supplierAccounts.length > 0
-      ? `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap} (${accountNames}): ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`
-      : `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap}: ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`;
-
-    let notifications = [];
-    if (supplierAccounts.length > 0) {
-      const results = await Promise.all(
-        supplierAccounts.map((acc) =>
-          pushNotification({
-            vaiTroNhan: 4,
-            maNhaCungCap,
-            maNguoiDungNhan: acc.MaNguoiDung,
-            tieuDe: notificationTitle,
-            noiDung: notificationContent,
-            loaiThongBao: 'KhoVan',
-            lienKet: '/supplier/orders'
-          })
-        )
-      );
-      notifications = results.filter(Boolean);
-    } else {
-      const fallbackNotification = await pushNotification({
-        vaiTroNhan: 4,
-        maNhaCungCap,
-        tieuDe: notificationTitle,
-        noiDung: notificationContent,
-        loaiThongBao: 'KhoVan',
-        lienKet: '/supplier/orders'
-      });
-      if (fallbackNotification) notifications.push(fallbackNotification);
-    }
+    const { supplierAccounts, notifications } = await notifySupplierAccounts(maNhaCungCap, {
+      title: notificationTitle,
+      contentWithAccounts: (accountNames) =>
+        `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap} (${accountNames}): ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`,
+      contentFallback: `SmartZone vừa gửi đơn đặt hàng ${poCode} cho ${supplier.TenNhaCungCap}: ${normalizedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra và xác nhận đơn.`
+    });
 
     const variantMap = new Map(existingVariants.map((v) => [Number(v.MaBienThe), v]));
     const createdItems = normalizedItems.map((item) => {
@@ -902,9 +1014,361 @@ const createPurchaseOrder = async (req, res, next) => {
   }
 };
 
+/**
+ * 4. PUT /api/v1/admin/purchase-orders/:id
+ * Cho phép Admin cập nhật danh sách SKU, số lượng đặt, đơn giá nhập và ghi chú
+ * khi đơn PO vẫn đang ở trạng thái ChoNCCXacNhan.
+ */
+const updatePurchaseOrder = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const maDonDatHang = Number(req.params.id);
+    if (!Number.isInteger(maDonDatHang) || maDonDatHang <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đơn đặt hàng NCC không hợp lệ'
+      });
+    }
+
+    const hasItemsField =
+      Object.prototype.hasOwnProperty.call(req.body, 'items') ||
+      Object.prototype.hasOwnProperty.call(req.body, 'ChiTiet') ||
+      Object.prototype.hasOwnProperty.call(req.body, 'chiTiet');
+    const rawItems = req.body.items ?? req.body.ChiTiet ?? req.body.chiTiet;
+
+    const hasNoteField =
+      Object.prototype.hasOwnProperty.call(req.body, 'GhiChuAdmin') ||
+      Object.prototype.hasOwnProperty.call(req.body, 'ghiChuAdmin') ||
+      Object.prototype.hasOwnProperty.call(req.body, 'GhiChu');
+    const rawNote = req.body.GhiChuAdmin ?? req.body.ghiChuAdmin ?? req.body.GhiChu;
+
+    if (!hasItemsField && !hasNoteField) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng cung cấp danh sách sản phẩm hoặc ghi chú cần cập nhật'
+      });
+    }
+
+    await connection.beginTransaction();
+
+    const [poRows] = await connection.query(
+      `SELECT
+         po.MaDonDatHang,
+         po.MaNhaCungCap,
+         po.MaAdminTao,
+         po.TrangThai,
+         po.GhiChuAdmin,
+         ncc.TenNhaCungCap,
+         ncc.MaSoThue AS MaSoThueNCC,
+         ncc.TrangThai AS TrangThaiNCC
+       FROM dondathang_ncc po
+       LEFT JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
+       WHERE po.MaDonDatHang = ?
+       FOR UPDATE`,
+      [maDonDatHang]
+    );
+
+    if (poRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn đặt hàng NCC'
+      });
+    }
+
+    const po = poRows[0];
+    const poCode = formatPOCode(maDonDatHang);
+    const supplierName = po.TenNhaCungCap || `Nhà cung cấp #${po.MaNhaCungCap}`;
+
+    if (po.TrangThai !== 'ChoNCCXacNhan') {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể cập nhật đơn đặt hàng ở trạng thái "ChoNCCXacNhan" (trạng thái hiện tại: ${po.TrangThai})`
+      });
+    }
+
+    let updatedItems = [];
+
+    if (hasItemsField) {
+      if (Number(po.TrangThaiNCC) !== 1) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Nhà cung cấp "${supplierName}" hiện đang ngừng hợp tác`
+        });
+      }
+
+      const validation = await validateAndResolvePurchaseOrderItems(connection, {
+        maNhaCungCap: Number(po.MaNhaCungCap),
+        supplierName,
+        rawItems
+      });
+
+      if (validation.error) {
+        await connection.rollback();
+        const { status, message, invalidItems } = validation.error;
+        return res.status(status).json({
+          success: false,
+          message,
+          ...(invalidItems ? { invalidItems } : {})
+        });
+      }
+
+      const { normalizedItems, existingVariants } = validation;
+
+      await connection.query(
+        `DELETE FROM chitiet_dondathang_ncc WHERE MaDonDatHang = ?`,
+        [maDonDatHang]
+      );
+
+      const detailValues = normalizedItems.map((item) => [
+        maDonDatHang,
+        item.MaBienThe,
+        item.SoLuongDat,
+        item.DonGiaNhap,
+        0,
+        0,
+        0
+      ]);
+
+      await connection.query(
+        `INSERT INTO chitiet_dondathang_ncc
+           (MaDonDatHang, MaBienThe, SoLuongDat, DonGiaNhap, SoLuongThucNhan, SoLuongDatYeuCau, SoLuongLoi)
+         VALUES ?`,
+        [detailValues]
+      );
+
+      const variantMap = new Map(existingVariants.map((v) => [Number(v.MaBienThe), v]));
+      updatedItems = normalizedItems.map((item) => {
+        const info = variantMap.get(item.MaBienThe) || {};
+        return {
+          MaBienThe: item.MaBienThe,
+          MaSKU: info.MaSKU || null,
+          TenSanPham: info.TenSanPham || null,
+          MauSac: info.MauSac || null,
+          DungLuong: info.DungLuong || null,
+          SoLuongDat: item.SoLuongDat,
+          DonGiaNhap: item.DonGiaNhap,
+          ThanhTien: item.SoLuongDat * item.DonGiaNhap
+        };
+      });
+    } else {
+      const [existingDetailRows] = await connection.query(
+        `SELECT
+           ct.MaBienThe,
+           ct.SoLuongDat,
+           ct.DonGiaNhap,
+           bt.MaSKU,
+           bt.MauSac,
+           bt.DungLuong,
+           sp.TenSanPham
+         FROM chitiet_dondathang_ncc ct
+         INNER JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
+         INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
+         WHERE ct.MaDonDatHang = ?
+         ORDER BY ct.MaCT ASC`,
+        [maDonDatHang]
+      );
+
+      updatedItems = existingDetailRows.map((item) => {
+        const soLuongDat = Number(item.SoLuongDat) || 0;
+        const donGiaNhap = Number(item.DonGiaNhap) || 0;
+        return {
+          MaBienThe: Number(item.MaBienThe),
+          MaSKU: item.MaSKU || null,
+          TenSanPham: item.TenSanPham || null,
+          MauSac: item.MauSac || null,
+          DungLuong: item.DungLuong || null,
+          SoLuongDat: soLuongDat,
+          DonGiaNhap: donGiaNhap,
+          ThanhTien: soLuongDat * donGiaNhap
+        };
+      });
+    }
+
+    const nextGhiChuAdmin = hasNoteField
+      ? String(rawNote || '').trim() || null
+      : po.GhiChuAdmin || null;
+
+    if (hasNoteField) {
+      await connection.query(
+        `UPDATE dondathang_ncc
+         SET GhiChuAdmin = ?
+         WHERE MaDonDatHang = ?`,
+        [nextGhiChuAdmin, maDonDatHang]
+      );
+    }
+
+    await connection.commit();
+
+    const totalQty = updatedItems.reduce((sum, i) => sum + i.SoLuongDat, 0);
+    const totalAmount = updatedItems.reduce((sum, i) => sum + i.ThanhTien, 0);
+
+    const notificationTitle = `Đơn đặt hàng ${poCode} đã được cập nhật — ${supplierName}`;
+    const { supplierAccounts, notifications } = await notifySupplierAccounts(
+      Number(po.MaNhaCungCap),
+      {
+        title: notificationTitle,
+        contentWithAccounts: (accountNames) =>
+          `SmartZone vừa cập nhật nội dung đơn đặt hàng ${poCode} gửi tới ${supplierName} (${accountNames}): ${updatedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra lại trước khi xác nhận.`,
+        contentFallback: `SmartZone vừa cập nhật nội dung đơn đặt hàng ${poCode} gửi tới ${supplierName}: ${updatedItems.length} biến thể SKU, tổng ${totalQty} sản phẩm, trị giá ${formatCurrencyVND(totalAmount)}. Vui lòng kiểm tra lại trước khi xác nhận.`
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: `Cập nhật đơn đặt hàng ${poCode} thành công`,
+      data: {
+        MaDonDatHang: maDonDatHang,
+        MaPO: poCode,
+        MaNhaCungCap: Number(po.MaNhaCungCap),
+        TenNhaCungCap: supplierName,
+        MaSoThueNCC: po.MaSoThueNCC || null,
+        MaAdminTao: po.MaAdminTao || null,
+        TrangThai: po.TrangThai,
+        GhiChuAdmin: nextGhiChuAdmin,
+        SoMatHang: updatedItems.length,
+        TongSoLuongDat: totalQty,
+        TongGiaTri: totalAmount,
+        ChiTiet: updatedItems,
+        SupplierAccountsNotified: supplierAccounts,
+        NotificationSent: notifications.length > 0
+      }
+    });
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
+/**
+ * 5. PUT /api/v1/admin/purchase-orders/:id/cancel
+ * Cho phép Admin hủy/thu hồi đơn PO đặt nhầm khi còn ở trạng thái ChoNCCXacNhan:
+ * - Chuyển trạng thái sang TuChoi và lưu lý do thu hồi vào LyDoTuChoi
+ * - Gửi thông báo thu hồi đơn tới các tài khoản NCC liên quan
+ */
+const cancelPurchaseOrder = async (req, res, next) => {
+  const connection = await pool.getConnection();
+  try {
+    const maDonDatHang = Number(req.params.id);
+    if (!Number.isInteger(maDonDatHang) || maDonDatHang <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã đơn đặt hàng NCC không hợp lệ'
+      });
+    }
+
+    const rawReason =
+      req.body?.LyDoHuy ??
+      req.body?.lyDoHuy ??
+      req.body?.LyDoTuChoi ??
+      req.body?.lyDoTuChoi ??
+      req.body?.GhiChuAdmin ??
+      req.body?.ghiChuAdmin ??
+      req.body?.reason ??
+      '';
+    const trimmedReason = String(rawReason || '').trim();
+    const cancelReason = trimmedReason
+      ? `Admin hủy/thu hồi đơn: ${trimmedReason}`.slice(0, 255)
+      : 'Admin thu hồi / hủy đơn đặt hàng trước khi NCC xác nhận';
+
+    await connection.beginTransaction();
+
+    const [poRows] = await connection.query(
+      `SELECT
+         po.MaDonDatHang,
+         po.MaNhaCungCap,
+         po.TrangThai,
+         po.GhiChuAdmin,
+         ncc.TenNhaCungCap
+       FROM dondathang_ncc po
+       LEFT JOIN nhacungcap ncc ON po.MaNhaCungCap = ncc.MaNhaCungCap
+       WHERE po.MaDonDatHang = ?
+       FOR UPDATE`,
+      [maDonDatHang]
+    );
+
+    if (poRows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn đặt hàng NCC'
+      });
+    }
+
+    const po = poRows[0];
+    const poCode = formatPOCode(maDonDatHang);
+    const supplierName = po.TenNhaCungCap || `Nhà cung cấp #${po.MaNhaCungCap}`;
+
+    if (po.TrangThai !== 'ChoNCCXacNhan') {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể hủy đơn đặt hàng ở trạng thái "ChoNCCXacNhan" (trạng thái hiện tại: ${po.TrangThai})`
+      });
+    }
+
+    await connection.query(
+      `UPDATE dondathang_ncc
+       SET TrangThai = 'TuChoi',
+           LyDoTuChoi = ?
+       WHERE MaDonDatHang = ?`,
+      [cancelReason, maDonDatHang]
+    );
+
+    await connection.commit();
+
+    const notificationTitle = `Thu hồi đơn đặt hàng ${poCode} — ${supplierName}`;
+    const reasonSuffix = trimmedReason ? ` Lý do: ${trimmedReason}.` : '';
+    const { supplierAccounts, notifications } = await notifySupplierAccounts(
+      Number(po.MaNhaCungCap),
+      {
+        title: notificationTitle,
+        contentWithAccounts: (accountNames) =>
+          `SmartZone đã thu hồi và hủy đơn đặt hàng ${poCode} gửi tới ${supplierName} (${accountNames}) trước khi xác nhận.${reasonSuffix} Vui lòng bỏ qua đơn hàng này.`,
+        contentFallback: `SmartZone đã thu hồi và hủy đơn đặt hàng ${poCode} gửi tới ${supplierName} trước khi xác nhận.${reasonSuffix} Vui lòng bỏ qua đơn hàng này.`
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã hủy và thu hồi đơn đặt hàng ${poCode} thành công`,
+      data: {
+        MaDonDatHang: maDonDatHang,
+        MaPO: poCode,
+        MaNhaCungCap: Number(po.MaNhaCungCap),
+        TenNhaCungCap: supplierName,
+        TrangThai: 'TuChoi',
+        LyDoTuChoi: cancelReason,
+        GhiChuAdmin: po.GhiChuAdmin || null,
+        SupplierAccountsNotified: supplierAccounts,
+        NotificationSent: notifications.length > 0
+      }
+    });
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch (_) {
+      // ignore rollback error
+    }
+    next(error);
+  } finally {
+    connection.release();
+  }
+};
+
 module.exports = {
   getPurchaseOrders,
   getPurchaseOrderOptions,
   getPurchaseOrderSkus,
-  createPurchaseOrder
+  createPurchaseOrder,
+  updatePurchaseOrder,
+  cancelPurchaseOrder
 };

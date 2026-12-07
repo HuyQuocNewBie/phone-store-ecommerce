@@ -4,7 +4,9 @@ const {
   getPurchaseOrders,
   getPurchaseOrderOptions,
   getPurchaseOrderSkus,
-  createPurchaseOrder
+  createPurchaseOrder,
+  updatePurchaseOrder,
+  cancelPurchaseOrder
 } = require('../../controllers/admin/adminPurchaseOrderController');
 
 // GET /api/v1/admin/purchase-orders/options — Danh sách NCC & biến thể SKU (ưu tiên sắp hết hàng)
@@ -18,5 +20,11 @@ router.get('/', getPurchaseOrders);
 
 // POST /api/v1/admin/purchase-orders — Tạo đơn đặt hàng NCC mới & gửi thông báo tới NCC (Role 4)
 router.post('/', createPurchaseOrder);
+
+// PUT /api/v1/admin/purchase-orders/:id/cancel — Hủy/thu hồi đơn PO đang ở trạng thái ChoNCCXacNhan
+router.put('/:id/cancel', cancelPurchaseOrder);
+
+// PUT /api/v1/admin/purchase-orders/:id — Cập nhật SKU, số lượng, đơn giá và ghi chú đơn PO ở trạng thái ChoNCCXacNhan
+router.put('/:id', updatePurchaseOrder);
 
 module.exports = router;
