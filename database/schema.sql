@@ -599,11 +599,13 @@ CREATE TABLE IF NOT EXISTS `banner` (
   `MoTaNgan` varchar(500) DEFAULT NULL,
   `HinhAnh` varchar(255) NOT NULL,
   `LienKetDich` varchar(255) DEFAULT NULL,
+  `LoaiBanner` enum('Chinh','Phu') NOT NULL DEFAULT 'Chinh' COMMENT 'Chinh: slider bên trái, Phu: banner dọc bên phải',
   `ThuTuHienThi` int(11) NOT NULL DEFAULT 1,
   `TrangThai` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1: Hiển thị, 0: Ẩn',
   `NgayTao` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`MaBanner`),
-  KEY `idx_banner_trangthai_thutu` (`TrangThai`, `ThuTuHienThi`)
+  KEY `idx_banner_trangthai_thutu` (`TrangThai`, `ThuTuHienThi`),
+  KEY `idx_banner_loai_trangthai` (`LoaiBanner`, `TrangThai`, `ThuTuHienThi`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 7.2 Bảng Thông Báo Nội Bộ (Admin, Kho, Nhà cung cấp, Shipper)
@@ -675,6 +677,11 @@ INSERT IGNORE INTO `nguoidung` (`TaiKhoan`, `MatKhau`, `Email`, `SoDienThoai`, `
   ('supplier_fpt', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier.fpt@smartzone.vn', '02473006666', 'Tòa nhà FPT, Số 10 Phạm Văn Bạch, Quận Cầu Giấy, TP. Hà Nội', 4, 2),
   ('supplier_viettel', '$2b$10$2r25rQu/XJ0Fi9sPfDvpAuJffflSLYErccv/cFnenUbealVVjAXJO', 'supplier.viettel@smartzone.vn', '02462660198', 'Số 1 Giang Văn Minh, Quận Ba Đình, TP. Hà Nội', 4, 3),
   ('shipper', '$2b$10$VqSCacXxWj9oHS2PDEuSVeAE/te2IfF5HCyVREQLAsNTB.HPiMG5C', 'shipper@smartzone.vn', '0901000005', 'TP. Hồ Chí Minh', 5, NULL);
+
+-- 8.5 Banner phụ mẫu trang chủ (2 banner xếp dọc bên phải)
+INSERT IGNORE INTO `banner` (`MaBanner`, `TieuDe`, `MoTaNgan`, `HinhAnh`, `LienKetDich`, `LoaiBanner`, `ThuTuHienThi`, `TrangThai`) VALUES
+  (3, 'Săn Voucher Giảm Giá', 'Nhận ngay voucher ưu đãi cho đơn hàng điện thoại', 'https://res.cloudinary.com/dtos8dxdw/image/upload/v1796101810/banners/ajsonsicpgvm94dz0shd.webp', '/vouchers', 'Phu', 1, 1),
+  (4, 'iPhone Chính Hãng Giá Tốt', 'Ưu đãi hấp dẫn cho các dòng iPhone mới nhất', 'https://res.cloudinary.com/dtos8dxdw/image/upload/v1796025792/banners/r90vfuc4fytohhggar34.webp', '/products?search=iPhone', 'Phu', 2, 1);
 
 -- Lưu ý: Toàn bộ cấu trúc nâng cấp (V2, V3) đã được tích hợp trực tiếp vào các lệnh CREATE TABLE ở trên.
 
