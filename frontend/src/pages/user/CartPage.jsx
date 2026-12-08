@@ -541,6 +541,7 @@ const CartPage = () => {
               <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col divide-y divide-surface-container">
                 {cartItems.map((item) => {
                   const isSelected = selectedIds.includes(item.id);
+                  const itemImg = item.AnhHienThi || item.AnhBienThe || item.AnhSnapshot || item.Anh;
                   const discountPercent =
                     item.GiaGoc && Number(item.GiaGoc) > Number(item.Gia)
                       ? Math.round((1 - Number(item.Gia) / Number(item.GiaGoc)) * 100)
@@ -564,9 +565,9 @@ const CartPage = () => {
                           className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-surface-container-low p-unit-xs flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
                           onClick={() => navigate(`/products/${item.MaSanPham}`)}
                         >
-                          {item.Anh ? (
+                          {itemImg ? (
                             <img
-                              src={item.Anh}
+                              src={itemImg}
                               alt={item.TenSanPham}
                               className="w-full h-full object-contain"
                               onError={(e) => {

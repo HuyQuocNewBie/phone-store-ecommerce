@@ -8,6 +8,10 @@ import { useCart } from '../../context/CartContext';
 import { formatOrderCode, formatVND, formatDateTime } from '../../utils/formatters';
 import { notifyOrderStatusChanged, subscribeOrderStatusChanges } from '../../utils/orderSync';
 
+/* ─── Helper Lấy Ảnh Sản Phẩm Theo Biến Thể Màu Sắc ─────────────────────── */
+const getOrderItemImage = (item) =>
+  item?.AnhHienThi || item?.AnhBienThe || item?.AnhSnapshot || item?.Anh || '';
+
 /* ─── Tabs Trạng Thái Đơn Hàng ────────────────────────────────────────────── */
 const ORDER_TABS = [
   { id: 'ALL',        label: 'Tất cả',         icon: 'receipt_long' },
@@ -660,32 +664,35 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
             <p className="font-label-spec text-label-spec text-on-surface-variant font-semibold uppercase">
               Sản phẩm trong đơn:
             </p>
-            {items.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-surface-container-lowest border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
-                  {item.Anh ? (
-                    <img
-                      src={item.Anh}
-                      alt={item.TenSanPham || 'Sản phẩm'}
-                      className="w-full h-full object-contain"
-                      onError={(e) => { e.target.style.display = 'none'; }}
-                    />
-                  ) : (
-                    <span className="material-symbols-outlined text-outline text-lg">phone_iphone</span>
-                  )}
+            {items.map((item, idx) => {
+              const itemImg = getOrderItemImage(item);
+              return (
+                <div key={idx} className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-surface-container-lowest border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
+                    {itemImg ? (
+                      <img
+                        src={itemImg}
+                        alt={item.TenSanPham || 'Sản phẩm'}
+                        className="w-full h-full object-contain"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    ) : (
+                      <span className="material-symbols-outlined text-outline text-lg">phone_iphone</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-body-md text-body-md font-semibold text-on-surface truncate">
+                      {item.TenSanPham}
+                    </p>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{item.MauSac || 'N/A'}</span>
+                      <span className="mx-1 text-outline">·</span>
+                      <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{item.DungLuong || 'N/A'}</span>
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-body-md text-body-md font-semibold text-on-surface truncate">
-                    {item.TenSanPham}
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{item.MauSac || 'N/A'}</span>
-                    <span className="mx-1 text-outline">·</span>
-                    <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{item.DungLuong || 'N/A'}</span>
-                  </p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Star Rating */}
@@ -1447,55 +1454,58 @@ const OrderAccordionDetail = ({ order, user }) => {
           Chi tiết sản phẩm biến thể ({items.length})
         </h4>
         <div className="rounded-xl border border-surface-container overflow-hidden divide-y divide-surface-container bg-surface-container-lowest">
-          {items.map((it, idx) => (
-            <div
-              key={it.MaChiTietDonHang || idx}
-              className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/40 transition-colors"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
-                  {it.Anh ? (
-                    <img
-                      src={it.Anh}
-                      alt={it.TenSanPham || 'Sản phẩm'}
-                      className="w-full h-full object-contain"
-                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                    />
-                  ) : (
-                    <span className="material-symbols-outlined text-2xl text-outline">devices</span>
-                  )}
+          {items.map((it, idx) => {
+            const itemImg = getOrderItemImage(it);
+            return (
+              <div
+                key={it.MaChiTietDonHang || idx}
+                className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/40 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
+                    {itemImg ? (
+                      <img
+                        src={itemImg}
+                        alt={it.TenSanPham || 'Sản phẩm'}
+                        className="w-full h-full object-contain"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    ) : (
+                      <span className="material-symbols-outlined text-2xl text-outline">devices</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to={it.MaSanPham ? `/products/${it.MaSanPham}` : '#'}
+                      className="font-semibold text-on-surface hover:text-primary transition-colors text-xs sm:text-sm line-clamp-1"
+                    >
+                      {it.TenSanPham || 'Sản phẩm SmartZone'}
+                    </Link>
+                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
+                        Màu: {it.MauSac || 'N/A'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-md">
+                        Dung lượng: {it.DungLuong || 'N/A'}
+                      </span>
+                      <span className="text-[11px] font-bold text-on-surface bg-surface-container-low px-2 py-0.5 rounded-md">
+                        SL: x{it.SoLuong}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    to={it.MaSanPham ? `/products/${it.MaSanPham}` : '#'}
-                    className="font-semibold text-on-surface hover:text-primary transition-colors text-xs sm:text-sm line-clamp-1"
-                  >
-                    {it.TenSanPham || 'Sản phẩm SmartZone'}
-                  </Link>
-                  <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
-                      Màu: {it.MauSac || 'N/A'}
-                    </span>
-                    <span className="text-[11px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-md">
-                      Dung lượng: {it.DungLuong || 'N/A'}
-                    </span>
-                    <span className="text-[11px] font-bold text-on-surface bg-surface-container-low px-2 py-0.5 rounded-md">
-                      SL: x{it.SoLuong}
-                    </span>
+
+                <div className="text-right shrink-0 self-end sm:self-center">
+                  <div className="font-bold text-primary text-xs sm:text-sm">
+                    {formatVND(it.TongGia ?? Number(it.DonGia || 0) * Number(it.SoLuong || 0))}
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant mt-0.5">
+                    Đơn giá: {formatVND(it.DonGia)} &times; {it.SoLuong}
                   </div>
                 </div>
               </div>
-
-              <div className="text-right shrink-0 self-end sm:self-center">
-                <div className="font-bold text-primary text-xs sm:text-sm">
-                  {formatVND(it.TongGia ?? Number(it.DonGia || 0) * Number(it.SoLuong || 0))}
-                </div>
-                <div className="text-[11px] text-on-surface-variant mt-0.5">
-                  Đơn giá: {formatVND(it.DonGia)} &times; {it.SoLuong}
-                </div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -1875,6 +1885,7 @@ const ReturnRequestModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
                   {items.map((item, idx) => {
                     const itemProdId = String(item.MaSanPham || '');
                     const isChecked = selectedProductId === itemProdId;
+                    const itemImg = getOrderItemImage(item);
                     return (
                       <label
                         key={item.MaChiTietDonHang || idx}
@@ -1894,9 +1905,9 @@ const ReturnRequestModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
                           className="accent-primary w-4 h-4 shrink-0"
                         />
                         <div className="w-12 h-12 rounded-xl bg-surface-container-lowest border border-surface-container p-1 shrink-0 flex items-center justify-center">
-                          {item.Anh ? (
+                          {itemImg ? (
                             <img
-                              src={item.Anh}
+                              src={itemImg}
                               alt={item.TenSanPham || 'Sản phẩm'}
                               className="w-full h-full object-contain"
                               onError={(e) => {
@@ -2662,7 +2673,7 @@ const OrderHistoryPage = () => {
 
         {/* Status Filter Tabs */}
         <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-1.5 border border-surface-container/60">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center justify-between flex-nowrap overflow-x-auto gap-1.5">
             {ORDER_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               const count = tabCounts[tab.id] || 0;
@@ -2670,7 +2681,7 @@ const OrderHistoryPage = () => {
                 <button
                   key={tab.id}
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`flex-auto justify-center px-3 py-2 rounded-xl text-[13px] leading-5 transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`flex-auto shrink-0 justify-center px-2.5 py-2 rounded-xl text-xs leading-5 transition-all flex items-center gap-1 whitespace-nowrap ${
                     isActive
                       ? 'bg-primary-container text-on-primary-container font-bold shadow-sm'
                       : 'text-on-surface-variant font-medium hover:text-on-surface hover:bg-surface-container'
@@ -2814,46 +2825,49 @@ const OrderHistoryPage = () => {
 
                       {/* Danh Sách Sản Phẩm Tóm Tắt */}
                       <div className="flex flex-col gap-unit-sm py-unit-xs divide-y divide-surface-container-low">
-                        {orderItems.map((it, idx) => (
-                          <div
-                            key={it.MaChiTietDonHang || idx}
-                            className="flex flex-col md:flex-row md:items-center justify-between gap-unit-md pt-unit-xs first:pt-0"
-                          >
-                            <div className="flex items-center gap-unit-md min-w-0">
-                              <div className="w-16 h-16 bg-surface-container-low rounded-xl p-2 shrink-0 flex items-center justify-center">
-                                {it.Anh ? (
-                                  <img
-                                    className="h-full w-auto object-contain"
-                                    src={it.Anh}
-                                    alt={it.TenSanPham || 'Sản phẩm'}
-                                    onError={(e) => { e.target.style.display = 'none'; }}
-                                  />
-                                ) : (
-                                  <span className="material-symbols-outlined text-outline text-2xl">phone_iphone</span>
-                                )}
+                        {orderItems.map((it, idx) => {
+                          const itemImg = getOrderItemImage(it);
+                          return (
+                            <div
+                              key={it.MaChiTietDonHang || idx}
+                              className="flex flex-col md:flex-row md:items-center justify-between gap-unit-md pt-unit-xs first:pt-0"
+                            >
+                              <div className="flex items-center gap-unit-md min-w-0">
+                                <div className="w-16 h-16 bg-surface-container-low rounded-xl p-2 shrink-0 flex items-center justify-center">
+                                  {itemImg ? (
+                                    <img
+                                      className="h-full w-auto object-contain"
+                                      src={itemImg}
+                                      alt={it.TenSanPham || 'Sản phẩm'}
+                                      onError={(e) => { e.target.style.display = 'none'; }}
+                                    />
+                                  ) : (
+                                    <span className="material-symbols-outlined text-outline text-2xl">phone_iphone</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-col min-w-0">
+                                  <h3 className="font-title-card text-title-card font-bold text-on-surface line-clamp-1">
+                                    {it.TenSanPham || 'Sản phẩm SmartZone'}
+                                  </h3>
+                                  <p className="text-xs text-on-surface-variant mt-0.5">
+                                    <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{it.MauSac || 'N/A'}</span>
+                                    <span className="mx-1 text-outline">·</span>
+                                    <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{it.DungLuong || 'N/A'}</span>
+                                    <span className="mx-1 text-outline">·</span>
+                                    <span className="text-outline">Số lượng:</span> <strong className="font-medium text-on-surface">x{it.SoLuong}</strong>
+                                  </p>
+                                </div>
                               </div>
-                              <div className="flex flex-col min-w-0">
-                                <h3 className="font-title-card text-title-card font-bold text-on-surface line-clamp-1">
-                                  {it.TenSanPham || 'Sản phẩm SmartZone'}
-                                </h3>
-                                <p className="text-xs text-on-surface-variant mt-0.5">
-                                  <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{it.MauSac || 'N/A'}</span>
-                                  <span className="mx-1 text-outline">·</span>
-                                  <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{it.DungLuong || 'N/A'}</span>
-                                  <span className="mx-1 text-outline">·</span>
-                                  <span className="text-outline">Số lượng:</span> <strong className="font-medium text-on-surface">x{it.SoLuong}</strong>
-                                </p>
+                              <div className="flex flex-col md:items-end justify-between self-end md:self-center shrink-0">
+                                <div className="text-right">
+                                  <span className="font-price-regular text-price-regular text-on-surface font-bold">
+                                    {formatVND(it.TongGia || it.DonGia * it.SoLuong)}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                            <div className="flex flex-col md:items-end justify-between self-end md:self-center shrink-0">
-                              <div className="text-right">
-                                <span className="font-price-regular text-price-regular text-on-surface font-bold">
-                                  {formatVND(it.TongGia || it.DonGia * it.SoLuong)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       {/* Trạng thái hoàn tiền hủy đơn Online (nếu có) */}

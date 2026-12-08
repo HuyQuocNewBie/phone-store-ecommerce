@@ -1294,7 +1294,8 @@ const CheckoutPage = () => {
                   {/* Danh sách sản phẩm trong Kiện hàng */}
                   <div className="flex flex-col gap-unit-xs max-h-80 overflow-y-auto pr-1">
                     {items.map((it, idx) => {
-                      const itemImg = it.Anh || it.HinhAnh || it.image;
+                      const itemImg =
+                        it.AnhHienThi || it.AnhBienThe || it.AnhSnapshot || it.Anh || it.HinhAnh || it.image;
                       const itemPrice = Number(it.Gia || it.DonGia || 0);
                       const itemQty = Number(it.SoLuong || 1);
                       const itemTotal = itemPrice * itemQty;
