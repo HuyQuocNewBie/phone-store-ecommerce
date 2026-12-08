@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
+import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal';
 
 const SUPPLIER_PHONE_REGEX = /^0\d{9,10}$/;
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
@@ -56,6 +57,10 @@ const AdminSuppliersPage = () => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Modal Delete State
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -210,21 +215,22 @@ const AdminSuppliersPage = () => {
   };
 
   // Delete Supplier
-  const handleDeleteSupplier = async (supplier) => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn xóa nhà cung cấp "${supplier.TenNhaCungCap}" (#${supplier.MaNhaCungCap})?`
-      )
-    ) {
-      return;
-    }
+  const handleDeleteSupplier = (supplier) => {
+    setDeleteTarget(supplier);
+  };
 
+  const handleConfirmDeleteSupplier = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await api.delete(`/admin/suppliers/${supplier.MaNhaCungCap}`);
+      const res = await api.delete(`/admin/suppliers/${deleteTarget.MaNhaCungCap}`);
       toast.success(res.data?.message || 'Xóa nhà cung cấp thành công');
+      setDeleteTarget(null);
       fetchData();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể xóa nhà cung cấp này');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -880,6 +886,16 @@ const AdminSuppliersPage = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteSupplier}
+        title="Xác nhận xóa nhà cung cấp"
+        itemLabel="nhà cung cấp"
+        itemName={deleteTarget?.TenNhaCungCap || ''}
+        loading={deleting}
+      />
     </div>
   );
 };

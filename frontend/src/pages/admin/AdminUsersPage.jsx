@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
+import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal';
 import { useAuth } from '../../context/AuthContext';
 
 const ROLE_OPTIONS = [
@@ -53,6 +54,8 @@ const AdminUsersPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 3;
   const [updatingRoleId, setUpdatingRoleId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Fetch Users
   const fetchUsers = useCallback(async () => {
@@ -176,25 +179,26 @@ const AdminUsersPage = () => {
       return;
     }
 
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn xóa tài khoản "${u.TaiKhoan}" (#${u.MaNguoiDung})?`
-      )
-    ) {
-      return;
-    }
+    setDeleteTarget(u);
+  };
 
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await api.delete(`/admin/users/${u.MaNguoiDung}`);
+      const res = await api.delete(`/admin/users/${deleteTarget.MaNguoiDung}`);
       toast.success(res.data?.message || 'Xóa tài khoản thành công', {
-        id: `user-delete-${u.MaNguoiDung}`,
+        id: `user-delete-${deleteTarget.MaNguoiDung}`,
       });
+      setDeleteTarget(null);
       fetchUsers();
     } catch (err) {
       toast.error(
         err.response?.data?.message || 'Không thể xóa tài khoản này',
-        { id: `user-delete-err-${u.MaNguoiDung}` }
+        { id: `user-delete-err-${deleteTarget.MaNguoiDung}` }
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -603,6 +607,16 @@ const AdminUsersPage = () => {
           />
         )}
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteUser}
+        title="Xác nhận xóa tài khoản"
+        itemLabel="tài khoản"
+        itemName={deleteTarget?.TaiKhoan || ''}
+        loading={deleting}
+      />
     </div>
   );
 };

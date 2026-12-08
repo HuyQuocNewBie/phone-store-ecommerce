@@ -193,7 +193,7 @@ const getOrderDetail = async (req, res, next) => {
          ct.MauSac,
          (ct.SoLuong * ct.DonGia) AS TongGia,
          sp.TenSanPham,
-         sp.Anh,
+         COALESCE(NULLIF(bt.AnhBienThe, ''), sp.Anh) AS AnhHienThi,
          bt.MaSKU
        FROM chitietdonhang ct
        LEFT JOIN sanpham sp ON ct.MaSanPham = sp.MaSanPham
@@ -243,7 +243,8 @@ const getOrderDetail = async (req, res, next) => {
       MaBienThe: item.MaBienThe || null,
       MaSKU: item.MaSKU || null,
       TenSanPham: item.TenSanPham,
-      Anh: item.Anh,
+      Anh: item.AnhHienThi || null,
+      AnhBienThe: item.AnhHienThi || null,
       DungLuong: item.DungLuong || null,
       MauSac: item.MauSac || null,
       SoLuong: Number(item.SoLuong),

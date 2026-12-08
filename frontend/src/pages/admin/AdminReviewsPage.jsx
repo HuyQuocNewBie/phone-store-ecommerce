@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
+import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal';
 
 const ITEMS_PER_PAGE = 8;
 
@@ -752,59 +753,25 @@ const AdminReviewsPage = () => {
       )}
 
       {/* ── Delete Confirmation Modal ── */}
-      {deleteTarget &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
-            onClick={() => !deleting && setDeleteTarget(null)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Xóa đánh giá vi phạm?
-                  </h3>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Bạn có chắc chắn muốn xóa đánh giá{' '}
-                    <span className="font-semibold text-slate-700">#{deleteTarget.MaDanhGia}</span>{' '}
-                    của khách hàng{' '}
-                    <span className="font-semibold text-slate-700">
-                      {deleteTarget.TenNguoiDung}
-                    </span>
-                    ? Hành động này sẽ xóa cả các phản hồi liên quan và không thể hoàn tác.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  disabled={deleting}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  disabled={deleting}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {deleting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Xác nhận xóa
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Xóa đánh giá vi phạm?"
+        warningText="Hành động này sẽ xóa cả các phản hồi liên quan và không thể hoàn tác."
+        description={
+          deleteTarget ? (
+            <>
+              Bạn có chắc chắn muốn xóa đánh giá của khách hàng{' '}
+              <strong className="text-rose-600 font-semibold">
+                {deleteTarget.TenNguoiDung}
+              </strong>{' '}
+              không?
+            </>
+          ) : null
+        }
+        loading={deleting}
+      />
 
       {/* ── Image Lightbox Modal ── */}
       {previewImage &&

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import api from '../../../services/api';
 import Pagination from '../../../components/common/Pagination';
+import ConfirmDeleteModal from '../../../components/admin/ConfirmDeleteModal';
 
 const ManufacturerListPage = () => {
   const navigate = useNavigate();
@@ -15,6 +16,8 @@ const ManufacturerListPage = () => {
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const ITEMS_PER_PAGE = 4;
 
   // Fetch Manufacturers
@@ -36,17 +39,22 @@ const ManufacturerListPage = () => {
   }, [fetchManufacturers]);
 
   // Delete Manufacturer
-  const handleDeleteManufacturer = async (m) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa nhà sản xuất "${m.TenNhaSanXuat}" (#${m.MaNhaSanXuat})?`)) {
-      return;
-    }
+  const handleDeleteManufacturer = (m) => {
+    setDeleteTarget(m);
+  };
 
+  const handleConfirmDeleteManufacturer = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await api.delete(`/admin/manufacturers/${m.MaNhaSanXuat}`);
-      toast.success(res.data?.message || 'Xóa nhà sản xuất thành công', { id: `mfg-delete-${m.MaNhaSanXuat}` });
+      const res = await api.delete(`/admin/manufacturers/${deleteTarget.MaNhaSanXuat}`);
+      toast.success(res.data?.message || 'Xóa nhà sản xuất thành công', { id: `mfg-delete-${deleteTarget.MaNhaSanXuat}` });
+      setDeleteTarget(null);
       fetchManufacturers();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể xóa nhà sản xuất này', { id: `mfg-delete-err-${m.MaNhaSanXuat}` });
+      toast.error(err.response?.data?.message || 'Không thể xóa nhà sản xuất này', { id: `mfg-delete-err-${deleteTarget.MaNhaSanXuat}` });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -257,6 +265,16 @@ const ManufacturerListPage = () => {
           />
         )}
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteManufacturer}
+        title="Xác nhận xóa nhà sản xuất"
+        itemLabel="nhà sản xuất"
+        itemName={deleteTarget?.TenNhaSanXuat || ''}
+        loading={deleting}
+      />
     </div>
   );
 };

@@ -85,16 +85,18 @@ const getFulfillmentOrders = async (req, res, next) => {
          ct.MaChiTietDonHang,
          ct.MaDonHang,
          ct.MaSanPham,
+         ct.MaBienThe,
          ct.SoLuong,
          ct.DonGia,
          ct.DungLuong,
          ct.MauSac,
          (ct.SoLuong * ct.DonGia) AS TongGia,
          sp.TenSanPham,
-         sp.Anh,
+         COALESCE(NULLIF(bt.AnhBienThe, ''), sp.Anh) AS AnhHienThi,
          sp.TonKho
        FROM chitietdonhang ct
        LEFT JOIN sanpham sp ON ct.MaSanPham = sp.MaSanPham
+       LEFT JOIN sanpham_bienthe bt ON ct.MaBienThe = bt.MaBienThe
        WHERE ct.MaDonHang IN (?)
        ORDER BY ct.MaChiTietDonHang ASC`,
       [orderIds]
@@ -109,7 +111,8 @@ const getFulfillmentOrders = async (req, res, next) => {
         MaChiTietDonHang: item.MaChiTietDonHang,
         MaSanPham: item.MaSanPham,
         TenSanPham: item.TenSanPham || 'Sản phẩm',
-        Anh: item.Anh || null,
+        Anh: item.AnhHienThi || null,
+        AnhBienThe: item.AnhHienThi || null,
         DungLuong:
           item.DungLuong && String(item.DungLuong).trim() !== ''
             ? String(item.DungLuong).trim()

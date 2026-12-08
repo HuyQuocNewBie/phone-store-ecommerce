@@ -297,6 +297,7 @@ const OrderListPage = () => {
   }, [filteredOrders, currentPage]);
 
   return (
+    <>
     <div className="flex-1 p-6 space-y-6 overflow-auto">
 
       {/* ── Top Header & Action Bar ── */}
@@ -595,6 +596,7 @@ const OrderListPage = () => {
           />
         )}
       </div>
+    </div>
 
       {/* ── MODAL XEM CHI TIẾT ĐƠN HÀNG (Tông màu sáng cao cấp) ── */}
       {selectedOrder && (
@@ -935,7 +937,7 @@ const OrderListPage = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

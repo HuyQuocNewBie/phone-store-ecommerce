@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import api from '../../../services/api';
 import Pagination from '../../../components/common/Pagination';
+import ConfirmDeleteModal from '../../../components/admin/ConfirmDeleteModal';
 
 // ── Helper format VNĐ ──
 const formatVND = (value) => {
@@ -33,6 +34,8 @@ const VoucherListPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [groupFilter, setGroupFilter] = useState('ALL'); // 'ALL' | 'GiamGiaDon' | 'FreeShip'
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 6;
@@ -115,19 +118,26 @@ const VoucherListPage = () => {
   };
 
   // 3. Delete Voucher
-  const handleDeleteVoucher = async (voucherId, voucherCode) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa mã giảm giá "${voucherCode}"?`)) return;
+  const handleDeleteVoucher = (voucherId, voucherCode) => {
+    setDeleteTarget({ id: voucherId, code: voucherCode });
+  };
 
+  const handleConfirmDeleteVoucher = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await api.delete(`/admin/vouchers/${voucherId}`);
+      const res = await api.delete(`/admin/vouchers/${deleteTarget.id}`);
       toast.success(res.data?.message || 'Xóa mã giảm giá thành công', {
-        id: `voucher-delete-${voucherId}`
+        id: `voucher-delete-${deleteTarget.id}`
       });
+      setDeleteTarget(null);
       fetchVouchers();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Không thể xóa mã giảm giá này', {
-        id: `voucher-delete-err-${voucherId}`
+        id: `voucher-delete-err-${deleteTarget.id}`
       });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -513,6 +523,16 @@ const VoucherListPage = () => {
           />
         )}
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteVoucher}
+        title="Xác nhận xóa mã giảm giá"
+        itemLabel="mã giảm giá"
+        itemName={deleteTarget?.code || ''}
+        loading={deleting}
+      />
     </div>
   );
 };

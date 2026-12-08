@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import api from '../../../services/api';
 import Pagination from '../../../components/common/Pagination';
+import ConfirmDeleteModal from '../../../components/admin/ConfirmDeleteModal';
 
 const CategoryListPage = () => {
   const [categories, setCategories] = useState([]);
@@ -23,6 +24,10 @@ const CategoryListPage = () => {
 
   // Form Field
   const [tenLoaiSanPham, setTenLoaiSanPham] = useState('');
+
+  // Delete Modal State
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Fetch Categories
   const fetchCategories = useCallback(async () => {
@@ -112,17 +117,22 @@ const CategoryListPage = () => {
   };
 
   // Delete Category
-  const handleDeleteCategory = async (cat) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa danh mục "${cat.TenLoaiSanPham}" (#${cat.MaLoaiSanPham})?`)) {
-      return;
-    }
+  const handleDeleteCategory = (cat) => {
+    setDeleteTarget(cat);
+  };
 
+  const handleConfirmDeleteCategory = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await api.delete(`/admin/categories/${cat.MaLoaiSanPham}`);
-      toast.success(res.data?.message || 'Xóa loại sản phẩm thành công', { id: `cat-delete-${cat.MaLoaiSanPham}` });
+      const res = await api.delete(`/admin/categories/${deleteTarget.MaLoaiSanPham}`);
+      toast.success(res.data?.message || 'Xóa loại sản phẩm thành công', { id: `cat-delete-${deleteTarget.MaLoaiSanPham}` });
+      setDeleteTarget(null);
       fetchCategories();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể xóa loại sản phẩm này', { id: `cat-delete-err-${cat.MaLoaiSanPham}` });
+      toast.error(err.response?.data?.message || 'Không thể xóa loại sản phẩm này', { id: `cat-delete-err-${deleteTarget.MaLoaiSanPham}` });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -390,6 +400,16 @@ const CategoryListPage = () => {
           </button>
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteCategory}
+        title="Xác nhận xóa danh mục"
+        itemLabel="danh mục"
+        itemName={deleteTarget?.TenLoaiSanPham || ''}
+        loading={deleting}
+      />
     </div>
   );
 };
