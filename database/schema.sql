@@ -148,8 +148,10 @@ CREATE TABLE `sanpham` (
   `MoTa` text DEFAULT NULL,
   `MaLoaiSanPham` int(11) DEFAULT NULL,
   `MaNhaSanXuat` int(11) DEFAULT NULL,
+  `IsDeleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Xóa mềm: 1 = đã xóa (ẩn khỏi mọi danh sách, giữ lịch sử giao dịch)',
   PRIMARY KEY (`MaSanPham`),
   KEY `idx_sanpham_nhomsanpham` (`NhomSanPham`),
+  KEY `idx_sanpham_isdeleted` (`IsDeleted`),
   KEY `MaLoaiSanPham` (`MaLoaiSanPham`),
   KEY `MaNhaSanXuat` (`MaNhaSanXuat`),
   CONSTRAINT `SanPham_ibfk_1` FOREIGN KEY (`MaLoaiSanPham`) REFERENCES `loaisanpham` (`MaLoaiSanPham`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -168,9 +170,11 @@ CREATE TABLE `sanpham_bienthe` (
   `GiaNhapGanNhat` decimal(18,2) NOT NULL DEFAULT 0.00,
   `TonKho` int(11) NOT NULL DEFAULT 0,
   `TrangThai` enum('DangBan','HetHang','NgungBan') NOT NULL DEFAULT 'DangBan',
+  `IsDeleted` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Xóa mềm: 1 = đã xóa (ẩn khỏi mọi danh sách, giữ lịch sử giao dịch)',
   PRIMARY KEY (`MaBienThe`),
   UNIQUE KEY `MaSKU` (`MaSKU`),
   KEY `idx_bienthe_sanpham` (`MaSanPham`),
+  KEY `idx_sanpham_bienthe_isdeleted` (`IsDeleted`),
   CONSTRAINT `fk_bienthe_sanpham` FOREIGN KEY (`MaSanPham`) REFERENCES `sanpham` (`MaSanPham`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

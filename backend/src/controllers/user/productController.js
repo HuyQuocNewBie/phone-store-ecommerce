@@ -1,4 +1,5 @@
 const { pool } = require('../../../config/db');
+const { ensureSoftDeleteSchema } = require('../../utils/productSoftDelete');
 
 /**
  * 0. GET /api/v1/products/categories
@@ -40,7 +41,9 @@ const getProducts = async (req, res, next) => {
 
     const { category_id, category, brand, manufacturer, manufacturer_id, price_min, price_max, rom, sort_by, search, q } = req.query;
 
-    const whereClauses = ["TrangThai = 'DangBan'"];
+    await ensureSoftDeleteSchema();
+
+    const whereClauses = ["TrangThai = 'DangBan'", 'IsDeleted = 0'];
     const queryParams = [];
 
     // Lọc theo từ khóa tìm kiếm (search / q)
@@ -233,9 +236,11 @@ const getProductById = async (req, res, next) => {
       });
     }
 
-    // Lấy thông tin chi tiết sản phẩm (cho phép xem cả sản phẩm DangBan và HetHang để hiển thị trạng thái tồn kho)
+    await ensureSoftDeleteSchema();
+
+    // Lấy thông tin chi tiết sản phẩm (cho phép xem cả sản phẩm DangBan và HetHang để hiển thị trạng thái tồn kho; loại bỏ sản phẩm đã xóa mềm)
     const [productRows] = await pool.query(
-      `SELECT * FROM sanpham WHERE MaSanPham = ? AND TrangThai != 'NgungBan'`,
+      `SELECT * FROM sanpham WHERE MaSanPham = ? AND TrangThai != 'NgungBan' AND IsDeleted = 0`,
       [productId]
     );
 
@@ -254,7 +259,7 @@ const getProductById = async (req, res, next) => {
     const [variantRows] = await pool.query(
       `SELECT MaBienThe, MaSanPham, MaSKU, MauSac, DungLuong, AnhBienThe, GiaBan, TonKho, TrangThai
        FROM sanpham_bienthe
-       WHERE MaSanPham = ? AND TrangThai != 'NgungBan'
+       WHERE MaSanPham = ? AND TrangThai != 'NgungBan' AND IsDeleted = 0
        ORDER BY MaBienThe ASC`,
       [productId]
     );
@@ -299,7 +304,7 @@ const getProductById = async (req, res, next) => {
       const [siblingRows] = await pool.query(
         `SELECT MaSanPham, TenSanPham, DungLuong, Gia
          FROM sanpham
-         WHERE NhomSanPham = ? AND TrangThai != 'NgungBan'
+         WHERE NhomSanPham = ? AND TrangThai != 'NgungBan' AND IsDeleted = 0
          ORDER BY Gia ASC, MaSanPham ASC`,
         [groupCode]
       );
@@ -336,7 +341,7 @@ const getProductById = async (req, res, next) => {
     if (listDungLuong.length === 0) {
       const [dlRows] = await pool.query(
         `SELECT DISTINCT DungLuong FROM sanpham 
-         WHERE TenSanPham = ? AND DungLuong IS NOT NULL AND DungLuong != '' AND TrangThai != 'NgungBan'`,
+         WHERE TenSanPham = ? AND DungLuong IS NOT NULL AND DungLuong != '' AND TrangThai != 'NgungBan' AND IsDeleted = 0`,
         [product.TenSanPham]
       );
       listDungLuong = dlRows.map((r) => r.DungLuong);
@@ -348,7 +353,7 @@ const getProductById = async (req, res, next) => {
     if (listMauSac.length === 0) {
       const [msRows] = await pool.query(
         `SELECT DISTINCT MauSac FROM sanpham 
-         WHERE TenSanPham = ? AND MauSac IS NOT NULL AND MauSac != '' AND TrangThai != 'NgungBan'`,
+         WHERE TenSanPham = ? AND MauSac IS NOT NULL AND MauSac != '' AND TrangThai != 'NgungBan' AND IsDeleted = 0`,
         [product.TenSanPham]
       );
       listMauSac = msRows.map((r) => r.MauSac);
@@ -402,11 +407,12 @@ const getCompareProducts = async (req, res, next) => {
       });
     }
 
-    // Lấy thông tin các sản phẩm
+    // Lấy thông tin các sản phẩm (loại bỏ sản phẩm đã xóa mềm)
+    await ensureSoftDeleteSchema();
     const [productRows] = await pool.query(
       `SELECT MaSanPham, TenSanPham, Anh, Gia, TonKho, DungLuong, MauSac, TrangThai, MoTa, MaLoaiSanPham, MaNhaSanXuat
        FROM sanpham
-       WHERE MaSanPham IN (?)`,
+       WHERE MaSanPham IN (?) AND IsDeleted = 0`,
       [cleanIds]
     );
 

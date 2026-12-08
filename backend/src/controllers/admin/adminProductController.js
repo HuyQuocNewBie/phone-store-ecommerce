@@ -1,5 +1,11 @@
 const { pool } = require('../../../config/db');
 const { pushNotification } = require('../../utils/notificationHelper');
+const {
+  SOFT_DELETE_MESSAGE,
+  ensureSoftDeleteSchema,
+  getProductTransactionStats,
+  getVariantTransactionStats
+} = require('../../utils/productSoftDelete');
 
 const VALID_PRODUCT_STATUSES = ['DangBan', 'NgungBan', 'HetHang'];
 const VALID_VARIANT_STATUSES = ['DangBan', 'HetHang', 'NgungBan'];
@@ -274,10 +280,11 @@ const buildFallbackVariantsFromLegacyFields = ({ gia, mauSac, dungLuong }) => {
  */
 const getProductGroups = async (req, res, next) => {
   try {
+    await ensureSoftDeleteSchema();
     const [rows] = await pool.query(
       `SELECT DISTINCT TRIM(NhomSanPham) AS NhomSanPham
        FROM sanpham
-       WHERE NhomSanPham IS NOT NULL AND TRIM(NhomSanPham) <> ''
+       WHERE NhomSanPham IS NOT NULL AND TRIM(NhomSanPham) <> '' AND IsDeleted = 0
        ORDER BY NhomSanPham ASC`
     );
 
@@ -297,6 +304,7 @@ const getProductGroups = async (req, res, next) => {
  */
 const getAllProducts = async (req, res, next) => {
   try {
+    await ensureSoftDeleteSchema();
     const [rows] = await pool.query(
       `SELECT
          sp.MaSanPham,
@@ -311,6 +319,7 @@ const getAllProducts = async (req, res, next) => {
          sp.MaLoaiSanPham,
          sp.MaNhaSanXuat
        FROM sanpham sp
+       WHERE sp.IsDeleted = 0
        ORDER BY sp.MaSanPham DESC`
     );
 
@@ -330,7 +339,7 @@ const getAllProducts = async (req, res, next) => {
            TonKho,
            TrangThai
          FROM sanpham_bienthe
-         WHERE MaSanPham IN (?)
+         WHERE MaSanPham IN (?) AND IsDeleted = 0
          ORDER BY MaBienThe ASC`,
         [productIds]
       );
@@ -404,8 +413,9 @@ const getProductById = async (req, res, next) => {
       });
     }
 
+    await ensureSoftDeleteSchema();
     const [productRows] = await pool.query(
-      `SELECT * FROM sanpham WHERE MaSanPham = ?`,
+      `SELECT * FROM sanpham WHERE MaSanPham = ? AND IsDeleted = 0`,
       [productId]
     );
 
@@ -436,7 +446,7 @@ const getProductById = async (req, res, next) => {
            TonKho,
            TrangThai
          FROM sanpham_bienthe
-         WHERE MaSanPham = ?
+         WHERE MaSanPham = ? AND IsDeleted = 0
          ORDER BY MaBienThe ASC`,
         [productId]
       )
@@ -751,11 +761,12 @@ const updateProduct = async (req, res, next) => {
       });
     }
 
+    await ensureSoftDeleteSchema();
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
     const [existing] = await connection.query(
-      `SELECT * FROM sanpham WHERE MaSanPham = ? FOR UPDATE`,
+      `SELECT * FROM sanpham WHERE MaSanPham = ? AND IsDeleted = 0 FOR UPDATE`,
       [productId]
     );
 
@@ -832,13 +843,14 @@ const updateProduct = async (req, res, next) => {
     }
 
     const [existingVariants] = await connection.query(
-      `SELECT * FROM sanpham_bienthe WHERE MaSanPham = ? FOR UPDATE`,
+      `SELECT * FROM sanpham_bienthe WHERE MaSanPham = ? AND IsDeleted = 0 FOR UPDATE`,
       [productId]
     );
     const existingVariantMap = new Map(
       existingVariants.map((v) => [Number(v.MaBienThe), v])
     );
     const reservedSkus = new Set(existingVariants.map((v) => v.MaSKU));
+    const softDeletedVariantSkus = [];
 
     if (parsedVariantsResult.provided) {
       const incomingVariants = parsedVariantsResult.variants;
@@ -980,22 +992,22 @@ const updateProduct = async (req, res, next) => {
             });
           }
 
-          // Kiểm tra lịch sử tham chiếu để bảo toàn dữ liệu SKU cũ
-          const [[refCounts]] = await connection.query(
-            `SELECT
-               (SELECT COUNT(*) FROM chitietdonhang WHERE MaBienThe = ?) +
-               (SELECT COUNT(*) FROM chitietphieunhap WHERE MaBienThe = ?) +
-               (SELECT COUNT(*) FROM phieudieuchinhkho WHERE MaBienThe = ?) +
-               (SELECT COUNT(*) FROM lichsutonkho WHERE MaBienThe = ?) AS totalRefs`,
-            [oldId, oldId, oldId, oldId]
-          );
+          // Kiểm tra SKU đã từng phát sinh giao dịch (đơn hàng khách, đơn đặt hàng NCC, phiếu nhập kho, chứng từ kho)
+          const variantStats = await getVariantTransactionStats(connection, oldId);
 
-          if (Number(refCounts.totalRefs) > 0) {
+          if (variantStats.hasTransactions) {
+            // Xóa mềm: giữ nguyên bản ghi SKU để đơn hàng / phiếu nhập cũ vẫn tham chiếu đầy đủ
             await connection.query(
-              `UPDATE sanpham_bienthe SET TrangThai = 'NgungBan' WHERE MaBienThe = ?`,
-              [oldId]
+              `UPDATE sanpham_bienthe
+               SET TrangThai = 'NgungBan', IsDeleted = 1
+               WHERE MaBienThe = ? AND MaSanPham = ?`,
+              [oldId, productId]
             );
+            // Gỡ SKU khỏi giỏ hàng đang mở của khách (giỏ hàng không phải dữ liệu lịch sử)
+            await connection.query(`DELETE FROM giohang WHERE MaBienThe = ?`, [oldId]);
+            softDeletedVariantSkus.push(oldVar.MaSKU);
           } else {
+            // Chưa từng phát sinh giao dịch -> cho phép xóa cứng
             await connection.query(
               `DELETE FROM sanpham_bienthe WHERE MaBienThe = ? AND MaSanPham = ?`,
               [oldId, productId]
@@ -1019,7 +1031,7 @@ const updateProduct = async (req, res, next) => {
          TonKho,
          TrangThai
        FROM sanpham_bienthe
-       WHERE MaSanPham = ?
+       WHERE MaSanPham = ? AND IsDeleted = 0
        ORDER BY MaBienThe ASC`,
       [productId]
     );
@@ -1044,7 +1056,7 @@ const updateProduct = async (req, res, next) => {
     // Nếu client chỉ cập nhật Gia mà không gửi mảng variants, đồng bộ giá bán dùng chung cho toàn bộ biến thể
     if (hasExplicitGia && !parsedVariantsResult.provided && latestVariants.length > 0) {
       await connection.query(
-        `UPDATE sanpham_bienthe SET GiaBan = ? WHERE MaSanPham = ?`,
+        `UPDATE sanpham_bienthe SET GiaBan = ? WHERE MaSanPham = ? AND IsDeleted = 0`,
         [updatedGia, productId]
       );
     }
@@ -1151,7 +1163,11 @@ const updateProduct = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Cập nhật sản phẩm và biến thể SKU thành công',
+      message:
+        softDeletedVariantSkus.length > 0
+          ? `Cập nhật sản phẩm và biến thể SKU thành công. Biến thể ${softDeletedVariantSkus.join(', ')} đã phát sinh giao dịch nên hệ thống đã chuyển sang trạng thái ngừng kinh doanh & ẩn khỏi danh sách để bảo toàn lịch sử đơn hàng`
+          : 'Cập nhật sản phẩm và biến thể SKU thành công',
+      softDeletedVariants: softDeletedVariantSkus,
       data: {
         MaSanPham: productId,
         TenSanPham: updatedTenSanPham,
@@ -1175,9 +1191,13 @@ const updateProduct = async (req, res, next) => {
 
 /**
  * 5. DELETE /api/v1/admin/products/:id
- * Hard Delete sản phẩm khỏi CSDL (xử lý an toàn ràng buộc khóa ngoại đơn hàng / phiếu nhập)
+ * Xóa sản phẩm an toàn:
+ * - Nếu sản phẩm (hoặc SKU của nó) đã phát sinh `chitietdonhang`, `chitiet_dondathang_ncc`, `chitietphieunhap`
+ *   (hoặc chứng từ kho khác) -> XÓA MỀM: `IsDeleted = 1`, `TrangThai = 'NgungBan'` (giữ nguyên lịch sử đơn hàng).
+ * - Nếu chưa từng phát sinh giao dịch -> mới cho phép xóa cứng khỏi CSDL.
  */
 const deleteProduct = async (req, res, next) => {
+  let connection;
   try {
     const { id } = req.params;
     const productId = Number(id);
@@ -1189,25 +1209,113 @@ const deleteProduct = async (req, res, next) => {
       });
     }
 
-    const [existing] = await pool.query(
-      `SELECT MaSanPham, TenSanPham FROM sanpham WHERE MaSanPham = ?`,
+    await ensureSoftDeleteSchema();
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [existing] = await connection.query(
+      `SELECT MaSanPham, TenSanPham FROM sanpham WHERE MaSanPham = ? AND IsDeleted = 0 FOR UPDATE`,
       [productId]
     );
 
     if (existing.length === 0) {
+      await connection.rollback();
       return res.status(404).json({
         success: false,
-        message: 'Sản phẩm không tồn tại'
+        message: 'Sản phẩm không tồn tại hoặc đã bị xóa'
       });
     }
 
-    await pool.query(`DELETE FROM sanpham WHERE MaSanPham = ?`, [productId]);
+    const [variantRows] = await connection.query(
+      `SELECT MaBienThe FROM sanpham_bienthe WHERE MaSanPham = ? FOR UPDATE`,
+      [productId]
+    );
+    const variantIds = variantRows.map((v) => Number(v.MaBienThe));
+    const variantIdParam = variantIds.length > 0 ? variantIds : [-1];
+
+    // Chặn xóa khi còn chứng từ kho / đơn đặt hàng NCC đang xử lý (tránh nhập hàng vào sản phẩm đã ẩn)
+    const [[pendingImport], [pendingAdjust], [pendingPurchase]] = await Promise.all([
+      connection.query(
+        `SELECT ctpn.MaChiTietNhap
+         FROM chitietphieunhap ctpn
+         INNER JOIN phieunhapkho pnk ON ctpn.MaPhieuNhap = pnk.MaPhieuNhap
+         WHERE (ctpn.MaSanPham = ? OR ctpn.MaBienThe IN (?)) AND pnk.TrangThai = 'ChoDuyet'
+         LIMIT 1`,
+        [productId, variantIdParam]
+      ),
+      connection.query(
+        `SELECT MaPhieuAdjust
+         FROM phieudieuchinhkho
+         WHERE (MaSanPham = ? OR MaBienThe IN (?)) AND TrangThai = 'ChoDuyet'
+         LIMIT 1`,
+        [productId, variantIdParam]
+      ),
+      connection.query(
+        `SELECT ct.MaCT
+         FROM chitiet_dondathang_ncc ct
+         INNER JOIN dondathang_ncc ddh ON ct.MaDonDatHang = ddh.MaDonDatHang
+         WHERE ct.MaBienThe IN (?) AND ddh.TrangThai NOT IN ('DaNhapKho', 'TuChoi')
+         LIMIT 1`,
+        [variantIdParam]
+      )
+    ]);
+
+    if (pendingImport.length > 0 || pendingAdjust.length > 0 || pendingPurchase.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        success: false,
+        message:
+          'Sản phẩm đang có phiếu nhập kho, phiếu điều chỉnh kho hoặc đơn đặt hàng NCC chưa hoàn tất. Vui lòng xử lý xong các chứng từ này trước khi xóa'
+      });
+    }
+
+    // Kiểm tra sản phẩm (hoặc bất kỳ SKU nào) đã từng phát sinh đơn hàng / đơn đặt NCC / phiếu nhập kho
+    const stats = await getProductTransactionStats(connection, productId, variantIds);
+
+    if (stats.hasTransactions) {
+      // XÓA MỀM: tuyệt đối không DELETE để bảo toàn 100% lịch sử đơn hàng & chứng từ kho
+      await connection.query(
+        `UPDATE sanpham SET TrangThai = 'NgungBan', IsDeleted = 1 WHERE MaSanPham = ?`,
+        [productId]
+      );
+      await connection.query(
+        `UPDATE sanpham_bienthe SET TrangThai = 'NgungBan', IsDeleted = 1 WHERE MaSanPham = ?`,
+        [productId]
+      );
+      // Gỡ sản phẩm khỏi giỏ hàng đang mở của khách (giỏ hàng không phải dữ liệu lịch sử)
+      await connection.query(`DELETE FROM giohang WHERE MaSanPham = ?`, [productId]);
+
+      await connection.commit();
+
+      return res.status(200).json({
+        success: true,
+        softDeleted: true,
+        message: SOFT_DELETE_MESSAGE,
+        data: {
+          MaSanPham: productId,
+          TenSanPham: existing[0].TenSanPham,
+          TrangThai: 'NgungBan',
+          IsDeleted: 1,
+          giaoDich: stats
+        }
+      });
+    }
+
+    // CHƯA từng phát sinh giao dịch -> cho phép xóa cứng khỏi CSDL
+    await connection.query(`DELETE FROM sanpham WHERE MaSanPham = ?`, [productId]);
+    await connection.commit();
 
     return res.status(200).json({
       success: true,
-      message: 'Xóa sản phẩm thành công'
+      softDeleted: false,
+      message: 'Xóa sản phẩm thành công',
+      data: {
+        MaSanPham: productId,
+        TenSanPham: existing[0].TenSanPham
+      }
     });
   } catch (error) {
+    if (connection) await connection.rollback();
     if (
       error.code === 'ER_ROW_IS_REFERENCED_2' ||
       error.errno === 1451 ||
@@ -1221,6 +1329,8 @@ const deleteProduct = async (req, res, next) => {
       });
     }
     next(error);
+  } finally {
+    if (connection) connection.release();
   }
 };
 
@@ -1361,6 +1471,7 @@ const getSupplierProposals = async (req, res, next) => {
 const approveSupplierProposal = async (req, res, next) => {
   let connection;
   try {
+    await ensureSoftDeleteSchema();
     const proposalId = Number(req.params.id);
     if (!Number.isInteger(proposalId) || proposalId <= 0) {
       return res.status(400).json({
@@ -1466,6 +1577,7 @@ const approveSupplierProposal = async (req, res, next) => {
        FROM sanpham
        WHERE LOWER(TRIM(TenSanPham)) = LOWER(TRIM(?))
          AND COALESCE(LOWER(TRIM(DungLuong)), '') = COALESCE(LOWER(TRIM(?)), '')
+         AND IsDeleted = 0
        LIMIT 1
        FOR UPDATE`,
       [tenSanPham, dungLuong]
@@ -1517,6 +1629,7 @@ const approveSupplierProposal = async (req, res, next) => {
       `SELECT MaBienThe, MaSKU
        FROM sanpham_bienthe
        WHERE MaSanPham = ?
+         AND IsDeleted = 0
          AND COALESCE(LOWER(TRIM(MauSac)), '') = COALESCE(LOWER(TRIM(?)), '')
          AND COALESCE(LOWER(TRIM(DungLuong)), '') = COALESCE(LOWER(TRIM(?)), '')
        LIMIT 1
