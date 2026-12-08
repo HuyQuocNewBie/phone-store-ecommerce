@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
+import HeroBanner from '../../components/user/HeroBanner';
 import ProductCard from '../../components/user/ProductCard';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -14,11 +14,9 @@ const HomePage = () => {
   const { isAuthenticated } = useAuth();
   const { addToCart } = useCart();
 
-  // Dynamic Hero Banner Slider States
+  // Dynamic Hero Banner States
   const [banners, setBanners] = useState([]);
   const [loadingBanners, setLoadingBanners] = useState(true);
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isBannerPaused, setIsBannerPaused] = useState(false);
 
   // Dynamic Data States
   const [products, setProducts] = useState([]);
@@ -36,7 +34,6 @@ const HomePage = () => {
         if (res.data?.success) {
           const activeBanners = Array.isArray(res.data.data) ? res.data.data : [];
           setBanners(activeBanners);
-          setCurrentSlide(0);
         }
       })
       .catch(() => {
@@ -44,46 +41,6 @@ const HomePage = () => {
       })
       .finally(() => setLoadingBanners(false));
   }, []);
-
-  // Tự động chuyển slide mỗi 4 giây
-  useEffect(() => {
-    if (banners.length <= 1 || isBannerPaused) return undefined;
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % banners.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [banners.length, isBannerPaused]);
-
-  const handlePrevSlide = useCallback(
-    (e) => {
-      e.stopPropagation();
-      if (banners.length <= 1) return;
-      setCurrentSlide((prev) => (prev === 0 ? banners.length - 1 : prev - 1));
-    },
-    [banners.length]
-  );
-
-  const handleNextSlide = useCallback(
-    (e) => {
-      e.stopPropagation();
-      if (banners.length <= 1) return;
-      setCurrentSlide((prev) => (prev + 1) % banners.length);
-    },
-    [banners.length]
-  );
-
-  const handleBannerClick = useCallback(
-    (banner) => {
-      const target = banner?.LienKetDich ? String(banner.LienKetDich).trim() : '';
-      if (!target) return;
-      if (target.startsWith('http://') || target.startsWith('https://')) {
-        window.open(target, '_blank', 'noopener,noreferrer');
-        return;
-      }
-      navigate(target.startsWith('/') ? target : `/${target}`);
-    },
-    [navigate]
-  );
 
   // Fetch Danh mục sản phẩm (Categories)
   useEffect(() => {
@@ -205,110 +162,8 @@ const HomePage = () => {
       <main className="w-full bg-surface min-h-screen">
         <div className="flex flex-col w-full">
           <div className="max-w-container-max mx-auto px-gutter-desktop w-full pb-unit-3xl">
-            {/* 1. Hero Showcase Area — Ẩn hoàn toàn khi không có banner kích hoạt */}
-            {(() => {
-              if (!loadingBanners && banners.length === 0) return null;
-              const activeIndex = banners.length > 0 ? currentSlide % banners.length : 0;
-              return (
-                <section className="pt-unit-md pb-unit-xl">
-                  {/* Dynamic Promotional Banner Slider (16:5) */}
-                  <div
-                    className="relative w-full aspect-[16/5] max-h-[420px] rounded-2xl overflow-hidden shadow-md bg-slate-50 group"
-                    onMouseEnter={() => setIsBannerPaused(true)}
-                    onMouseLeave={() => setIsBannerPaused(false)}
-                  >
-                    {loadingBanners ? (
-                      <div className="w-full h-full bg-surface-container animate-pulse flex items-center justify-center">
-                        <span className="text-sm font-medium text-on-surface-variant">
-                          Đang tải banner...
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Sliding Track */}
-                        <div
-                          className="flex w-full h-full transition-transform duration-500 ease-out"
-                          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
-                        >
-                          {banners.map((banner) => {
-                            const hasLink = Boolean(
-                              banner.LienKetDich && String(banner.LienKetDich).trim()
-                            );
-                            return (
-                              <div
-                                key={banner.MaBanner}
-                                onClick={() => handleBannerClick(banner)}
-                                role={hasLink ? 'button' : undefined}
-                                tabIndex={hasLink ? 0 : undefined}
-                                onKeyDown={(e) => {
-                                  if (hasLink && (e.key === 'Enter' || e.key === ' ')) {
-                                    e.preventDefault();
-                                    handleBannerClick(banner);
-                                  }
-                                }}
-                                className={`w-full min-w-full h-full shrink-0 relative select-none flex items-center justify-center bg-slate-50 ${
-                                  hasLink ? 'cursor-pointer' : 'cursor-default'
-                                }`}
-                              >
-                                <img
-                                  src={banner.HinhAnh}
-                                  alt={banner.TieuDe || 'Banner quảng cáo'}
-                                  className="w-full h-full max-h-[420px] object-contain bg-slate-50"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* 1 cặp nút Prev / Next duy nhất điều khiển chuyển qua lại giữa các banner */}
-                        {banners.length > 1 && (
-                          <>
-                            <button
-                              type="button"
-                              aria-label="Banner trước"
-                              onClick={handlePrevSlide}
-                              className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer shadow-md"
-                            >
-                              <ChevronLeft className="w-5 h-5" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Banner tiếp theo"
-                              onClick={handleNextSlide}
-                              className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer shadow-md"
-                            >
-                              <ChevronRight className="w-5 h-5" />
-                            </button>
-                          </>
-                        )}
-
-                        {/* Chấm chỉ mục bên dưới */}
-                        {banners.length > 1 && (
-                          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/35 backdrop-blur-xs">
-                            {banners.map((banner, idx) => (
-                              <button
-                                key={banner.MaBanner}
-                                type="button"
-                                aria-label={`Chuyển đến banner ${idx + 1}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCurrentSlide(idx);
-                                }}
-                                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                                  activeIndex === idx
-                                    ? 'w-6 bg-white'
-                                    : 'w-2 bg-white/55 hover:bg-white/80'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </section>
-              );
-            })()}
+            {/* 1. Hero Showcase Area — Bố cục 2 cột (Banner chính 8/12 + Banner phụ 4/12) */}
+            <HeroBanner banners={banners} loading={loadingBanners} />
 
             {/* 2. Khối cam kết dịch vụ / Ưu đãi độc quyền */}
             <section
