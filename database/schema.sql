@@ -528,41 +528,18 @@ CREATE TABLE `lichsutonkho` (
   CONSTRAINT `fk_lichsutonkho_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5.4 Bảng Phiếu Điều Chỉnh Kho (Quản lý báo lệch kho)
-CREATE TABLE IF NOT EXISTS `phieudieuchinhkho` (
-  `MaPhieuAdjust` int(11) NOT NULL AUTO_INCREMENT,
-  `MaSanPham` int(11) NOT NULL,
-  `MaBienThe` int(11) DEFAULT NULL,
-  `MaNguoiDung_Kho` int(11) NOT NULL,
-  `SoLuongThucTe` int(11) NOT NULL,
-  `SoLuongChechLech` int(11) NOT NULL,
-  `LyDoGiaiTrinh` text NOT NULL,
-  `LyDoTuChoi` text DEFAULT NULL,
-  `TrangThai` enum('ChoDuyet','DaDuyet','TuChoi') NOT NULL DEFAULT 'ChoDuyet',
-  `MaNguoiDung_Admin` int(11) DEFAULT NULL,
-  `NgayTao` datetime DEFAULT current_timestamp(),
-  `NgayDuyet` datetime DEFAULT NULL,
-  PRIMARY KEY (`MaPhieuAdjust`),
-  KEY `MaSanPham` (`MaSanPham`),
-  KEY `idx_phieudieuchinhkho_bienthe` (`MaBienThe`),
-  KEY `MaNguoiDung_Kho` (`MaNguoiDung_Kho`),
-  CONSTRAINT `fk_adjust_sanpham` FOREIGN KEY (`MaSanPham`) REFERENCES `sanpham` (`MaSanPham`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_phieudieuchinhkho_bienthe` FOREIGN KEY (`MaBienThe`) REFERENCES `sanpham_bienthe` (`MaBienThe`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_adjust_kho` FOREIGN KEY (`MaNguoiDung_Kho`) REFERENCES `nguoidung` (`MaNguoiDung`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- ============================================================================
--- 6. BẢNG ĐỔI TRẢ & DỮ LIỆU VAI TRÒ BỔ SUNG
+-- 6. BẢNG YÊU CẦU HOÀN TIỀN HỦY ĐƠN ONLINE
 -- ============================================================================
 
--- 6.1 Bảng Phiếu Đổi Trả / Yêu Cầu Hoàn Tiền
+-- 6.1 Bảng Phiếu Yêu Cầu Hoàn Tiền (Hủy đơn thanh toán Online: VNPay / ZaloPay)
 CREATE TABLE IF NOT EXISTS `phieudoitra` (
   `MaPhieuDoiTra` int(11) NOT NULL AUTO_INCREMENT,
   `MaDonHang` int(11) NOT NULL,
   `MaSanPham` int(11) NOT NULL,
   `MaBienThe` int(11) DEFAULT NULL,
   `MaNguoiDung_User` int(11) NOT NULL,
-  `LoaiYeuCau` enum('DoiTraSauGiao','HuyDonOnline') NOT NULL DEFAULT 'DoiTraSauGiao' COMMENT 'Phân loại yêu cầu hoàn tiền: đổi trả sau giao hoặc hủy đơn thanh toán online (VNPay/ZaloPay)',
+  `LoaiYeuCau` enum('HuyDonOnline') NOT NULL DEFAULT 'HuyDonOnline' COMMENT 'Phân loại yêu cầu hoàn tiền khi hủy đơn thanh toán online (VNPay/ZaloPay)',
   `LyDo` text NOT NULL,
   `HinhAnhProof` text DEFAULT NULL,
   `AnhQRHoanTien` varchar(255) DEFAULT NULL,
