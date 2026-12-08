@@ -105,6 +105,22 @@ const uploadBannerImage = (req, res, next) => {
   });
 };
 
+const BANNER_COLUMNS =
+  'MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai, NgayTao';
+
+/**
+ * Helper chuẩn hóa giá trị LoaiBanner ('Chinh' hoặc 'Phu')
+ */
+const normalizeBannerType = (value, defaultValue = 'Chinh') => {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return defaultValue;
+  }
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === 'chinh') return 'Chinh';
+  if (normalized === 'phu') return 'Phu';
+  return null;
+};
+
 /**
  * Helper chuẩn hóa dữ liệu banner trả về
  */
@@ -114,10 +130,23 @@ const formatBanner = (row) => ({
   MoTaNgan: row.MoTaNgan || null,
   HinhAnh: row.HinhAnh,
   LienKetDich: row.LienKetDich || null,
+  LoaiBanner: normalizeBannerType(row.LoaiBanner, 'Chinh') || 'Chinh',
   ThuTuHienThi: Number(row.ThuTuHienThi),
   TrangThai: Number(row.TrangThai) === 1 ? 1 : 0,
   NgayTao: row.NgayTao
 });
+
+/**
+ * Helper đọc bộ lọc LoaiBanner tùy chọn từ query (?loai=... hoặc ?LoaiBanner=...)
+ */
+const parseBannerTypeFilter = (query = {}) => {
+  const rawType = query.loai !== undefined ? query.loai : query.LoaiBanner;
+  if (rawType === undefined || rawType === null) return { hasFilter: false, value: null };
+  const trimmed = String(rawType).trim();
+  if (!trimmed || trimmed.toLowerCase() === 'all') return { hasFilter: false, value: null };
+  const parsed = normalizeBannerType(trimmed, null);
+  return { hasFilter: true, value: parsed };
+};
 
 /**
  * Helper chuẩn hóa giá trị TrangThai (1 hoặc 0)
@@ -133,15 +162,32 @@ const parseStatusFlag = (value, defaultValue = 1) => {
 
 /**
  * Public API: GET /api/v1/banners/active
- * Lấy danh sách banner đang kích hoạt (TrangThai = 1), sắp xếp tăng dần theo ThuTuHienThi
+ * Lấy danh sách banner đang kích hoạt (TrangThai = 1), hỗ trợ lọc tùy chọn theo LoaiBanner (?loai=Chinh|Phu)
  */
 const getActiveBanners = async (req, res, next) => {
   try {
+    const typeFilter = parseBannerTypeFilter(req.query);
+    if (typeFilter.hasFilter && !typeFilter.value) {
+      return res.status(400).json({
+        success: false,
+        message: "Loại banner không hợp lệ (chỉ nhận 'Chinh' hoặc 'Phu')"
+      });
+    }
+
+    const conditions = ['TrangThai = 1'];
+    const params = [];
+
+    if (typeFilter.hasFilter && typeFilter.value) {
+      conditions.push('LoaiBanner = ?');
+      params.push(typeFilter.value);
+    }
+
     const [rows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
-       WHERE TrangThai = 1
-       ORDER BY ThuTuHienThi ASC, MaBanner ASC`
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY LoaiBanner ASC, ThuTuHienThi ASC, MaBanner ASC`,
+      params
     );
 
     const banners = rows.map(formatBanner);
@@ -158,14 +204,27 @@ const getActiveBanners = async (req, res, next) => {
 
 /**
  * Admin API: GET /api/v1/admin/banners
- * Lấy toàn bộ danh sách banner
+ * Lấy toàn bộ danh sách banner, hỗ trợ lọc tùy chọn theo LoaiBanner (?loai=Chinh|Phu)
  */
 const getAllBanners = async (req, res, next) => {
   try {
+    const typeFilter = parseBannerTypeFilter(req.query);
+    if (typeFilter.hasFilter && !typeFilter.value) {
+      return res.status(400).json({
+        success: false,
+        message: "Loại banner không hợp lệ (chỉ nhận 'Chinh' hoặc 'Phu')"
+      });
+    }
+
+    const whereClause = typeFilter.hasFilter && typeFilter.value ? 'WHERE LoaiBanner = ?' : '';
+    const params = typeFilter.hasFilter && typeFilter.value ? [typeFilter.value] : [];
+
     const [rows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
-       ORDER BY ThuTuHienThi ASC, MaBanner DESC`
+       ${whereClause}
+       ORDER BY LoaiBanner ASC, ThuTuHienThi ASC, MaBanner DESC`,
+      params
     );
 
     const banners = rows.map((row, index) => ({
@@ -189,7 +248,7 @@ const getAllBanners = async (req, res, next) => {
  */
 const createBanner = async (req, res, next) => {
   try {
-    const { TieuDe, MoTaNgan, LienKetDich, ThuTuHienThi, TrangThai } = req.body;
+    const { TieuDe, MoTaNgan, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai } = req.body;
 
     if (!TieuDe || !String(TieuDe).trim()) {
       return res.status(400).json({
@@ -208,6 +267,15 @@ const createBanner = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Vui lòng tải lên hình ảnh banner'
+      });
+    }
+
+    const rawBannerType = LoaiBanner !== undefined ? LoaiBanner : req.body.loaiBanner;
+    const bannerType = normalizeBannerType(rawBannerType, 'Chinh');
+    if (!bannerType) {
+      return res.status(400).json({
+        success: false,
+        message: "Loại banner không hợp lệ (chỉ nhận 'Chinh' hoặc 'Phu')"
       });
     }
 
@@ -241,13 +309,13 @@ const createBanner = async (req, res, next) => {
         : null;
 
     const [result] = await pool.query(
-      `INSERT INTO banner (TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao)
-       VALUES (?, ?, ?, ?, ?, ?, NOW())`,
-      [title, shortDesc, hinhAnhUrl, targetLink, orderIndex, statusFlag]
+      `INSERT INTO banner (TieuDe, MoTaNgan, HinhAnh, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai, NgayTao)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [title, shortDesc, hinhAnhUrl, targetLink, bannerType, orderIndex, statusFlag]
     );
 
     const [createdRows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
        WHERE MaBanner = ?`,
       [result.insertId]
@@ -265,7 +333,7 @@ const createBanner = async (req, res, next) => {
 
 /**
  * Admin API: PUT /api/v1/admin/banners/:id
- * Cập nhật tiêu đề, mô tả, liên kết đích, thứ tự và ảnh (nếu có file mới)
+ * Cập nhật tiêu đề, mô tả, liên kết đích, loại banner, thứ tự và ảnh (nếu có file mới)
  */
 const updateBanner = async (req, res, next) => {
   try {
@@ -278,7 +346,7 @@ const updateBanner = async (req, res, next) => {
     }
 
     const [existingRows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
        WHERE MaBanner = ?`,
       [bannerId]
@@ -292,7 +360,7 @@ const updateBanner = async (req, res, next) => {
     }
 
     const current = existingRows[0];
-    const { TieuDe, MoTaNgan, LienKetDich, ThuTuHienThi, TrangThai } = req.body;
+    const { TieuDe, MoTaNgan, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai } = req.body;
 
     const updatedTitle = TieuDe !== undefined ? String(TieuDe).trim() : current.TieuDe;
     if (!updatedTitle) {
@@ -315,6 +383,19 @@ const updateBanner = async (req, res, next) => {
           ? String(LienKetDich).trim()
           : null
         : current.LienKetDich;
+
+    const rawBannerType = LoaiBanner !== undefined ? LoaiBanner : req.body.loaiBanner;
+    let updatedBannerType = normalizeBannerType(current.LoaiBanner, 'Chinh') || 'Chinh';
+    if (rawBannerType !== undefined && rawBannerType !== null && String(rawBannerType).trim() !== '') {
+      const parsedType = normalizeBannerType(rawBannerType, null);
+      if (!parsedType) {
+        return res.status(400).json({
+          success: false,
+          message: "Loại banner không hợp lệ (chỉ nhận 'Chinh' hoặc 'Phu')"
+        });
+      }
+      updatedBannerType = parsedType;
+    }
 
     let updatedOrder = Number(current.ThuTuHienThi);
     if (ThuTuHienThi !== undefined && ThuTuHienThi !== null && String(ThuTuHienThi).trim() !== '') {
@@ -348,13 +429,22 @@ const updateBanner = async (req, res, next) => {
 
     await pool.query(
       `UPDATE banner
-       SET TieuDe = ?, MoTaNgan = ?, HinhAnh = ?, LienKetDich = ?, ThuTuHienThi = ?, TrangThai = ?
+       SET TieuDe = ?, MoTaNgan = ?, HinhAnh = ?, LienKetDich = ?, LoaiBanner = ?, ThuTuHienThi = ?, TrangThai = ?
        WHERE MaBanner = ?`,
-      [updatedTitle, updatedDesc, updatedImage, updatedLink, updatedOrder, updatedStatus, bannerId]
+      [
+        updatedTitle,
+        updatedDesc,
+        updatedImage,
+        updatedLink,
+        updatedBannerType,
+        updatedOrder,
+        updatedStatus,
+        bannerId
+      ]
     );
 
     const [updatedRows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
        WHERE MaBanner = ?`,
       [bannerId]
@@ -385,7 +475,7 @@ const toggleBannerStatus = async (req, res, next) => {
     }
 
     const [existingRows] = await pool.query(
-      `SELECT MaBanner, TieuDe, MoTaNgan, HinhAnh, LienKetDich, ThuTuHienThi, TrangThai, NgayTao
+      `SELECT ${BANNER_COLUMNS}
        FROM banner
        WHERE MaBanner = ?`,
       [bannerId]

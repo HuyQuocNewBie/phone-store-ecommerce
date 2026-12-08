@@ -18,6 +18,9 @@ import {
   Loader2,
   ExternalLink,
   AlertTriangle,
+  LayoutTemplate,
+  PanelRight,
+  RotateCcw,
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
@@ -26,23 +29,48 @@ const ITEMS_PER_PAGE = 6;
 const MAX_FILE_SIZE_MB = 10;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
+const BANNER_TYPE_META = {
+  Chinh: {
+    value: 'Chinh',
+    label: 'Banner chính',
+    optionLabel: 'Banner chính (Slider lớn bên trái)',
+    subtext: 'Slider lớn bên trái',
+    hint: 'Khuyến nghị ảnh ngang tỷ lệ 16:5 (VD: 1600×500px) cho Slider lớn bên trái Trang chủ.',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  Phu: {
+    value: 'Phu',
+    label: 'Banner phụ',
+    optionLabel: 'Banner phụ (Khung dọc bên phải)',
+    subtext: 'Khung dọc bên phải',
+    hint: 'Khuyến nghị ảnh chữ nhật tỷ lệ ~16:7 (VD: 800×350px). Trang chủ hiển thị 2 banner phụ đang bật có thứ tự nhỏ nhất xếp dọc bên phải.',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+};
+
+const normalizeBannerType = (value) => {
+  return String(value || '').trim().toLowerCase() === 'phu' ? 'Phu' : 'Chinh';
+};
+
 const INITIAL_FORM = {
   TieuDe: '',
   MoTaNgan: '',
   LienKetDich: '',
+  LoaiBanner: 'Chinh',
   ThuTuHienThi: '1',
   TrangThai: 1,
 };
 
 /**
  * Trang Quản lý Banner quảng cáo (Admin)
- * Hỗ trợ: Danh sách, tìm kiếm, bật/tắt nhanh, thêm/sửa bằng modal createPortal, xóa banner.
+ * Hỗ trợ: Danh sách, phân loại Banner chính/phụ, lọc, tìm kiếm, bật/tắt nhanh, thêm/sửa bằng modal createPortal, xóa banner.
  */
 const AdminBannersPage = () => {
   const [banners, setBanners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL'); // ALL | Chinh | Phu
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -55,6 +83,7 @@ const AdminBannersPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBanner, setEditingBanner] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM);
+  const [hasEditedOrder, setHasEditedOrder] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -122,15 +151,46 @@ const AdminBannersPage = () => {
   // Thống kê nhanh
   const stats = useMemo(() => {
     const total = banners.length;
-    const active = banners.filter((b) => Number(b.TrangThai) === 1).length;
+    const activeBanners = banners.filter((b) => Number(b.TrangThai) === 1);
+    const active = activeBanners.length;
     const inactive = total - active;
-    return { total, active, inactive };
+    const mainCount = banners.filter((b) => normalizeBannerType(b.LoaiBanner) === 'Chinh').length;
+    const sideCount = total - mainCount;
+    const activeMainCount = activeBanners.filter(
+      (b) => normalizeBannerType(b.LoaiBanner) === 'Chinh'
+    ).length;
+    const activeSideCount = active - activeMainCount;
+    return {
+      total,
+      active,
+      inactive,
+      mainCount,
+      sideCount,
+      activeMainCount,
+      activeSideCount,
+    };
   }, [banners]);
+
+  const getNextOrderForType = useCallback(
+    (bannerType) => {
+      const sameType = banners.filter(
+        (b) => normalizeBannerType(b.LoaiBanner) === normalizeBannerType(bannerType)
+      );
+      return sameType.length > 0
+        ? Math.max(...sameType.map((b) => Number(b.ThuTuHienThi) || 0)) + 1
+        : 1;
+    },
+    [banners]
+  );
 
   // Lọc & tìm kiếm
   const filteredBanners = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
     return banners.filter((b) => {
+      const bannerType = normalizeBannerType(b.LoaiBanner);
+      const matchesType = typeFilter === 'ALL' || bannerType === typeFilter;
+      if (!matchesType) return false;
+
       const matchesStatus =
         statusFilter === 'ALL' ||
         (statusFilter === 'ACTIVE' && Number(b.TrangThai) === 1) ||
@@ -145,11 +205,11 @@ const AdminBannersPage = () => {
         (b.LienKetDich || '').toLowerCase().includes(q)
       );
     });
-  }, [banners, searchTerm, statusFilter]);
+  }, [banners, searchTerm, typeFilter, statusFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
+  }, [searchTerm, typeFilter, statusFilter]);
 
   const totalPages = Math.ceil(filteredBanners.length / ITEMS_PER_PAGE) || 1;
   const paginatedBanners = useMemo(() => {
@@ -164,6 +224,7 @@ const AdminBannersPage = () => {
     setIsModalOpen(false);
     setEditingBanner(null);
     setFormData(INITIAL_FORM);
+    setHasEditedOrder(false);
     setImageFile(null);
     setImagePreviewUrl('');
     setFormErrors({});
@@ -173,15 +234,15 @@ const AdminBannersPage = () => {
   // Mở Modal Thêm mới
   const handleOpenCreateModal = () => {
     revokeObjectUrl();
-    const nextOrder =
-      banners.length > 0
-        ? Math.max(...banners.map((b) => Number(b.ThuTuHienThi) || 0)) + 1
-        : 1;
+    const initialType = typeFilter === 'Phu' ? 'Phu' : 'Chinh';
+    const nextOrder = getNextOrderForType(initialType);
     setEditingBanner(null);
     setFormData({
       ...INITIAL_FORM,
+      LoaiBanner: initialType,
       ThuTuHienThi: String(nextOrder),
     });
+    setHasEditedOrder(false);
     setImageFile(null);
     setImagePreviewUrl('');
     setFormErrors({});
@@ -196,9 +257,11 @@ const AdminBannersPage = () => {
       TieuDe: banner.TieuDe || '',
       MoTaNgan: banner.MoTaNgan || '',
       LienKetDich: banner.LienKetDich || '',
+      LoaiBanner: normalizeBannerType(banner.LoaiBanner),
       ThuTuHienThi: String(banner.ThuTuHienThi ?? 1),
       TrangThai: Number(banner.TrangThai) === 1 ? 1 : 0,
     });
+    setHasEditedOrder(true);
     setImageFile(null);
     setImagePreviewUrl(banner.HinhAnh || '');
     setFormErrors({});
@@ -250,6 +313,10 @@ const AdminBannersPage = () => {
   const validateForm = () => {
     const nextErrors = {};
 
+    if (!['Chinh', 'Phu'].includes(formData.LoaiBanner)) {
+      nextErrors.LoaiBanner = 'Vui lòng chọn loại hiển thị hợp lệ';
+    }
+
     if (!formData.TieuDe.trim()) {
       nextErrors.TieuDe = 'Tiêu đề banner không được để trống';
     }
@@ -280,6 +347,7 @@ const AdminBannersPage = () => {
     payload.append('TieuDe', formData.TieuDe.trim());
     payload.append('MoTaNgan', formData.MoTaNgan.trim());
     payload.append('LienKetDich', formData.LienKetDich.trim());
+    payload.append('LoaiBanner', normalizeBannerType(formData.LoaiBanner));
     payload.append('ThuTuHienThi', String(Number(formData.ThuTuHienThi)));
     payload.append('TrangThai', String(formData.TrangThai));
     if (imageFile) {
@@ -314,6 +382,7 @@ const AdminBannersPage = () => {
       setIsModalOpen(false);
       setEditingBanner(null);
       setFormData(INITIAL_FORM);
+      setHasEditedOrder(false);
       setImageFile(null);
       setImagePreviewUrl('');
       await fetchBanners();
@@ -341,7 +410,7 @@ const AdminBannersPage = () => {
       setBanners((prev) =>
         prev.map((item) =>
           item.MaBanner === banner.MaBanner
-            ? { ...item, TrangThai: newStatus }
+            ? { ...item, ...(updated || {}), TrangThai: newStatus }
             : item
         )
       );
@@ -394,7 +463,7 @@ const AdminBannersPage = () => {
             Quản lý Banner Quảng Cáo
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Quản lý hình ảnh slider trang chủ, liên kết điều hướng và thứ tự hiển thị
+            Quản lý hình ảnh slider chính bên trái, 2 banner phụ bên phải, liên kết điều hướng và thứ tự hiển thị
           </p>
         </div>
 
@@ -426,7 +495,9 @@ const AdminBannersPage = () => {
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng số Banner</p>
             <h3 className="text-2xl font-bold text-slate-800 mt-1">{stats.total}</h3>
-            <span className="text-[11px] text-slate-400 mt-0.5 block">Tất cả banner đã tải lên</span>
+            <span className="text-[11px] text-slate-500 mt-0.5 block">
+              {stats.mainCount} banner chính · {stats.sideCount} banner phụ
+            </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
             <ImageIcon className="w-6 h-6" />
@@ -437,7 +508,9 @@ const AdminBannersPage = () => {
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đang hiển thị</p>
             <h3 className="text-2xl font-bold text-emerald-600 mt-1">{stats.active}</h3>
-            <span className="text-[11px] text-emerald-500 font-medium mt-0.5 block">Hiển thị trên Slider trang chủ</span>
+            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+              {stats.activeMainCount} chính · {stats.activeSideCount} phụ đang bật
+            </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
             <CheckCircle2 className="w-6 h-6" />
@@ -456,9 +529,9 @@ const AdminBannersPage = () => {
         </div>
       </div>
 
-      {/* ── Search & Status Filter Bar ── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        <div className="flex-1 flex items-center gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
+      {/* ── Search, Banner Type Filter & Status Filter Bar ── */}
+      <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
+        <div className="flex-1 min-w-[220px] flex items-center gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
           <Search className="w-5 h-5 text-slate-400 shrink-0" />
           <input
             type="text"
@@ -478,25 +551,64 @@ const AdminBannersPage = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm shrink-0">
-          {[
-            { id: 'ALL', label: 'Tất cả' },
-            { id: 'ACTIVE', label: 'Đang bật' },
-            { id: 'INACTIVE', label: 'Đang ẩn' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                statusFilter === tab.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {/* Bộ lọc theo loại banner */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm">
+            {[
+              { id: 'ALL', label: 'Tất cả loại', count: stats.total },
+              { id: 'Chinh', label: 'Banner chính', count: stats.mainCount },
+              { id: 'Phu', label: 'Banner phụ', count: stats.sideCount },
+            ].map((tab) => {
+              const isSelected = typeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    isSelected
+                      ? tab.id === 'Phu'
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Bộ lọc theo trạng thái bật/ẩn */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm">
+            {[
+              { id: 'ALL', label: 'Tất cả' },
+              { id: 'ACTIVE', label: 'Đang bật' },
+              { id: 'INACTIVE', label: 'Đang ẩn' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  statusFilter === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -520,11 +632,12 @@ const AdminBannersPage = () => {
               <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="px-5 py-4 w-14 text-center">STT</th>
-                  <th className="px-5 py-4 w-60">Ảnh Banner (16:5)</th>
-                  <th className="px-5 py-4 min-w-[220px]">Tiêu đề</th>
-                  <th className="px-5 py-4 min-w-[160px]">Liên kết đích</th>
-                  <th className="px-5 py-4 w-32 text-center">Thứ tự</th>
-                  <th className="px-5 py-4 w-36 text-center">Hiển thị</th>
+                  <th className="px-5 py-4 w-56">Ảnh Banner</th>
+                  <th className="px-5 py-4 min-w-[200px]">Tiêu đề</th>
+                  <th className="px-5 py-4 w-44">Loại banner</th>
+                  <th className="px-5 py-4 min-w-[150px]">Liên kết đích</th>
+                  <th className="px-5 py-4 w-28 text-center">Thứ tự</th>
+                  <th className="px-5 py-4 w-32 text-center">Hiển thị</th>
                   <th className="px-5 py-4 w-28 text-center">Thao tác</th>
                 </tr>
               </thead>
@@ -543,6 +656,9 @@ const AdminBannersPage = () => {
                         <div className="h-3 bg-slate-100 rounded w-32" />
                       </td>
                       <td className="px-5 py-4">
+                        <div className="h-6 bg-slate-200 rounded-full w-28" />
+                      </td>
+                      <td className="px-5 py-4">
                         <div className="h-6 bg-slate-200 rounded-lg w-28" />
                       </td>
                       <td className="px-5 py-4 text-center">
@@ -558,14 +674,27 @@ const AdminBannersPage = () => {
                   ))
                 ) : filteredBanners.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-16 text-center text-slate-400">
+                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400">
                       <ImageIcon className="w-12 h-12 mx-auto mb-3 opacity-30 text-slate-400" />
                       <p className="text-slate-600 font-semibold">
-                        {searchTerm || statusFilter !== 'ALL'
+                        {searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL'
                           ? 'Không tìm thấy banner phù hợp bộ lọc'
                           : 'Chưa có banner nào trong hệ thống'}
                       </p>
-                      {!searchTerm && statusFilter === 'ALL' && (
+                      {searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchTerm('');
+                            setTypeFilter('ALL');
+                            setStatusFilter('ALL');
+                          }}
+                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Đặt lại bộ lọc</span>
+                        </button>
+                      ) : (
                         <button
                           type="button"
                           onClick={handleOpenCreateModal}
@@ -581,6 +710,9 @@ const AdminBannersPage = () => {
                   paginatedBanners.map((banner, index) => {
                     const isActive = Number(banner.TrangThai) === 1;
                     const isToggling = togglingId === banner.MaBanner;
+                    const bannerType = normalizeBannerType(banner.LoaiBanner);
+                    const typeMeta = BANNER_TYPE_META[bannerType];
+                    const isSideBanner = bannerType === 'Phu';
 
                     return (
                       <tr key={banner.MaBanner} className="hover:bg-slate-50/80 transition-colors">
@@ -589,9 +721,13 @@ const AdminBannersPage = () => {
                           {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
                         </td>
 
-                        {/* Ảnh preview ngang 16:5 */}
+                        {/* Ảnh preview */}
                         <td className="px-5 py-3.5">
-                          <div className="w-48 sm:w-52 aspect-[16/5] rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs relative group">
+                          <div
+                            className={`w-48 sm:w-52 ${
+                              isSideBanner ? 'aspect-[16/7]' : 'aspect-[16/5]'
+                            } rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs relative group`}
+                          >
                             {banner.HinhAnh ? (
                               <img
                                 src={banner.HinhAnh}
@@ -628,6 +764,25 @@ const AdminBannersPage = () => {
                               Không có mô tả ngắn
                             </span>
                           )}
+                        </td>
+
+                        {/* Badge phân biệt Banner chính / Banner phụ */}
+                        <td className="px-5 py-4">
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold whitespace-nowrap ${typeMeta.badgeClass}`}
+                            >
+                              {isSideBanner ? (
+                                <PanelRight className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>{typeMeta.label}</span>
+                            </span>
+                            <span className="text-[11px] text-slate-400 pl-0.5 whitespace-nowrap">
+                              {typeMeta.subtext}
+                            </span>
+                          </div>
                         </td>
 
                         {/* Liên kết đích */}
@@ -742,7 +897,7 @@ const AdminBannersPage = () => {
                       {editingBanner ? 'Chỉnh sửa Banner' : 'Thêm Banner Mới'}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Khuyến nghị ảnh ngang tỷ lệ 16:5 (VD: 1600×500px) để hiển thị sắc nét trên Trang chủ
+                      {BANNER_TYPE_META[normalizeBannerType(formData.LoaiBanner)].hint}
                     </p>
                   </div>
                 </div>
@@ -759,7 +914,51 @@ const AdminBannersPage = () => {
 
               {/* Modal Body / Form */}
               <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-                {/* Upload & Preview ảnh tỷ lệ 16:5 */}
+                {/* Loại hiển thị (Banner chính / Banner phụ) */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="banner-type-select"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                  >
+                    Loại hiển thị <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    id="banner-type-select"
+                    value={formData.LoaiBanner}
+                    onChange={(e) => {
+                      const nextType = normalizeBannerType(e.target.value);
+                      setFormData((prev) => ({
+                        ...prev,
+                        LoaiBanner: nextType,
+                        ThuTuHienThi:
+                          !editingBanner && !hasEditedOrder
+                            ? String(getNextOrderForType(nextType))
+                            : prev.ThuTuHienThi,
+                      }));
+                      if (formErrors.LoaiBanner) {
+                        setFormErrors((prev) => ({ ...prev, LoaiBanner: undefined }));
+                      }
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer ${
+                      formErrors.LoaiBanner
+                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                    }`}
+                  >
+                    <option value="Chinh">{BANNER_TYPE_META.Chinh.optionLabel}</option>
+                    <option value="Phu">{BANNER_TYPE_META.Phu.optionLabel}</option>
+                  </select>
+                  <p className="text-[11px] text-slate-500">
+                    {formData.LoaiBanner === 'Phu'
+                      ? 'Banner phụ sẽ nằm ở 2 khung dọc bên phải slider chính trên Trang chủ.'
+                      : 'Banner chính chạy trong khung Slider lớn bên trái trên Trang chủ.'}
+                  </p>
+                  {formErrors.LoaiBanner && (
+                    <p className="text-xs text-rose-600 font-medium">{formErrors.LoaiBanner}</p>
+                  )}
+                </div>
+
+                {/* Upload & Preview ảnh */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -776,7 +975,7 @@ const AdminBannersPage = () => {
                     )}
                   </div>
 
-                  {/* Preview Box (16:5) */}
+                  {/* Preview Box */}
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -790,7 +989,9 @@ const AdminBannersPage = () => {
                       if (droppedFile) handleSelectImageFile(droppedFile);
                     }}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`relative w-full aspect-[16/5] rounded-xl border-2 border-dashed overflow-hidden cursor-pointer transition-all group ${
+                    className={`relative w-full ${
+                      formData.LoaiBanner === 'Phu' ? 'aspect-[16/7]' : 'aspect-[16/5]'
+                    } rounded-xl border-2 border-dashed overflow-hidden cursor-pointer transition-all group ${
                       isDragging
                         ? 'border-blue-500 bg-blue-50'
                         : formErrors.HinhAnh
@@ -821,7 +1022,11 @@ const AdminBannersPage = () => {
                           Bấm để chọn hoặc kéo thả ảnh banner vào đây
                         </p>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Hỗ trợ JPG, PNG, WEBP — Tối đa {MAX_FILE_SIZE_MB}MB (Tỷ lệ khuyến nghị 16:5)
+                          Hỗ trợ JPG, PNG, WEBP — Tối đa {MAX_FILE_SIZE_MB}MB (
+                          {formData.LoaiBanner === 'Phu'
+                            ? 'Tỷ lệ khuyến nghị ~16:7'
+                            : 'Tỷ lệ khuyến nghị 16:5'}
+                          )
                         </p>
                       </div>
                     )}
@@ -934,6 +1139,7 @@ const AdminBannersPage = () => {
                       step={1}
                       value={formData.ThuTuHienThi}
                       onChange={(e) => {
+                        setHasEditedOrder(true);
                         setFormData((prev) => ({ ...prev, ThuTuHienThi: e.target.value }));
                         if (formErrors.ThuTuHienThi) {
                           setFormErrors((prev) => ({ ...prev, ThuTuHienThi: undefined }));
@@ -960,7 +1166,9 @@ const AdminBannersPage = () => {
                       Trạng thái hiển thị ngay trên Trang chủ
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      Bật để banner xuất hiện trong Slider trang chủ ngay sau khi lưu
+                      {formData.LoaiBanner === 'Phu'
+                        ? 'Bật để banner xuất hiện ở khung dọc bên phải Trang chủ ngay sau khi lưu'
+                        : 'Bật để banner xuất hiện trong Slider chính Trang chủ ngay sau khi lưu'}
                     </p>
                   </div>
                   <button
