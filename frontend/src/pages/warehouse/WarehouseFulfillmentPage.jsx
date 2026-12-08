@@ -309,10 +309,16 @@ const WarehouseFulfillmentPage = () => {
       const items = getOrderItems(order);
       return items.some((item) => {
         const matchedVariant = resolveOrderItemVariant(item);
-        const name = String(item.TenSanPham || '').toLowerCase();
+        const name = String(
+          item.TenSanPham || item.TenSanPhamSnapshot || item.TenSanPhamGoc || matchedVariant?.TenSanPham || ''
+        ).toLowerCase();
         const sku = String(matchedVariant?.MaSKU || getItemSku(item)).toLowerCase();
-        const color = String(item.MauSac || matchedVariant?.MauSac || '').toLowerCase();
-        const storage = String(item.DungLuong || matchedVariant?.DungLuong || '').toLowerCase();
+        const color = String(
+          item.MauSac || item.MauSacSnapshot || matchedVariant?.MauSac || ''
+        ).toLowerCase();
+        const storage = String(
+          item.DungLuong || item.DungLuongSnapshot || matchedVariant?.DungLuong || ''
+        ).toLowerCase();
         return (
           name.includes(keyword) ||
           sku.includes(keyword) ||
@@ -932,14 +938,31 @@ const WarehouseFulfillmentPage = () => {
                           {items.map((item, idx) => {
                             const matchedVariant = resolveOrderItemVariant(item);
                             const sku = matchedVariant?.MaSKU || getItemSku(item);
+                            const displayName =
+                              (item.TenSanPham && String(item.TenSanPham).trim()) ||
+                              (item.TenSanPhamSnapshot && String(item.TenSanPhamSnapshot).trim()) ||
+                              (item.TenSanPhamGoc && String(item.TenSanPhamGoc).trim()) ||
+                              (matchedVariant?.TenSanPham && String(matchedVariant.TenSanPham).trim()) ||
+                              (item.MaSanPham ? `Sản phẩm #${item.MaSanPham}` : 'Thiết bị di động');
                             const displayMauSac =
-                              item.MauSac && String(item.MauSac).trim()
-                                ? String(item.MauSac).trim()
-                                : matchedVariant?.MauSac || 'Mặc định';
+                              (item.MauSac && String(item.MauSac).trim()) ||
+                              (item.MauSacSnapshot && String(item.MauSacSnapshot).trim()) ||
+                              matchedVariant?.MauSac ||
+                              'Mặc định';
                             const displayDungLuong =
-                              item.DungLuong && String(item.DungLuong).trim()
-                                ? String(item.DungLuong).trim()
-                                : matchedVariant?.DungLuong || 'Tiêu chuẩn';
+                              (item.DungLuong && String(item.DungLuong).trim()) ||
+                              (item.DungLuongSnapshot && String(item.DungLuongSnapshot).trim()) ||
+                              matchedVariant?.DungLuong ||
+                              'Tiêu chuẩn';
+                            const itemImg =
+                              item.AnhHienThi ||
+                              (item.MaBienThe
+                                ? item.AnhBienThe
+                                : matchedVariant?.AnhBienThe || item.AnhBienThe) ||
+                              item.AnhSnapshot ||
+                              item.Anh ||
+                              matchedVariant?.Anh ||
+                              '';
                             const variantStock =
                               matchedVariant?.TonKho !== undefined
                                 ? Number(matchedVariant.TonKho)
@@ -988,12 +1011,13 @@ const WarehouseFulfillmentPage = () => {
                                     </button>
                                   )}
 
-                                  {/* Thumbnail */}
+                                  {/* Thumbnail theo biến thể màu sắc */}
                                   <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
-                                    {item.Anh ? (
+                                    {itemImg ? (
                                       <img
-                                        src={item.Anh}
-                                        alt={item.TenSanPham || 'Sản phẩm'}
+                                        key={itemImg}
+                                        src={itemImg}
+                                        alt={displayName}
                                         className="w-full h-full object-contain"
                                         onError={(e) => {
                                           e.currentTarget.onerror = null;
@@ -1007,7 +1031,7 @@ const WarehouseFulfillmentPage = () => {
                                     ) : null}
                                     <div
                                       className={`w-full h-full items-center justify-center text-slate-300 ${
-                                        item.Anh ? 'hidden' : 'flex'
+                                        itemImg ? 'hidden' : 'flex'
                                       }`}
                                     >
                                       <Smartphone className="w-6 h-6" />
@@ -1024,7 +1048,7 @@ const WarehouseFulfillmentPage = () => {
                                             : 'text-slate-900'
                                         }`}
                                       >
-                                        {item.TenSanPham || 'Thiết bị di động'}
+                                        {displayName}
                                       </h4>
                                       {isPicked && (
                                         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">

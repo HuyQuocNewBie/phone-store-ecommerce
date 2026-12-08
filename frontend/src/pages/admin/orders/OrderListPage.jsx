@@ -795,75 +795,107 @@ const OrderListPage = () => {
                         Danh sách sản phẩm trong đơn
                       </span>
                       <span className="text-xs text-slate-500 font-normal">
-                        ({modalDetail?.chitietdonhang?.length || 0} sản phẩm)
+                        ({(Array.isArray(modalDetail?.chitietdonhang) ? modalDetail.chitietdonhang : modalDetail?.items)?.length || 0} sản phẩm)
                       </span>
                     </h4>
 
-                    {(!modalDetail?.chitietdonhang || modalDetail.chitietdonhang.length === 0) ? (
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center text-slate-400">
-                        <Package className="w-8 h-8 mx-auto mb-1.5 opacity-40" />
-                        <p className="text-xs text-slate-500">Chưa có thông tin chi tiết sản phẩm cho đơn hàng này.</p>
-                      </div>
-                    ) : (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
-                        {modalDetail.chitietdonhang.map((item, index) => (
-                          <div key={item.MaChiTietDonHang || index} className="p-3.5 bg-white hover:bg-slate-50/60 transition-colors flex items-center gap-4">
-                            {/* Ảnh sản phẩm */}
-                            <div className="w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                              {item.Anh ? (
-                                <img
-                                  src={item.Anh}
-                                  alt={item.TenSanPham}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    e.currentTarget.onerror = null;
-                                    e.currentTarget.style.display = 'none';
-                                    if (e.currentTarget.nextSibling) {
-                                      e.currentTarget.nextSibling.style.display = 'flex';
-                                    }
-                                  }}
-                                />
-                              ) : null}
-                              <div className={`w-full h-full items-center justify-center text-slate-400 ${item.Anh ? 'hidden' : 'flex'}`}>
-                                <Package className="w-6 h-6 text-slate-300" />
-                              </div>
-                            </div>
+                    {(() => {
+                      const detailItems = Array.isArray(modalDetail?.chitietdonhang)
+                        ? modalDetail.chitietdonhang
+                        : Array.isArray(modalDetail?.items)
+                        ? modalDetail.items
+                        : [];
 
-                            {/* Tên & Dòng Phân Loại Nổi Bật */}
-                            <div className="flex-1 min-w-0">
-                              <h5 className="font-semibold text-slate-800 text-sm truncate">
-                                {item.TenSanPham || 'Sản phẩm'}
-                              </h5>
-
-                              {/* DÒNG PHÂN LOẠI: Màu sắc | Dung lượng từ chitietdonhang */}
-                              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-lg shadow-2xs">
-                                  {`Màu: ${
-                                    item.MauSac && String(item.MauSac).trim()
-                                      ? String(item.MauSac).trim()
-                                      : 'N/A'
-                                  } | Dung lượng: ${
-                                    item.DungLuong && String(item.DungLuong).trim()
-                                      ? String(item.DungLuong).trim()
-                                      : 'N/A'
-                                  }`}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Số lượng & Đơn giá */}
-                            <div className="text-right shrink-0">
-                              <div className="font-semibold text-slate-800 text-sm">
-                                {formatVND(item.TongGia || item.DonGia * item.SoLuong)}
-                              </div>
-                              <div className="text-xs text-slate-400 mt-0.5">
-                                {formatVND(item.DonGia)} &times; {item.SoLuong}
-                              </div>
-                            </div>
+                      if (detailItems.length === 0) {
+                        return (
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center text-slate-400">
+                            <Package className="w-8 h-8 mx-auto mb-1.5 opacity-40" />
+                            <p className="text-xs text-slate-500">Chưa có thông tin chi tiết sản phẩm cho đơn hàng này.</p>
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        );
+                      }
+
+                      return (
+                        <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
+                          {detailItems.map((item, index) => {
+                            const itemImg =
+                              item.AnhHienThi ||
+                              item.AnhBienThe ||
+                              item.AnhSnapshot ||
+                              item.Anh ||
+                              '';
+                            const itemName =
+                              (item.TenSanPham && String(item.TenSanPham).trim()) ||
+                              (item.TenSanPhamSnapshot && String(item.TenSanPhamSnapshot).trim()) ||
+                              (item.TenSanPhamGoc && String(item.TenSanPhamGoc).trim()) ||
+                              (item.MaSanPham ? `Sản phẩm #${item.MaSanPham}` : 'Sản phẩm');
+                            const itemColor =
+                              (item.MauSac && String(item.MauSac).trim()) ||
+                              (item.MauSacSnapshot && String(item.MauSacSnapshot).trim()) ||
+                              'N/A';
+                            const itemStorage =
+                              (item.DungLuong && String(item.DungLuong).trim()) ||
+                              (item.DungLuongSnapshot && String(item.DungLuongSnapshot).trim()) ||
+                              'N/A';
+
+                            return (
+                              <div key={item.MaChiTietDonHang || index} className="p-3.5 bg-white hover:bg-slate-50/60 transition-colors flex items-center gap-4">
+                                {/* Ảnh sản phẩm theo biến thể màu sắc */}
+                                <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
+                                  {itemImg ? (
+                                    <img
+                                      key={itemImg}
+                                      src={itemImg}
+                                      alt={itemName}
+                                      className="w-full h-full object-contain"
+                                      onError={(e) => {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.style.display = 'none';
+                                        if (e.currentTarget.nextSibling) {
+                                          e.currentTarget.nextSibling.style.display = 'flex';
+                                        }
+                                      }}
+                                    />
+                                  ) : null}
+                                  <div className={`w-full h-full items-center justify-center text-slate-400 ${itemImg ? 'hidden' : 'flex'}`}>
+                                    <Package className="w-6 h-6 text-slate-300" />
+                                  </div>
+                                </div>
+
+                                {/* Tên & Dòng Phân Loại Nổi Bật */}
+                                <div className="flex-1 min-w-0">
+                                  <h5 className="font-semibold text-slate-800 text-sm truncate">
+                                    {itemName}
+                                  </h5>
+
+                                  {/* DÒNG PHÂN LOẠI: Màu sắc | Dung lượng từ chitietdonhang / fallback */}
+                                  <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                    {item.MaSKU && (
+                                      <span className="inline-flex items-center text-[11px] font-mono font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-lg">
+                                        SKU: {item.MaSKU}
+                                      </span>
+                                    )}
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-lg shadow-2xs">
+                                      {`Màu: ${itemColor} | Dung lượng: ${itemStorage}`}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Số lượng & Đơn giá */}
+                                <div className="text-right shrink-0">
+                                  <div className="font-semibold text-slate-800 text-sm">
+                                    {formatVND(item.TongGia || item.DonGia * item.SoLuong)}
+                                  </div>
+                                  <div className="text-xs text-slate-400 mt-0.5">
+                                    {formatVND(item.DonGia)} &times; {item.SoLuong}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </>
               )}
