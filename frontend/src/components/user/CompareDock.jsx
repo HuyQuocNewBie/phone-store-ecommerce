@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
+import { Search, X, Plus, Scale } from 'lucide-react';
 import { useCompare } from '../../context/CompareContext';
 import api from '../../services/api';
 
@@ -14,13 +16,11 @@ const CompareDock = () => {
     goToCompare,
   } = useCompare();
 
-  // Search Modal state
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [allProducts, setAllProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
 
-  // Load products list for search modal on demand
   useEffect(() => {
     if (isSearchOpen && allProducts.length === 0) {
       setLoadingProducts(true);
@@ -36,7 +36,6 @@ const CompareDock = () => {
     }
   }, [isSearchOpen, allProducts.length]);
 
-  // Filter products excluding already compared ones
   const filteredProducts = useMemo(() => {
     const comparedIds = compareItems.map((item) => Number(item.id));
     let list = allProducts.filter((p) => !comparedIds.includes(Number(p.MaSanPham)));
@@ -48,7 +47,6 @@ const CompareDock = () => {
     return list;
   }, [allProducts, compareItems, searchQuery]);
 
-  // RULE OF HOOKS: All hooks must execute before this route check
   const isHiddenRoute =
     location.pathname === '/compare' || location.pathname.startsWith('/admin');
   if (isHiddenRoute) {
@@ -78,143 +76,72 @@ const CompareDock = () => {
   const formatVND = (price) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
-  return (
+  return createPortal(
     <>
       {/* ── Search Compare Backdrop ── */}
       <div
         id="searchCompareBackdrop"
         onClick={handleCloseSearch}
-        className={`fixed inset-0 z-[100] bg-black/30 backdrop-blur-[1px] transition-opacity duration-500 ${
+        aria-hidden="true"
+        className={`fixed inset-0 z-[1050] bg-ink/45 transition-opacity duration-500 ease-smooth ${
           isSearchOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
 
-      {/* ── Search Compare Modal (Image 4 & product_detail.php:1585) ── */}
+      {/* ── Search Compare Modal ── */}
       <div
         id="searchCompareModal"
-        className="fixed z-[101]"
-        style={{
-          bottom: '180px',
-          left: '50%',
-          transform: isSearchOpen
-            ? 'translateX(-50%) scale(1)'
-            : 'translateX(-50%) scale(0)',
-          opacity: isSearchOpen ? 1 : 0,
-          pointerEvents: isSearchOpen ? 'auto' : 'none',
-          transition: 'all 0.6s ease-in-out',
-          width: '880px',
-          maxWidth: '95%',
-          height: '500px',
-          maxHeight: '75vh',
-          background: '#fff',
-          borderRadius: '12px',
-          boxShadow:
-            '0 20px 32px -24px rgba(0,0,0,.06), 0 0 36px 0 rgba(0,0,0,.11)',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '16px 0',
-          overflow: 'hidden',
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tìm sản phẩm so sánh"
+        className={`fixed bottom-44 left-1/2 -translate-x-1/2 z-[1051] w-[860px] max-w-[95vw] h-[480px] max-h-[72vh] bg-surface-card border border-line rounded-2xl shadow-modal flex flex-col overflow-hidden transition-all duration-500 ease-smooth ${
+          isSearchOpen
+            ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 scale-95 translate-y-4 pointer-events-none'
+        }`}
       >
         {/* Search Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            padding: '0 16px',
-            borderBottom: '1px solid #f4f4f5',
-            paddingBottom: '12px',
-            position: 'relative',
-          }}
-        >
-          <svg
-            className="w-5 h-5 text-gray-500 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            style={{ marginRight: '8px' }}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
+        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-line shrink-0">
+          <Search className="w-4 h-4 text-ink-subtle shrink-0" aria-hidden="true" />
           <input
             type="text"
             id="searchCompareInput"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm sản phẩm so sánh"
-            style={{
-              width: '100%',
-              outline: 'none',
-              border: 'none',
-              fontSize: '15px',
-              color: '#18181b',
-            }}
+            placeholder="Tìm sản phẩm muốn thêm vào so sánh..."
+            className="w-full outline-none border-none text-sm text-ink placeholder:text-ink-subtle bg-transparent"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                padding: '4px',
-                color: '#9ca3af',
-              }}
+              className="w-7 h-7 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle flex items-center justify-center cursor-pointer"
               title="Xóa tìm kiếm"
+              aria-label="Xóa từ khóa"
             >
-              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                <path
-                  fillRule="evenodd"
-                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                  clipRule="evenodd"
-                />
-              </svg>
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
             onClick={handleCloseSearch}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              padding: '4px',
-              color: '#6b7280',
-              marginLeft: '8px',
-            }}
+            className="w-8 h-8 rounded-xl text-ink-muted hover:text-ink hover:bg-surface-subtle flex items-center justify-center cursor-pointer shrink-0"
             title="Đóng"
+            aria-label="Đóng cửa sổ tìm sản phẩm"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Results List */}
         <div
           id="searchCompareResults"
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '0 16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            marginTop: '12px',
-          }}
+          className="flex-1 overflow-y-auto px-4 divide-y divide-line-subtle"
         >
           {loadingProducts ? (
-            <div style={{ textAlign: 'center', color: '#71717a', marginTop: '40px', fontSize: '14px' }}>
-              Đang tải sản phẩm...
-            </div>
+            <div className="text-center text-ink-muted py-12 text-sm">Đang tải sản phẩm...</div>
           ) : filteredProducts.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#71717a', marginTop: '40px', fontSize: '14px' }}>
+            <div className="text-center text-ink-subtle py-12 text-sm">
               Không tìm thấy sản phẩm nào phù hợp
             </div>
           ) : (
@@ -223,68 +150,34 @@ const CompareDock = () => {
               return (
                 <div
                   key={p.MaSanPham}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '12px 0',
-                    borderBottom: '1px solid #f4f4f5',
-                    gap: '16px',
-                  }}
+                  className="flex justify-between items-center py-3 gap-4"
                 >
-                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center', minWidth: 0, flex: 1 }}>
-                    <img
-                      src={imgUrl}
-                      alt={p.TenSanPham}
-                      style={{
-                        width: '48px',
-                        height: '48px',
-                        objectFit: 'contain',
-                        borderRadius: '4px',
-                        border: '1px solid #f4f4f5',
-                        flexShrink: 0,
-                      }}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src =
-                          'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
-                      }}
-                    />
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-                      <span
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: 500,
-                          color: '#18181b',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                  <div className="flex gap-3 items-center min-w-0 flex-1">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-line-subtle p-1 flex items-center justify-center shrink-0">
+                      <img
+                        src={imgUrl}
+                        alt={p.TenSanPham}
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src =
+                            'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
                         }}
-                        title={p.TenSanPham}
-                      >
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink truncate" title={p.TenSanPham}>
                         {p.TenSanPham}
-                      </span>
-                      <span style={{ fontSize: '14px', fontWeight: 700, color: '#d90018' }}>
+                      </p>
+                      <p className="font-display text-sm font-bold text-accent-600 tabular-nums mt-0.5">
                         {formatVND(p.Gia)}
-                      </span>
+                      </p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectProduct(p)}
-                    style={{
-                      padding: '6px 16px',
-                      backgroundColor: '#f4f4f5',
-                      color: '#18181b',
-                      border: 'none',
-                      borderRadius: '6px',
-                      fontSize: '13px',
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                      transition: 'all 0.2s',
-                    }}
-                    className="hover:bg-gray-200 active:scale-95"
+                    className="px-4 h-9 rounded-xl bg-brand-50 hover:bg-brand-700 text-brand-700 hover:text-white border border-brand-200 hover:border-brand-700 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
                   >
                     Chọn
                   </button>
@@ -298,219 +191,82 @@ const CompareDock = () => {
       {/* ── Compare Bottom Bar Dock ── */}
       <div
         id="compareDock"
-        className="fixed bottom-6 left-1/2 z-[100] bg-white shadow-[0_4px_24px_rgba(0,0,0,0.15)] rounded-2xl border border-gray-200"
-        style={{
-          transform: isVisible ? 'translate(-50%, 0)' : 'translate(-50%, 150%)',
-          opacity: isVisible ? 1 : 0,
-          pointerEvents: isVisible ? 'auto' : 'none',
-          transition: 'all 0.6s ease-in-out',
-          width: '880px',
-          maxWidth: '95%',
-          minHeight: '138px',
-        }}
+        className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-[1000] w-[860px] max-w-[95vw] bg-surface-card border border-line rounded-2xl shadow-modal p-3 transition-all duration-500 ease-smooth ${
+          isVisible
+            ? 'translate-y-0 opacity-100 pointer-events-auto'
+            : 'translate-y-[140%] opacity-0 pointer-events-none'
+        }`}
       >
-        <div
-          style={{
-            display: 'flex',
-            gap: '12px',
-            padding: '12px',
-            justifyContent: 'center',
-            width: '100%',
-            height: '100%',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-          }}
-        >
-          {/* Compare Slots Container */}
-          <div
-            id="compareSlotsContainer"
-            style={{
-              display: 'flex',
-              gap: '12px',
-              flex: 1,
-              minWidth: '250px',
-              height: '114px',
-            }}
-          >
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
+          {/* 3 Compare Slots */}
+          <div id="compareSlotsContainer" className="grid grid-cols-3 gap-2.5 flex-1 min-w-[260px]">
             {[0, 1, 2].map((idx) => {
               if (idx < compareItems.length) {
                 const item = compareItems[idx];
                 return (
                   <div
                     key={item.id ?? idx}
-                    style={{
-                      alignItems: 'center',
-                      borderRadius: '8px',
-                      border: '1px solid #e4e4e7',
-                      color: '#18181b',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      fontSize: '12px',
-                      justifyContent: 'center',
-                      padding: '8px',
-                      textAlign: 'center',
-                      flex: 1,
-                      height: '114px',
-                      position: 'relative',
-                      background: '#fff',
-                    }}
+                    className="relative bg-white border border-line rounded-xl p-2.5 h-[108px] flex flex-col items-center justify-center text-center"
                   >
                     <img
                       src={item.img || '/assets/images/placeholder.jpg'}
                       alt={item.name}
-                      style={{
-                        width: '56px',
-                        height: '56px',
-                        objectFit: 'contain',
-                        marginBottom: '4px',
-                      }}
+                      className="w-12 h-12 object-contain mb-1.5"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
                         e.currentTarget.src =
                           'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
                       }}
                     />
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontWeight: 500,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        lineHeight: '1.2',
-                      }}
-                    >
+                    <span className="text-[11px] font-semibold text-ink line-clamp-2 leading-tight">
                       {item.name}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeFromCompare(item.id)}
-                      style={{
-                        position: 'absolute',
-                        top: '-8px',
-                        right: '-8px',
-                        background: 'white',
-                        border: '1px solid #e4e4e7',
-                        borderRadius: '50%',
-                        width: '22px',
-                        height: '22px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        color: '#666',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-                        transition: 'all 0.2s',
-                      }}
+                      className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-surface-card border border-line-strong text-ink-muted hover:text-status-danger-text hover:border-status-danger-border flex items-center justify-center transition-colors cursor-pointer shadow-xs"
                       title="Xóa khỏi so sánh"
+                      aria-label={`Xóa ${item.name} khỏi so sánh`}
                     >
-                      <svg
-                        className="w-3 h-3"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                          d="M6 18L18 6M6 6l12 12"
-                        />
-                      </svg>
+                      <X className="w-3 h-3" aria-hidden="true" />
                     </button>
                   </div>
                 );
               }
 
               return (
-                <div
+                <button
                   key={`empty-${idx}`}
+                  type="button"
                   onClick={handleOpenSearch}
-                  style={{
-                    alignItems: 'center',
-                    borderRadius: '8px',
-                    border: '0.8px dashed #e4e4e7',
-                    color: '#18181b',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    fontSize: '12px',
-                    gap: '4px',
-                    justifyContent: 'center',
-                    padding: '8px',
-                    textAlign: 'center',
-                    flex: 1,
-                    height: '114px',
-                    position: 'relative',
-                    background: '#fafafa',
-                    cursor: 'pointer',
-                  }}
-                  className="hover:bg-gray-100 transition-colors group"
+                  className="bg-canvas hover:bg-brand-50/50 border border-dashed border-line-strong hover:border-brand-400 rounded-xl p-2.5 h-[108px] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer group"
                   title="Bấm để chọn sản phẩm so sánh"
                 >
-                  <svg
-                    className="w-6 h-6 text-gray-400 group-hover:text-blue-500 transition-colors"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
-                  <p style={{ margin: 0, color: '#71717a' }}>Chọn sản phẩm so sánh</p>
-                </div>
+                  <Plus
+                    className="w-5 h-5 text-ink-subtle group-hover:text-brand-700 transition-colors"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[11px] font-medium text-ink-muted group-hover:text-brand-700">
+                    Thêm sản phẩm
+                  </span>
+                </button>
               );
             })}
           </div>
 
           {/* Action Box */}
-          <div
-            style={{
-              borderRadius: '8px',
-              color: '#18181b',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              justifyContent: 'center',
-              padding: '12px 8px',
-              width: '240px',
-              height: '114px',
-              flexShrink: 0,
-            }}
-          >
-            <p
-              id="compareCountText"
-              style={{ fontSize: '14px', margin: 0, fontWeight: 500 }}
-            >
-              Đã chọn {compareItems.length} sản phẩm
+          <div className="flex flex-col justify-center gap-2.5 w-full sm:w-52 shrink-0 px-1">
+            <p id="compareCountText" className="text-xs font-bold text-ink tabular-nums">
+              Đã chọn {compareItems.length}/3 sản phẩm
             </p>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setIsSearchOpen(false);
                   setIsDockCollapsed(true);
                 }}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  border: '0.8px solid #cfcfd3',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  justifyContent: 'center',
-                  padding: '8px',
-                  background: 'white',
-                  cursor: 'pointer',
-                  color: '#18181b',
-                  transition: 'all 0.3s',
-                }}
+                className="flex-1 h-10 rounded-xl border border-line-strong bg-surface-card hover:bg-surface-subtle text-ink-secondary text-xs font-semibold transition-colors cursor-pointer"
               >
                 Thu gọn
               </button>
@@ -519,21 +275,7 @@ const CompareDock = () => {
                 type="button"
                 onClick={goToCompare}
                 disabled={!canCompare}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  justifyContent: 'center',
-                  padding: '8px',
-                  backgroundColor: canCompare ? '#DD2627' : '#e5e7eb',
-                  color: canCompare ? '#fff' : '#9ca3af',
-                  border: 'none',
-                  cursor: canCompare ? 'pointer' : 'not-allowed',
-                  transition: 'all 0.3s',
-                }}
+                className="flex-1 h-10 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold disabled:bg-surface-subtle disabled:text-ink-subtle disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 So sánh
               </button>
@@ -542,43 +284,29 @@ const CompareDock = () => {
         </div>
       </div>
 
-      {/* ── Compare Collapsed Bubble (Image 1 & product_detail.php:1596) ── */}
-      <div
+      {/* ── Compare Collapsed Bubble ── */}
+      <button
+        type="button"
         id="compareCollapsedBubble"
         onClick={() => setIsDockCollapsed(false)}
-        className="fixed bottom-6 left-6 z-[100] cursor-pointer hover:scale-105"
-        style={{
-          backgroundColor: '#fff',
-          borderRadius: '30px',
-          boxShadow: '0px 0px 15px 0px #999',
-          padding: '10px 16px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          transform: hasItems && isDockCollapsed ? 'scale(1)' : 'scale(0)',
-          opacity: hasItems && isDockCollapsed ? 1 : 0,
-          pointerEvents: hasItems && isDockCollapsed ? 'auto' : 'none',
-          transition: 'all 0.6s ease-in-out',
-        }}
+        className={`fixed bottom-6 left-4 sm:left-6 z-[1000] inline-flex items-center gap-2 px-4 h-11 rounded-2xl bg-surface-card border border-line shadow-popover hover:border-brand-300 text-ink transition-all duration-500 ease-smooth cursor-pointer ${
+          hasItems && isDockCollapsed
+            ? 'scale-100 translate-y-0 opacity-100 pointer-events-auto'
+            : 'scale-90 translate-y-3 opacity-0 pointer-events-none'
+        }`}
         title="Nhấn để mở thanh so sánh"
       >
-        <p style={{ color: '#18181b', fontSize: '12px', margin: 0, fontWeight: 500 }}>
-          So sánh
-        </p>
-        <label
+        <Scale className="w-4 h-4 text-brand-700" aria-hidden="true" />
+        <span className="text-xs font-semibold text-ink">So sánh</span>
+        <span
           id="compareBubbleCount"
-          style={{
-            color: '#d90018',
-            fontSize: '14px',
-            margin: 0,
-            fontWeight: 'bold',
-            cursor: 'pointer',
-          }}
+          className="px-1.5 py-0.5 rounded-full bg-brand-700 text-white text-[11px] font-bold tabular-nums"
         >
-          ({compareItems.length})
-        </label>
-      </div>
-    </>
+          {compareItems.length}
+        </span>
+      </button>
+    </>,
+    document.body
   );
 };
 

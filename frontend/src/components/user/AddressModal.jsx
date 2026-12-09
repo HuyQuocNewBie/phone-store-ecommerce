@@ -68,20 +68,24 @@ const AddressModal = ({
       .replace(/^(tinh|thanh pho|tp\.|tp|quan|huyen|thi xa|tx|phuong|xa|thi tran|tt)\s+/i, '')
       .trim();
 
-  // 1. Quản lý Animation trượt mượt và khóa cuộn body
+  // 1. Quản lý Animation trượt mượt (double rAF + 500ms ease-smooth) và khóa cuộn body
   useEffect(() => {
     if (isOpen) {
       setShouldRender(true);
       document.body.style.overflow = 'hidden';
-      const timer = setTimeout(() => setAnimating(true), 20);
+      let frame2;
+      const frame1 = requestAnimationFrame(() => {
+        frame2 = requestAnimationFrame(() => setAnimating(true));
+      });
       return () => {
-        clearTimeout(timer);
+        cancelAnimationFrame(frame1);
+        if (frame2) cancelAnimationFrame(frame2);
         document.body.style.overflow = '';
       };
     } else {
       setAnimating(false);
       document.body.style.overflow = '';
-      const timer = setTimeout(() => setShouldRender(false), 300);
+      const timer = setTimeout(() => setShouldRender(false), 500);
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
@@ -361,14 +365,14 @@ const AddressModal = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 overflow-hidden"
+      className="fixed inset-0 z-[1100] overflow-hidden"
       aria-labelledby="address-modal-title"
       role="dialog"
       aria-modal="true"
     >
-      {/* ── Backdrop mờ trượt mượt 300ms ── */}
+      {/* ── Backdrop mờ mượt 500ms ── */}
       <div
-        className={`fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-300 ease-in-out ${
+        className={`fixed inset-0 bg-ink/45 backdrop-blur-sm transition-opacity duration-500 ease-smooth ${
           animating ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={() => {
@@ -376,59 +380,61 @@ const AddressModal = ({
         }}
       />
 
-      {/* ── Container Modal / Drawer Slide-in từ Phải sang Trái ── */}
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
+      {/* ── Drawer Slide-in từ phải sang trái (full width trên Mobile, max-w-md trên Desktop) ── */}
+      <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10 pointer-events-none">
         <div
-          className={`w-screen max-w-md bg-white shadow-2xl flex flex-col pointer-events-auto transform transition-transform duration-300 ease-in-out ${
+          className={`w-screen sm:max-w-md bg-surface-card shadow-modal border-l border-line flex flex-col pointer-events-auto transform transition-transform duration-500 ease-smooth ${
             animating ? 'translate-x-0' : 'translate-x-full'
           }`}
         >
-          {/* ── Header: Tiêu đề + Nút Đóng (X) ── */}
-          <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-200 shrink-0 bg-white">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4" />
+          {/* ── Header ── */}
+          <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-line shrink-0 bg-surface-card">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 border border-brand-100 flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" aria-hidden="true" />
               </div>
-              <h2
-                id="address-modal-title"
-                className="text-lg font-bold text-slate-800 tracking-tight"
-              >
-                {isEdit ? 'Chỉnh sửa địa chỉ' : 'Thêm mới địa chỉ'}
-              </h2>
+              <div className="min-w-0">
+                <h2
+                  id="address-modal-title"
+                  className="font-display text-lg font-extrabold text-ink tracking-tight truncate"
+                >
+                  {isEdit ? 'Chỉnh sửa địa chỉ' : 'Thêm địa chỉ mới'}
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Tỉnh/Thành · Quận/Huyện · Phường/Xã
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="w-9 h-9 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-9 h-9 flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-canvas transition-colors duration-200 cursor-pointer disabled:opacity-50 shrink-0"
               aria-label="Đóng cửa sổ"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* ── Form Body (Cuộn nội dung độc lập) ── */}
+          {/* ── Form Body ── */}
           <form
             id="address-modal-form"
             onSubmit={handleSubmit}
-            className="flex-1 overflow-y-auto px-6 py-5 space-y-6"
+            className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6"
           >
-            {/* ── KHỐI 1: Cụm 3 cấp hành chính chuẩn MySQL sodiachi ── */}
-            <div className="space-y-4 pb-6 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Khu vực giao hàng (3 cấp hành chính)
-                </h3>
-              </div>
+            {/* ── KHỐI 1: Khu vực giao hàng 3 cấp hành chính ── */}
+            <div className="space-y-4 pb-6 border-b border-line-subtle">
+              <h3 className="font-display text-sm font-bold text-ink">
+                Khu vực giao hàng
+              </h3>
 
-              {/* Cấp 1: Dropdown Tỉnh / Thành phố */}
+              {/* Cấp 1: Tỉnh / Thành phố */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="modal-province"
-                  className="block text-xs font-semibold text-slate-600"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  Tỉnh / Thành phố <span className="text-red-500">*</span>
+                  Tỉnh / Thành phố <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -436,16 +442,16 @@ const AddressModal = ({
                     value={selectedProvinceCode}
                     onChange={handleProvinceChange}
                     disabled={loadingProvinces || isSubmitting}
-                    className={`w-full appearance-none bg-white border rounded-xl px-3.5 py-2.5 pr-10 text-sm text-slate-800 focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full appearance-none bg-surface-card border rounded-xl px-3.5 h-11 pr-10 text-base sm:text-sm text-ink focus:outline-none focus:ring-2 transition-all duration-200 ${
                       errors.province
-                        ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
-                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-100'
-                    } disabled:bg-slate-50 disabled:text-slate-400 cursor-pointer`}
+                        ? 'border-status-danger focus:border-status-danger focus:ring-status-danger-bg'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-100'
+                    } disabled:bg-canvas disabled:text-ink-muted cursor-pointer`}
                   >
                     <option value="">
                       {loadingProvinces
                         ? 'Đang tải danh sách tỉnh thành...'
-                        : '-- Chọn Tỉnh / Thành phố --'}
+                        : 'Chọn Tỉnh / Thành phố'}
                     </option>
                     {provinces.map((prov) => (
                       <option key={prov.code} value={prov.code}>
@@ -459,29 +465,29 @@ const AddressModal = ({
                         </option>
                       )}
                   </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted">
                     {loadingProvinces ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-700" />
                     ) : (
                       <ChevronDown className="w-4 h-4" />
                     )}
                   </div>
                 </div>
                 {errors.province && (
-                  <p className="text-xs text-red-500 flex items-center gap-1 mt-1">
-                    <AlertCircle className="w-3 h-3" />
+                  <p className="text-xs text-status-danger-text flex items-center gap-1 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     {errors.province}
                   </p>
                 )}
               </div>
 
-              {/* Cấp 2: Dropdown Quận / Huyện (nằm giữa Tỉnh/Thành phố và Phường/Xã) */}
+              {/* Cấp 2: Quận / Huyện */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="modal-district"
-                  className="block text-xs font-semibold text-slate-600"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  Quận / Huyện <span className="text-red-500">*</span>
+                  Quận / Huyện <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -489,18 +495,18 @@ const AddressModal = ({
                     value={selectedDistrictCode}
                     onChange={handleDistrictChange}
                     disabled={!selectedProvinceName || loadingDistricts || isSubmitting}
-                    className={`w-full appearance-none bg-white border rounded-xl px-3.5 py-2.5 pr-10 text-sm text-slate-800 focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full appearance-none bg-surface-card border rounded-xl px-3.5 h-11 pr-10 text-base sm:text-sm text-ink focus:outline-none focus:ring-2 transition-all duration-200 ${
                       errors.district
-                        ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
-                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-100'
-                    } disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer`}
+                        ? 'border-status-danger focus:border-status-danger focus:ring-status-danger-bg'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-100'
+                    } disabled:bg-canvas disabled:text-ink-muted disabled:cursor-not-allowed cursor-pointer`}
                   >
                     <option value="">
                       {!selectedProvinceName
                         ? 'Vui lòng chọn Tỉnh / Thành phố trước'
                         : loadingDistricts
                         ? 'Đang tải danh sách Quận / Huyện...'
-                        : '-- Chọn Quận / Huyện --'}
+                        : 'Chọn Quận / Huyện'}
                     </option>
                     {districts.map((d) => (
                       <option key={d.code} value={d.code}>
@@ -514,29 +520,29 @@ const AddressModal = ({
                         </option>
                       )}
                   </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted">
                     {loadingDistricts ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-700" />
                     ) : (
                       <ChevronDown className="w-4 h-4" />
                     )}
                   </div>
                 </div>
                 {errors.district && (
-                  <p className="text-xs text-red-500 flex items-center gap-1 mt-1">
-                    <AlertCircle className="w-3 h-3" />
+                  <p className="text-xs text-status-danger-text flex items-center gap-1 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     {errors.district}
                   </p>
                 )}
               </div>
 
-              {/* Cấp 3: Dropdown Phường / Xã */}
+              {/* Cấp 3: Phường / Xã */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="modal-ward"
-                  className="block text-xs font-semibold text-slate-600"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  Phường / Xã <span className="text-red-500">*</span>
+                  Phường / Xã <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <select
@@ -544,18 +550,18 @@ const AddressModal = ({
                     value={selectedWardCode || selectedWardName}
                     onChange={handleWardChange}
                     disabled={!selectedDistrictName || loadingWards || isSubmitting}
-                    className={`w-full appearance-none bg-white border rounded-xl px-3.5 py-2.5 pr-10 text-sm text-slate-800 focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full appearance-none bg-surface-card border rounded-xl px-3.5 h-11 pr-10 text-base sm:text-sm text-ink focus:outline-none focus:ring-2 transition-all duration-200 ${
                       errors.ward
-                        ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
-                        : 'border-slate-200 focus:border-blue-600 focus:ring-blue-100'
-                    } disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer`}
+                        ? 'border-status-danger focus:border-status-danger focus:ring-status-danger-bg'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-100'
+                    } disabled:bg-canvas disabled:text-ink-muted disabled:cursor-not-allowed cursor-pointer`}
                   >
                     <option value="">
                       {!selectedDistrictName
                         ? 'Vui lòng chọn Quận / Huyện trước'
                         : loadingWards
                         ? 'Đang tải danh sách Phường / Xã...'
-                        : '-- Chọn Phường / Xã --'}
+                        : 'Chọn Phường / Xã'}
                     </option>
                     {wards.map((w) => (
                       <option key={w.code} value={w.code}>
@@ -572,29 +578,29 @@ const AddressModal = ({
                         </option>
                       )}
                   </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-400">
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted">
                     {loadingWards ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-700" />
                     ) : (
                       <ChevronDown className="w-4 h-4" />
                     )}
                   </div>
                 </div>
                 {errors.ward && (
-                  <p className="text-xs text-red-500 flex items-center gap-1 mt-1">
-                    <AlertCircle className="w-3 h-3" />
+                  <p className="text-xs text-status-danger-text flex items-center gap-1 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     {errors.ward}
                   </p>
                 )}
               </div>
 
-              {/* Input "Địa chỉ cụ thể" (Số nhà, tên đường) */}
+              {/* Input Địa chỉ cụ thể */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="modal-specific-address"
-                  className="block text-xs font-semibold text-slate-600"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  Địa chỉ cụ thể (Số nhà, tên đường) <span className="text-red-500">*</span>
+                  Địa chỉ cụ thể (Số nhà, tên đường) <span className="text-status-danger">*</span>
                 </label>
                 <input
                   id="modal-specific-address"
@@ -607,16 +613,16 @@ const AddressModal = ({
                     }
                   }}
                   disabled={isSubmitting}
-                  placeholder="Ví dụ: 123 Đường Lê Lợi, Tòa nhà Bitexco..."
-                  className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all ${
+                  placeholder="Ví dụ: 128 Nguyễn Trãi, Tòa nhà A..."
+                  className={`w-full bg-surface-card border rounded-xl px-3.5 h-11 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 transition-all duration-200 ${
                     errors.specificAddress
-                      ? 'border-red-400 focus:border-red-500 focus:ring-red-100'
-                      : 'border-slate-200 focus:border-blue-600 focus:ring-blue-100'
-                  } disabled:bg-slate-50 disabled:text-slate-400`}
+                      ? 'border-status-danger focus:border-status-danger focus:ring-status-danger-bg'
+                      : 'border-line focus:border-brand-600 focus:ring-brand-100'
+                  } disabled:bg-canvas disabled:text-ink-muted`}
                 />
                 {errors.specificAddress && (
-                  <p className="text-xs text-red-500 flex items-center gap-1 mt-1">
-                    <AlertCircle className="w-3 h-3" />
+                  <p className="text-xs text-status-danger-text flex items-center gap-1 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     {errors.specificAddress}
                   </p>
                 )}
@@ -625,18 +631,15 @@ const AddressModal = ({
 
             {/* ── KHỐI 2: Loại địa chỉ & Thiết lập mặc định ── */}
             <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-indigo-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Thông tin gợi nhớ
-                </h3>
-              </div>
+              <h3 className="font-display text-sm font-bold text-ink">
+                Nhãn gợi nhớ &amp; mặc định
+              </h3>
 
               {/* Loại địa chỉ với Chip nhanh */}
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <label
                   htmlFor="modal-address-type"
-                  className="block text-xs font-semibold text-slate-600"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
                   Tên gợi nhớ / Loại địa chỉ
                 </label>
@@ -649,16 +652,18 @@ const AddressModal = ({
                         type="button"
                         onClick={() => setAddressType(tag)}
                         disabled={isSubmitting}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold border transition-all duration-200 cursor-pointer ${
                           isSelected
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 active:bg-slate-300'
+                            ? 'bg-brand-700 text-white border-brand-700 shadow-xs'
+                            : 'bg-canvas text-ink-secondary border-line hover:border-brand-300 hover:text-brand-700'
                         } disabled:opacity-50`}
                       >
-                        {tag === 'Nhà riêng' && <Home className="w-3.5 h-3.5" />}
-                        {tag === 'Cơ quan' && <Building2 className="w-3.5 h-3.5" />}
-                        {tag === 'Văn phòng' && <Building2 className="w-3.5 h-3.5" />}
-                        {tag === 'Chung cư' && <Home className="w-3.5 h-3.5" />}
+                        {(tag === 'Nhà riêng' || tag === 'Chung cư') && (
+                          <Home className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        {(tag === 'Cơ quan' || tag === 'Văn phòng') && (
+                          <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
                         <span>{tag}</span>
                       </button>
                     );
@@ -670,41 +675,41 @@ const AddressModal = ({
                   value={addressType}
                   onChange={(e) => setAddressType(e.target.value)}
                   disabled={isSubmitting}
-                  placeholder="Hoặc tự nhập tên (VD: Quê nội, Cửa hàng 2...)"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all disabled:bg-slate-50 mt-1"
+                  placeholder="Hoặc tự nhập tên (VD: Nhà bố mẹ, Cửa hàng...)"
+                  className="w-full bg-surface-card border border-line rounded-xl px-3.5 h-11 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100 transition-all duration-200 disabled:bg-canvas"
                 />
               </div>
 
               {/* Checkbox Đặt làm mặc định */}
-              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors select-none">
+              <label className="flex items-start gap-3 p-3.5 rounded-xl border border-line bg-canvas hover:border-line-strong cursor-pointer transition-colors select-none">
                 <input
                   type="checkbox"
                   checked={isDefault}
                   onChange={(e) => setIsDefault(e.target.checked)}
                   disabled={isSubmitting || (isEdit && initialData?.LaMacDinh)}
-                  className="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                  className="mt-0.5 w-4 h-4 accent-brand-700 rounded border-line-strong cursor-pointer"
                 />
-                <div className="text-xs">
-                  <span className="font-semibold text-slate-800 block">
+                <div className="text-xs leading-relaxed">
+                  <span className="font-semibold text-ink block">
                     Đặt làm địa chỉ nhận hàng mặc định
                   </span>
-                  <span className="text-slate-500 mt-0.5 block">
+                  <span className="text-ink-muted mt-0.5 block">
                     {isEdit && initialData?.LaMacDinh
-                      ? 'Đây đang là địa chỉ mặc định của bạn'
-                      : 'Hệ thống sẽ tự động ưu tiên địa chỉ này khi bạn đặt hàng'}
+                      ? 'Địa chỉ này hiện đang là địa chỉ mặc định của bạn.'
+                      : 'Tự động chọn địa chỉ này khi bạn đặt hàng tại SmartZone.'}
                   </span>
                 </div>
               </label>
             </div>
           </form>
 
-          {/* ── Footer Nút Bấm Thao tác (kèm border-t) ── */}
-          <div className="p-5 sm:p-6 border-t border-slate-200 bg-slate-50/60 flex items-center justify-end gap-3 shrink-0">
+          {/* ── Footer Nút Bấm Thao tác ── */}
+          <div className="px-5 sm:px-6 py-4 border-t border-line bg-canvas flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+              className="h-11 px-4 text-sm font-semibold text-ink-secondary hover:text-ink hover:bg-surface-card border border-line rounded-xl transition-all duration-200 cursor-pointer disabled:opacity-50"
             >
               Hủy bỏ
             </button>
@@ -712,7 +717,7 @@ const AddressModal = ({
               type="submit"
               form="address-modal-form"
               disabled={isSubmitting}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-500/20 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold rounded-xl shadow-sm transition-all duration-200 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>

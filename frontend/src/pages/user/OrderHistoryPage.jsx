@@ -2,6 +2,43 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import {
+  Receipt,
+  CreditCard,
+  Clock,
+  Package,
+  Truck,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  RotateCcw,
+  Copy,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Star,
+  Send,
+  Landmark,
+  QrCode,
+  Trash2,
+  Wallet,
+  MapPin,
+  ShoppingBag,
+  Smartphone,
+  Store,
+  ArrowRight,
+  Inbox,
+  History,
+  Loader2,
+  X,
+  BadgeCheck,
+  PackageCheck,
+  AlertCircle,
+  FileText,
+} from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
@@ -12,27 +49,27 @@ import { notifyOrderStatusChanged, subscribeOrderStatusChanges } from '../../uti
 const getOrderItemImage = (item) =>
   item?.AnhHienThi || item?.AnhBienThe || item?.AnhSnapshot || item?.Anh || '';
 
-/* ─── Tabs Trạng Thái Đơn Hàng ────────────────────────────────────────────── */
+/* ─── 7 Tabs Trạng Thái Đơn Hàng (1 Hàng Ngang flex-nowrap) ──────────────── */
 const ORDER_TABS = [
-  { id: 'ALL',        label: 'Tất cả',         icon: 'receipt_long' },
-  { id: 'UNPAID',     label: 'Chờ thanh toán', icon: 'credit_card' },
-  { id: 'PENDING',    label: 'Chờ xác nhận',   icon: 'schedule' },
-  { id: 'PROCESSING', label: 'Đang xử lý',     icon: 'inventory_2' },
-  { id: 'SHIPPING',   label: 'Đang giao',      icon: 'local_shipping' },
-  { id: 'DELIVERED',  label: 'Hoàn thành',     icon: 'task_alt' },
-  { id: 'CANCELLED',  label: 'Đã hủy',         icon: 'cancel' },
+  { id: 'ALL', label: 'Tất cả', icon: Receipt },
+  { id: 'UNPAID', label: 'Chờ thanh toán', icon: CreditCard },
+  { id: 'PENDING', label: 'Chờ xác nhận', icon: Clock },
+  { id: 'PROCESSING', label: 'Đang xử lý', icon: Package },
+  { id: 'SHIPPING', label: 'Đang giao', icon: Truck },
+  { id: 'DELIVERED', label: 'Hoàn thành', icon: CheckCircle2 },
+  { id: 'CANCELLED', label: 'Đã hủy', icon: XCircle },
 ];
 
 /* ─── 5 Bước Stepper Timeline Theo TrangThaiDonHang ──────────────────────── */
 const TIMELINE_STEPS = [
-  { step: 1, label: 'Đặt hàng',       subLabel: 'Đã tạo đơn',      icon: 'receipt_long' },
-  { step: 2, label: 'Đã xác nhận',    subLabel: 'Đã duyệt đơn',    icon: 'verified' },
-  { step: 3, label: 'Đang đóng gói',  subLabel: 'Kho xử lý',       icon: 'inventory_2' },
-  { step: 4, label: 'Đang giao hàng', subLabel: 'Đang vận chuyển', icon: 'local_shipping' },
-  { step: 5, label: 'Hoàn tất',       subLabel: 'Giao thành công', icon: 'task_alt' },
+  { step: 1, label: 'Đặt hàng', subLabel: 'Đã tạo đơn', icon: Receipt },
+  { step: 2, label: 'Đã xác nhận', subLabel: 'Đã duyệt đơn', icon: BadgeCheck },
+  { step: 3, label: 'Đang đóng gói', subLabel: 'Kho xử lý', icon: Package },
+  { step: 4, label: 'Đang giao hàng', subLabel: 'Đang vận chuyển', icon: Truck },
+  { step: 5, label: 'Hoàn tất', subLabel: 'Giao thành công', icon: CheckCircle2 },
 ];
 
-const MAX_QR_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_QR_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 const ORDERS_PER_PAGE = 5;
 
 const getVisiblePageNumbers = (currentPage, totalPages) => {
@@ -43,7 +80,15 @@ const getVisiblePageNumbers = (currentPage, totalPages) => {
     return [1, 2, 3, 4, 5, 'ellipsis-end', totalPages];
   }
   if (currentPage >= totalPages - 3) {
-    return [1, 'ellipsis-start', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+    return [
+      1,
+      'ellipsis-start',
+      totalPages - 4,
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ];
   }
   return [1, 'ellipsis-start', currentPage - 1, currentPage, currentPage + 1, 'ellipsis-end', totalPages];
 };
@@ -77,11 +122,8 @@ const POPULAR_VIETNAM_BANKS = [
 ];
 
 /* ─── Status Helpers ─────────────────────────────────────────────────────── */
-const isOrderWaitingPayment = (status) =>
-  ['Chờ thanh toán', 'ChoThanhToan'].includes(status);
+const isOrderWaitingPayment = (status) => ['Chờ thanh toán', 'ChoThanhToan'].includes(status);
 
-// CHỈ trạng thái ChoXacNhan mới được phép hiển thị nút Hủy đơn
-// (ChoThanhToan được xử lý bởi cron job tự động hủy sau 30 phút; từ DaXacNhan trở đi khóa hoàn toàn)
 const isOrderCancellable = (status) =>
   ['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status);
 
@@ -105,32 +147,36 @@ const isOrderCancelled = (status) =>
   ['Đã hủy', 'DaHuy'].includes(status) || isOrderFailedDelivery(status);
 
 const getTabKeyForStatus = (status) => {
-  if (['Chờ thanh toán', 'ChoThanhToan'].includes(status)) {
-    return 'UNPAID';
-  }
-  if (['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status)) {
-    return 'PENDING';
-  }
-  if ([
-    'Đang xử lý',
-    'DangXuLy',
-    'DaXacNhan',
-    'Đã xác nhận',
-    'DangDongGoi',
-    'Đang đóng gói',
-    'ChoGiaoHang',
-    'Chờ giao hàng',
-    'Chờ Shipper nhận',
-  ].includes(status)) {
+  if (['Chờ thanh toán', 'ChoThanhToan'].includes(status)) return 'UNPAID';
+  if (['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status)) return 'PENDING';
+  if (
+    [
+      'Đang xử lý',
+      'DangXuLy',
+      'DaXacNhan',
+      'Đã xác nhận',
+      'DangDongGoi',
+      'Đang đóng gói',
+      'ChoGiaoHang',
+      'Chờ giao hàng',
+      'Chờ Shipper nhận',
+    ].includes(status)
+  ) {
     return 'PROCESSING';
   }
-  if (['Đang giao', 'DangGiao', 'Đang giao hàng'].includes(status)) {
-    return 'SHIPPING';
-  }
-  if (['Đã giao', 'DaGiao', 'Đã hoàn thành', 'HoanTat'].includes(status)) {
-    return 'DELIVERED';
-  }
-  if (['Đã hủy', 'DaHuy', 'GiaoThatBai', 'Giao thất bại', 'Hoàn hàng', 'DaHoanTien', 'Đã hoàn tiền'].includes(status)) {
+  if (['Đang giao', 'DangGiao', 'Đang giao hàng'].includes(status)) return 'SHIPPING';
+  if (['Đã giao', 'DaGiao', 'Đã hoàn thành', 'HoanTat'].includes(status)) return 'DELIVERED';
+  if (
+    [
+      'Đã hủy',
+      'DaHuy',
+      'GiaoThatBai',
+      'Giao thất bại',
+      'Hoàn hàng',
+      'DaHoanTien',
+      'Đã hoàn tiền',
+    ].includes(status)
+  ) {
     return 'CANCELLED';
   }
   return 'ALL';
@@ -192,7 +238,7 @@ const getTimelineProgress = (status) => {
       step: 3,
       isCancelled: false,
       isCompleted: false,
-      hint: 'Kho đã đóng gói xong — đang chờ nhân viên giao hàng (Shipper) nhận đơn',
+      hint: 'Kho đã đóng gói xong — đang chờ nhân viên giao hàng nhận đơn',
     };
   }
   if (['DangGiao', 'Đang giao', 'Đang giao hàng'].includes(status)) {
@@ -226,18 +272,16 @@ const getStatusInfo = (status) => {
     case 'ChoXacNhan':
     case 'ChoDuyet':
       return {
-        label: 'CHỜ XÁC NHẬN',
-        icon: 'schedule',
-        badgeClass: 'bg-amber-500/10 text-amber-600 border border-amber-500/20',
-        dotClass: 'bg-amber-500 animate-pulse',
+        label: 'Chờ xác nhận',
+        Icon: Clock,
+        badgeClass: 'bg-status-warning-bg text-status-warning-text border-status-warning-border',
       };
     case 'Chờ thanh toán':
     case 'ChoThanhToan':
       return {
         label: 'Chờ thanh toán',
-        icon: 'credit_card',
-        badgeClass: 'bg-orange-500/15 text-orange-700 border border-orange-500/30',
-        dotClass: 'bg-orange-500 animate-pulse',
+        Icon: CreditCard,
+        badgeClass: 'bg-accent-50 text-accent-700 border-accent-200',
       };
     case 'DaXacNhan':
     case 'Đã xác nhận':
@@ -246,104 +290,96 @@ const getStatusInfo = (status) => {
     case 'Đang xử lý':
     case 'DangXuLy':
       return {
-        label: 'ĐANG XỬ LÝ',
-        icon: 'inventory_2',
-        badgeClass: 'bg-sky-500/10 text-sky-600 border border-sky-500/20',
-        dotClass: 'bg-sky-500 animate-pulse',
+        label: 'Đang xử lý',
+        Icon: Package,
+        badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
       };
     case 'ChoGiaoHang':
     case 'Chờ giao hàng':
     case 'Chờ Shipper nhận':
       return {
-        label: 'CHỜ GIAO HÀNG',
-        icon: 'package_2',
-        badgeClass: 'bg-indigo-500/10 text-indigo-700 border border-indigo-500/25',
-        dotClass: 'bg-indigo-500 animate-pulse',
+        label: 'Chờ giao hàng',
+        Icon: PackageCheck,
+        badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
       };
     case 'Đang giao':
     case 'DangGiao':
     case 'Đang giao hàng':
       return {
-        label: 'ĐANG GIAO HÀNG',
-        icon: 'local_shipping',
-        badgeClass: 'bg-primary-container/10 text-primary border border-primary/20',
-        dotClass: 'bg-primary animate-pulse',
+        label: 'Đang giao hàng',
+        Icon: Truck,
+        badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
       };
     case 'Đã giao':
     case 'DaGiao':
     case 'Đã hoàn thành':
     case 'HoanTat':
       return {
-        label: 'HOÀN TẤT',
-        icon: 'task_alt',
-        badgeClass: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20',
-        dotClass: 'bg-emerald-500',
+        label: 'Hoàn thành',
+        Icon: CheckCircle2,
+        badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
       };
     case 'GiaoThatBai':
     case 'Giao thất bại':
     case 'Hoàn hàng':
       return {
-        label: 'GIAO THẤT BẠI',
-        icon: 'assignment_return',
-        badgeClass: 'bg-rose-500/15 text-rose-700 border border-rose-500/30',
-        dotClass: 'bg-rose-500',
+        label: 'Giao thất bại',
+        Icon: RotateCcw,
+        badgeClass: 'bg-status-danger-bg text-status-danger-text border-status-danger-border',
       };
     case 'DaHoanTien':
     case 'Đã hoàn tiền':
       return {
-        label: 'ĐÃ HOÀN TIỀN',
-        icon: 'currency_exchange',
-        badgeClass: 'bg-teal-500/10 text-teal-700 border border-teal-500/25',
-        dotClass: 'bg-teal-500',
+        label: 'Đã hoàn tiền',
+        Icon: Wallet,
+        badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
       };
     case 'Đã hủy':
     case 'DaHuy':
       return {
-        label: 'ĐÃ HỦY',
-        icon: 'cancel',
-        badgeClass: 'bg-error-container/20 text-error border border-error/20',
-        dotClass: 'bg-error',
+        label: 'Đã hủy',
+        Icon: XCircle,
+        badgeClass: 'bg-status-danger-bg text-status-danger-text border-status-danger-border',
       };
     default:
       return {
-        label: status || 'CHỜ CẬP NHẬT',
-        icon: 'receipt_long',
-        badgeClass: 'bg-surface-container text-on-surface-variant border border-outline/20',
-        dotClass: 'bg-outline',
+        label: status || 'Chờ cập nhật',
+        Icon: Receipt,
+        badgeClass: 'bg-surface-subtle text-ink-secondary border-line',
       };
   }
 };
 
 /* ─── OrderTimelineStepper (5 Bước Trực Quan) ────────────────────────────── */
 const OrderTimelineStepper = ({ status }) => {
-  const { step: currentStep, isCancelled, isFailedDelivery, isCompleted, hint } = getTimelineProgress(status);
-  const progressPercent = isCancelled ? 0 : Math.min(100, Math.max(0, ((currentStep - 1) / 4) * 100));
+  const { step: currentStep, isCancelled, isFailedDelivery, isCompleted, hint } =
+    getTimelineProgress(status);
+  const progressPercent = isCancelled
+    ? 0
+    : Math.min(100, Math.max(0, ((currentStep - 1) / 4) * 100));
 
   return (
-    <div className="rounded-2xl border border-surface-container bg-surface-container-low/70 p-4 sm:p-5">
-      {/* Top Status Hint */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+    <div className="rounded-xl bg-canvas p-4 sm:p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div className="flex items-center gap-2">
           <span
-            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+            className={`w-2 h-2 rounded-full shrink-0 ${
               isCancelled
-                ? 'bg-error'
+                ? 'bg-status-danger'
                 : isCompleted
-                ? 'bg-emerald-500'
-                : 'bg-primary animate-pulse'
+                ? 'bg-status-success'
+                : 'bg-brand-600'
             }`}
           />
-          <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
-            Tiến trình đơn hàng
-          </span>
+          <span className="font-display text-xs font-bold text-ink">Tiến trình đơn hàng</span>
         </div>
         <p
           className={`text-xs font-medium ${
             isCancelled
-              ? 'text-error'
+              ? 'text-status-danger-text'
               : isCompleted
-              ? 'text-emerald-700'
-              : 'text-primary'
+              ? 'text-status-success-text'
+              : 'text-brand-700'
           }`}
         >
           {hint}
@@ -351,17 +387,19 @@ const OrderTimelineStepper = ({ status }) => {
       </div>
 
       {isCancelled ? (
-        <div className="flex items-center gap-3 p-3.5 rounded-xl bg-error-container/20 border border-error/20 text-error">
-          <div className="w-9 h-9 rounded-full bg-error text-on-error flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-lg leading-none">
-              {isFailedDelivery ? 'assignment_return' : 'cancel'}
-            </span>
+        <div className="flex items-center gap-3 p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text">
+          <div className="w-9 h-9 rounded-xl bg-status-danger text-white flex items-center justify-center shrink-0">
+            {isFailedDelivery ? (
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <XCircle className="w-4 h-4" aria-hidden="true" />
+            )}
           </div>
           <div>
             <p className="text-sm font-bold">
               {isFailedDelivery ? 'Giao hàng thất bại / Hoàn hàng' : 'Đơn hàng đã hủy'}
             </p>
-            <p className="text-xs opacity-90">
+            <p className="text-xs opacity-90 mt-0.5">
               {isFailedDelivery
                 ? 'Shipper không thể giao kiện hàng thành công; đơn hàng được hoàn về kho.'
                 : 'Đơn hàng đã dừng xử lý tại bước đặt hàng.'}
@@ -371,15 +409,14 @@ const OrderTimelineStepper = ({ status }) => {
       ) : (
         <>
           {/* Desktop / Tablet Horizontal 5-Step Stepper */}
-          <div className="hidden sm:block relative pt-1 pb-1">
-            {/* Connector Track */}
+          <div className="hidden sm:block relative pt-1">
             <div
-              className="absolute top-6 left-[10%] right-[10%] h-1 bg-surface-container-highest rounded-full overflow-hidden"
+              className="absolute top-5 left-[10%] right-[10%] h-0.5 bg-line rounded-full overflow-hidden"
               aria-hidden="true"
             >
               <div
                 className={`h-full rounded-full transition-all duration-500 ease-out ${
-                  isCompleted ? 'bg-emerald-500' : 'bg-gradient-to-r from-primary to-primary-container'
+                  isCompleted ? 'bg-status-success' : 'bg-brand-700'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
@@ -389,47 +426,43 @@ const OrderTimelineStepper = ({ status }) => {
               {TIMELINE_STEPS.map((item) => {
                 const isDone = item.step < currentStep || (currentStep === 5 && item.step === 5);
                 const isCurrent = item.step === currentStep && currentStep < 5;
+                const StepIcon = item.icon;
 
                 return (
                   <div key={item.step} className="flex flex-col items-center text-center">
                     <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                         isDone
                           ? isCompleted
-                            ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                            : 'bg-primary text-on-primary shadow-sm shadow-primary/25'
+                            ? 'bg-status-success-strong text-white'
+                            : 'bg-brand-700 text-white'
                           : isCurrent
-                          ? 'bg-primary text-on-primary ring-4 ring-primary/20 shadow-md scale-110'
-                          : 'bg-surface-container-lowest text-outline border-2 border-outline-variant/60'
+                          ? 'bg-brand-700 text-white ring-4 ring-brand-100'
+                          : 'bg-surface-card text-ink-subtle border border-line-strong'
                       }`}
                     >
-                      <span
-                        className="material-symbols-outlined text-lg leading-none"
-                        style={{ fontVariationSettings: isDone || isCurrent ? "'FILL' 1" : "'FILL' 0" }}
-                      >
-                        {isDone && item.step < 5 ? 'check' : item.icon}
-                      </span>
+                      {isDone && item.step < 5 ? (
+                        <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />
+                      ) : (
+                        <StepIcon className="w-4 h-4" aria-hidden="true" />
+                      )}
                     </div>
 
                     <span
-                      className={`mt-2.5 text-xs font-bold leading-tight ${
+                      className={`mt-2 text-xs font-bold leading-tight ${
                         isDone
                           ? isCompleted
-                            ? 'text-emerald-700'
-                            : 'text-on-surface'
+                            ? 'text-status-success-text'
+                            : 'text-ink'
                           : isCurrent
-                          ? 'text-primary'
-                          : 'text-outline'
+                          ? 'text-brand-700'
+                          : 'text-ink-subtle'
                       }`}
                     >
-                      {item.step}. {item.label}
+                      {item.label}
                     </span>
 
-                    <span
-                      className={`mt-0.5 text-[11px] leading-tight ${
-                        isCurrent ? 'text-primary font-semibold' : 'text-on-surface-variant/80'
-                      }`}
-                    >
+                    <span className="mt-0.5 text-[11px] leading-tight text-ink-muted">
                       {item.subLabel}
                     </span>
                   </div>
@@ -444,17 +477,18 @@ const OrderTimelineStepper = ({ status }) => {
               const isDone = item.step < currentStep || (currentStep === 5 && item.step === 5);
               const isCurrent = item.step === currentStep && currentStep < 5;
               const isLast = idx === TIMELINE_STEPS.length - 1;
+              const StepIcon = item.icon;
 
               return (
                 <div key={item.step} className="flex items-start gap-3 relative">
                   {!isLast && (
                     <div
-                      className={`absolute left-4 top-9 bottom-[-12px] w-0.5 ${
+                      className={`absolute left-4 top-8 bottom-[-12px] w-0.5 ${
                         item.step < currentStep
                           ? isCompleted
-                            ? 'bg-emerald-500'
-                            : 'bg-primary'
-                          : 'bg-surface-container-highest'
+                            ? 'bg-status-success'
+                            : 'bg-brand-700'
+                          : 'bg-line'
                       }`}
                       aria-hidden="true"
                     />
@@ -463,26 +497,28 @@ const OrderTimelineStepper = ({ status }) => {
                     className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 relative z-10 ${
                       isDone
                         ? isCompleted
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-primary text-on-primary'
+                          ? 'bg-status-success-strong text-white'
+                          : 'bg-brand-700 text-white'
                         : isCurrent
-                        ? 'bg-primary text-on-primary ring-4 ring-primary/20'
-                        : 'bg-surface-container-lowest text-outline border border-outline-variant'
+                        ? 'bg-brand-700 text-white ring-4 ring-brand-100'
+                        : 'bg-surface-card text-ink-subtle border border-line-strong'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-base leading-none">
-                      {isDone && item.step < 5 ? 'check' : item.icon}
-                    </span>
+                    {isDone && item.step < 5 ? (
+                      <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                    ) : (
+                      <StepIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
                   </div>
                   <div className="pt-0.5">
                     <p
                       className={`text-xs font-bold ${
-                        isCurrent ? 'text-primary' : isDone ? 'text-on-surface' : 'text-outline'
+                        isCurrent ? 'text-brand-700' : isDone ? 'text-ink' : 'text-ink-subtle'
                       }`}
                     >
-                      {item.step}. {item.label}
+                      {item.label}
                     </p>
-                    <p className="text-[11px] text-on-surface-variant">{item.subLabel}</p>
+                    <p className="text-[11px] text-ink-muted">{item.subLabel}</p>
                   </div>
                 </div>
               );
@@ -553,60 +589,64 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-md animate-fade-in">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Đánh giá đơn hàng"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/50 animate-backdrop-in"
+      onClick={() => !isSubmitting && onClose()}
+    >
       <div
-        className="relative w-full max-w-lg bg-surface-container-lowest border border-surface-container rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+        className="relative w-full max-w-lg bg-surface-card border border-line rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-surface-container">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line shrink-0">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary-container bg-tertiary-fixed/40 px-2.5 py-0.5 rounded-full mb-1">
-              <span className="material-symbols-outlined text-xs leading-none" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-              Đánh giá đơn hàng #{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
-            </span>
-            <h3 className="font-title-card text-title-card font-bold text-on-surface">Chia sẻ trải nghiệm của bạn</h3>
+            <p className="font-mono text-xs font-bold text-accent-700">
+              Đơn hàng #{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
+            </p>
+            <h3 className="font-display text-base font-bold text-ink mt-0.5">
+              Chia sẻ trải nghiệm mua sắm
+            </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors"
+            aria-label="Đóng"
+            className="w-9 h-9 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg leading-none">close</span>
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
-          {/* Products */}
-          <div className="bg-surface-container-low rounded-2xl p-3 space-y-2">
-            <p className="font-label-spec text-label-spec text-on-surface-variant font-semibold uppercase">
-              Sản phẩm trong đơn:
-            </p>
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <div className="bg-canvas rounded-xl p-3.5 space-y-2.5">
+            <p className="text-xs font-semibold text-ink-muted">Sản phẩm trong đơn</p>
             {items.map((item, idx) => {
               const itemImg = getOrderItemImage(item);
               return (
                 <div key={idx} className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-surface-container-lowest border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
+                  <div className="w-12 h-12 rounded-xl bg-surface-card border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center p-1">
                     {itemImg ? (
                       <img
                         src={itemImg}
                         alt={item.TenSanPham || 'Sản phẩm'}
                         className="w-full h-full object-contain"
-                        onError={(e) => { e.target.style.display = 'none'; }}
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                        }}
                       />
                     ) : (
-                      <span className="material-symbols-outlined text-outline text-lg">phone_iphone</span>
+                      <Smartphone className="w-5 h-5 text-line-strong" aria-hidden="true" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-body-md text-body-md font-semibold text-on-surface truncate">
-                      {item.TenSanPham}
-                    </p>
-                    <p className="text-xs text-on-surface-variant mt-0.5">
-                      <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{item.MauSac || 'N/A'}</span>
-                      <span className="mx-1 text-outline">·</span>
-                      <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{item.DungLuong || 'N/A'}</span>
+                    <p className="text-sm font-bold text-ink truncate">{item.TenSanPham}</p>
+                    <p className="text-xs text-ink-muted mt-0.5">
+                      Màu: <span className="font-medium text-ink">{item.MauSac || 'Mặc định'}</span>
+                      <span className="mx-1">·</span>
+                      {item.DungLuong || 'Tiêu chuẩn'}
                     </p>
                   </div>
                 </div>
@@ -614,12 +654,9 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
             })}
           </div>
 
-          {/* Star Rating */}
-          <div className="text-center py-2 space-y-2">
-            <p className="font-label-spec text-label-spec uppercase tracking-wider text-outline font-semibold">
-              Mức độ hài lòng
-            </p>
-            <div className="flex items-center justify-center gap-2">
+          <div className="text-center space-y-2">
+            <p className="text-xs font-semibold text-ink-muted">Mức độ hài lòng</p>
+            <div className="flex items-center justify-center gap-1.5">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
@@ -627,32 +664,28 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
                   onClick={() => setSelectedRating(star)}
                   onMouseEnter={() => setHoverRating(star)}
                   onMouseLeave={() => setHoverRating(0)}
-                  className="p-1 focus:outline-none transition-transform hover:scale-125 active:scale-95 text-3xl"
+                  aria-label={`${star} sao`}
+                  className="p-1.5 transition-transform hover:scale-110 cursor-pointer"
                 >
-                  <span
-                    className={`material-symbols-outlined leading-none ${
+                  <Star
+                    className={`w-7 h-7 ${
                       star <= currentDisplayRating
-                        ? 'text-tertiary-container'
-                        : 'text-outline/40 hover:text-outline'
+                        ? 'text-status-warning fill-status-warning'
+                        : 'text-line-strong'
                     }`}
-                    style={{ fontVariationSettings: star <= currentDisplayRating ? "'FILL' 1" : "'FILL' 0" }}
-                  >
-                    star
-                  </span>
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
             </div>
-            <p className="font-body-sm text-body-sm font-semibold text-tertiary-container h-5">
+            <p className="text-xs font-bold text-accent-700 h-4">
               {ratingDescriptions[currentDisplayRating]}
             </p>
           </div>
 
-          {/* Quick Tags */}
           <div className="space-y-2">
-            <p className="font-body-sm text-body-sm text-on-surface-variant font-medium">
-              Chọn nhanh điểm nổi bật:
-            </p>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-xs font-semibold text-ink-muted">Chọn nhanh điểm nổi bật</p>
+            <div className="flex flex-wrap gap-1.5">
               {quickTags.map((tag) => {
                 const isSel = selectedTags.includes(tag);
                 return (
@@ -660,13 +693,12 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
                     key={tag}
                     type="button"
                     onClick={() => toggleTag(tag)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
                       isSel
-                        ? 'bg-primary-container text-on-primary-container shadow-sm'
-                        : 'bg-surface-container-low text-on-surface hover:bg-surface-container'
+                        ? 'bg-brand-700 text-white border-brand-700'
+                        : 'bg-canvas text-ink-secondary border-line hover:border-brand-300'
                     }`}
                   >
-                    {isSel ? '✓ ' : '+ '}
                     {tag}
                   </button>
                 );
@@ -674,29 +706,27 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
             </div>
           </div>
 
-          {/* Comment */}
-          <div className="space-y-2">
-            <label className="font-body-sm text-body-sm text-on-surface-variant font-medium flex justify-between">
-              <span>Đánh giá chi tiết:</span>
-              <span className="font-label-spec text-label-spec text-outline">{comment.length}/500</span>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ink-muted flex justify-between">
+              <span>Đánh giá chi tiết</span>
+              <span className="tabular-nums text-ink-subtle">{comment.length}/500</span>
             </label>
             <textarea
               value={comment}
               onChange={(e) => setComment(e.target.value.slice(0, 500))}
               rows={3}
-              placeholder="Chia sẻ trải nghiệm sử dụng thực tế, tốc độ giao hàng, thái độ phục vụ..."
-              className="w-full border border-surface-container bg-surface-container-low rounded-xl p-3 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface-container-lowest transition-all resize-none"
+              placeholder="Chia sẻ trải nghiệm sử dụng thực tế, đóng gói, tốc độ giao hàng..."
+              className="w-full border border-line-strong bg-canvas focus:bg-surface-card rounded-xl p-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-colors resize-none"
             />
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="pt-4 border-t border-surface-container flex items-center justify-end gap-3">
+        <div className="px-6 py-4 border-t border-line bg-canvas/50 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors"
+            className="px-4 h-10 rounded-xl text-sm font-semibold text-ink-secondary bg-surface-card border border-line hover:bg-surface-subtle transition-colors cursor-pointer"
           >
             Đóng
           </button>
@@ -704,24 +734,25 @@ const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="px-6 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-primary bg-primary hover:bg-primary-container transition-all flex items-center gap-2 shadow-sm active:scale-95 disabled:opacity-50"
+            className="px-5 h-10 rounded-xl text-sm font-bold text-white bg-brand-700 hover:bg-brand-800 transition-colors inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? (
               <span>Đang gửi...</span>
             ) : (
               <>
-                <span className="material-symbols-outlined text-base leading-none">send</span>
+                <Send className="w-4 h-4" aria-hidden="true" />
                 <span>Gửi đánh giá</span>
               </>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
-/* ─── CancelOrderConfirmModal ────────────────────────────────────────────── */
+/* ─── CancelOrderConfirmModal (COD & Online VNPay/ZaloPay + VietQR) ──────── */
 const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelling }) => {
   const onlinePaid = useMemo(() => isOrderOnlinePaid(order), [order]);
   const [selectedReason, setSelectedReason] = useState(CANCEL_ONLINE_REASONS[0]);
@@ -729,7 +760,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
   const [tenNganHang, setTenNganHang] = useState('');
   const [soTaiKhoan, setSoTaiKhoan] = useState('');
   const [chuTaiKhoan, setChuTaiKhoan] = useState('');
-  const [qrImage, setQrImage] = useState(null); // { file, previewUrl, name, size }
+  const [qrImage, setQrImage] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
 
   const qrInputRef = useRef(null);
@@ -842,70 +873,77 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
     });
   };
 
-  // Trường hợp 1: Đơn COD hoặc chưa thanh toán -> Modal xác nhận hủy ngay (không yêu cầu hoàn tiền)
+  // Trường hợp 1: Đơn COD hoặc chưa thanh toán
   if (!onlinePaid) {
     return createPortal(
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-md animate-fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Xác nhận hủy đơn hàng"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/50 animate-backdrop-in"
         onClick={() => !isCancelling && onClose()}
       >
         <div
-          className="relative w-full max-w-md bg-surface-container-lowest border border-surface-container rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden"
+          className="relative w-full max-w-md bg-surface-card border border-line rounded-2xl p-6 shadow-modal overflow-hidden animate-modal-in"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header with Icon */}
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-error-container/30 border border-error/20 flex items-center justify-center shrink-0 text-error">
-              <span className="material-symbols-outlined text-2xl leading-none">warning</span>
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-status-danger-bg border border-status-danger-border flex items-center justify-center shrink-0 text-status-danger-strong">
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div className="flex-1">
-              <h3 className="font-title-card text-title-card font-bold text-on-surface">Xác nhận hủy đơn hàng</h3>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                Bạn có chắc chắn muốn hủy đơn hàng <strong className="text-on-surface font-mono">#{orderCode}</strong> không?
+            <div className="flex-1 min-w-0">
+              <h3 className="font-display text-base font-bold text-ink">Xác nhận hủy đơn hàng</h3>
+              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                Bạn có chắc chắn muốn hủy đơn hàng{' '}
+                <strong className="text-ink font-mono">#{orderCode}</strong> không?
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               disabled={isCancelling}
-              className="p-1.5 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors"
+              aria-label="Đóng"
+              className="w-8 h-8 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle flex items-center justify-center transition-colors cursor-pointer"
             >
-              <span className="material-symbols-outlined text-lg leading-none">close</span>
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Order Brief Info */}
-          <div className="mt-5 p-4 rounded-2xl bg-surface-container-low text-body-sm space-y-2">
-            <div className="flex justify-between text-on-surface-variant">
-              <span>Mã đơn hàng:</span>
-              <span className="font-bold text-on-surface font-mono">#{orderCode}</span>
+          <div className="mt-5 p-4 rounded-xl bg-canvas text-xs space-y-2">
+            <div className="flex justify-between text-ink-muted">
+              <span>Mã đơn hàng</span>
+              <span className="font-bold text-ink font-mono">#{orderCode}</span>
             </div>
-            <div className="flex justify-between text-on-surface-variant">
-              <span>Thanh toán:</span>
-              <span className="font-semibold text-on-surface">{order.PhuongThucThanhToan || 'COD'}</span>
+            <div className="flex justify-between text-ink-muted">
+              <span>Thanh toán</span>
+              <span className="font-semibold text-ink">{order.PhuongThucThanhToan || 'COD'}</span>
             </div>
-            <div className="flex justify-between text-on-surface-variant">
-              <span>Ngày đặt:</span>
-              <span className="text-on-surface">{formatDateTime(order.NgayMuaHang)}</span>
+            <div className="flex justify-between text-ink-muted">
+              <span>Ngày đặt</span>
+              <span className="text-ink tabular-nums">{formatDateTime(order.NgayMuaHang)}</span>
             </div>
-            <div className="flex justify-between text-on-surface-variant">
-              <span>Tổng thanh toán:</span>
-              <span className="font-bold text-primary">{formatVND(order.TongTien)}</span>
+            <div className="flex justify-between text-ink-muted pt-1.5 border-t border-line-subtle">
+              <span>Tổng thanh toán</span>
+              <span className="font-display font-bold text-accent-600 tabular-nums">
+                {formatVND(order.TongTien)}
+              </span>
             </div>
           </div>
 
-          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 text-xs flex items-center gap-2">
-            <span className="material-symbols-outlined text-base leading-none text-amber-600 shrink-0">inventory_2</span>
-            <span>Đơn hàng COD sẽ được hủy ngay lập tức. Tồn kho và voucher (nếu có) sẽ được tự động hoàn lại.</span>
+          <div className="mt-4 p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning-text text-xs flex items-start gap-2">
+            <Package className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Đơn hàng COD sẽ được hủy ngay lập tức. Tồn kho và voucher (nếu có) sẽ được tự động
+              hoàn lại.
+            </span>
           </div>
 
-          {/* Action Buttons */}
-          <div className="mt-6 flex items-center justify-end gap-3">
+          <div className="mt-6 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
               disabled={isCancelling}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-50"
+              className="px-4 h-10 rounded-xl text-sm font-semibold text-ink-secondary bg-surface-card border border-line hover:bg-surface-subtle transition-colors disabled:opacity-50 cursor-pointer"
             >
               Giữ lại đơn
             </button>
@@ -913,13 +951,16 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
               type="button"
               onClick={() => onConfirm(order.MaDonHang, { isOnlinePaid: false })}
               disabled={isCancelling}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-error bg-error hover:opacity-90 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50"
+              className="px-4 h-10 rounded-xl text-sm font-bold text-white bg-status-danger hover:bg-status-danger-strong transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isCancelling ? (
-                <span>Đang xử lý...</span>
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Đang xử lý...</span>
+                </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-base leading-none">cancel</span>
+                  <XCircle className="w-4 h-4" aria-hidden="true" />
                   <span>Xác nhận hủy đơn</span>
                 </>
               )}
@@ -931,7 +972,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
     );
   }
 
-  // Trường hợp 2: Đơn VNPay / ZaloPay ĐÃ THANH TOÁN -> Modal nhập Thông tin nhận tiền hoàn & Lý do hủy
+  // Trường hợp 2: Đơn VNPay / ZaloPay ĐÃ THANH TOÁN -> Modal nhập Thông tin nhận tiền hoàn & VietQR
   const gatewayName = String(order.PhuongThucThanhToan || '').toUpperCase().includes('ZALO')
     ? 'ZaloPay'
     : 'VNPay';
@@ -941,29 +982,28 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-online-modal-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/50 animate-backdrop-in"
       onClick={() => !isCancelling && onClose()}
     >
       <div
-        className="relative w-full max-w-xl bg-surface-container-lowest border border-surface-container rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="relative w-full max-w-xl bg-surface-card border border-line rounded-2xl shadow-modal overflow-hidden max-h-[92vh] flex flex-col animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-surface-container flex items-center justify-between bg-gradient-to-r from-rose-50 via-surface-container-lowest to-blue-50/40 shrink-0">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-error bg-error-container/25 border border-error/20 px-2.5 py-0.5 rounded-full">
-                <span className="material-symbols-outlined text-sm leading-none">cancel</span>
-                Đơn hàng #{orderCode}
+        <div className="px-6 py-4 border-b border-line flex items-center justify-between gap-3 bg-surface-card shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="inline-flex items-center gap-1 text-xs font-bold font-mono text-status-danger-text bg-status-danger-bg border border-status-danger-border px-2 py-0.5 rounded-full">
+                #{orderCode}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-blue-500/15 border border-blue-500/25 px-2.5 py-0.5 rounded-full">
-                <span className="material-symbols-outlined text-xs leading-none">verified</span>
-                Đã thanh toán qua {gatewayName}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-full">
+                <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Đã thanh toán qua {gatewayName}</span>
               </span>
             </div>
             <h3
               id="cancel-online-modal-title"
-              className="font-title-card text-title-card font-bold text-on-surface"
+              className="font-display text-base font-bold text-ink truncate"
             >
               Hủy đơn &amp; Yêu cầu hoàn tiền Online
             </h3>
@@ -973,9 +1013,9 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
             onClick={onClose}
             disabled={isCancelling}
             aria-label="Đóng modal hủy đơn hoàn tiền"
-            className="p-2 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
+            className="w-9 h-9 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink-muted hover:text-ink flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0"
           >
-            <span className="material-symbols-outlined text-xl leading-none">close</span>
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -983,19 +1023,17 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
         <form onSubmit={handleOnlineSubmit} className="flex-1 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
             {/* Số tiền hoàn trả */}
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+            <div className="p-4 rounded-xl bg-status-success-bg border border-status-success-border flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-base leading-none text-emerald-600">
-                    account_balance_wallet
-                  </span>
-                  Số tiền sẽ được hoàn trả 100%
+                <p className="text-xs font-bold text-status-success-text flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Số tiền sẽ được hoàn trả 100%</span>
                 </p>
-                <p className="text-[11px] text-emerald-700 mt-0.5">
+                <p className="text-[11px] text-status-success-text/85 mt-0.5">
                   Admin sẽ đối soát và chuyển khoản hoàn trả sau khi bạn xác nhận hủy đơn.
                 </p>
               </div>
-              <span className="text-lg font-extrabold text-emerald-700 shrink-0">
+              <span className="font-display text-lg font-extrabold text-status-success-text tabular-nums shrink-0">
                 {formatVND(order.TongTien)}
               </span>
             </div>
@@ -1004,9 +1042,9 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
             <div className="space-y-2">
               <label
                 htmlFor="cancel-online-reason-select"
-                className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
+                className="block text-xs font-bold text-ink"
               >
-                Lý do hủy đơn hàng <span className="text-error">*</span>
+                Lý do hủy đơn hàng <span className="text-status-danger">*</span>
               </label>
               <select
                 id="cancel-online-reason-select"
@@ -1016,7 +1054,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                   setFieldErrors((prev) => ({ ...prev, reason: '' }));
                 }}
                 disabled={isCancelling}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+                className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-canvas focus:bg-surface-card text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-colors"
               >
                 {CANCEL_ONLINE_REASONS.map((r) => (
                   <option key={r} value={r}>
@@ -1038,38 +1076,39 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                     ? 'Vui lòng nhập lý do hủy đơn cụ thể (bắt buộc)...'
                     : 'Ghi chú thêm về lý do hủy đơn (không bắt buộc)...'
                 }
-                className={`w-full border rounded-xl p-3 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 transition-all resize-none ${
+                className={`w-full border rounded-xl p-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 transition-colors resize-none ${
                   fieldErrors.reason
-                    ? 'border-error bg-error-container/10 focus:ring-error/30'
-                    : 'border-outline-variant/60 bg-surface-container-low/50 focus:ring-primary/30 focus:bg-surface-container-lowest focus:border-primary'
+                    ? 'border-status-danger bg-status-danger-bg/50 focus:ring-status-danger/20'
+                    : 'border-line-strong bg-canvas focus:bg-surface-card focus:ring-brand-500/20 focus:border-brand-600'
                 }`}
               />
               {fieldErrors.reason && (
-                <p className="text-xs text-error font-medium flex items-center gap-1">
-                  <span className="material-symbols-outlined text-sm leading-none">error</span>
+                <p className="text-xs text-status-danger-text font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{fieldErrors.reason}</span>
                 </p>
               )}
             </div>
 
             {/* 2. Thông tin nhận tiền hoàn (Ngân hàng HOẶC ảnh mã VietQR) */}
-            <div className="space-y-4 p-4 rounded-2xl bg-blue-50/50 border border-blue-200/80">
+            <div className="space-y-4 p-4 rounded-xl bg-brand-50/50 border border-brand-200">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-base leading-none text-blue-600">
-                    account_balance
+                <h4 className="font-display text-xs font-bold text-ink flex items-center gap-1.5">
+                  <Landmark className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>
+                    Thông tin nhận tiền hoàn <span className="text-status-danger">*</span>
                   </span>
-                  Thông tin nhận tiền hoàn <span className="text-error">*</span>
                 </h4>
-                <p className="text-[11px] text-blue-800/85 mt-0.5">
-                  Vui lòng nhập <strong>Thông tin tài khoản ngân hàng</strong> bên dưới <strong>hoặc tải lên ảnh mã VietQR</strong> (có thể cung cấp cả hai để Admin xử lý nhanh hơn).
+                <p className="text-[11px] text-ink-muted mt-0.5 leading-relaxed">
+                  Nhập <strong>Thông tin tài khoản ngân hàng</strong> bên dưới{' '}
+                  <strong>hoặc tải lên ảnh mã VietQR</strong> (có thể cung cấp cả hai để Admin xử lý
+                  nhanh hơn).
                 </p>
               </div>
 
-              {/* Thông tin ngân hàng */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2 space-y-1">
-                  <label htmlFor="refund-bank-name" className="block text-xs font-semibold text-on-surface">
+                  <label htmlFor="refund-bank-name" className="block text-xs font-semibold text-ink">
                     Tên ngân hàng
                   </label>
                   <input
@@ -1083,7 +1122,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                     }}
                     disabled={isCancelling}
                     placeholder="VD: Vietcombank, MB Bank, Techcombank, BIDV..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                    className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                   <datalist id="vietnam-banks-list">
                     {POPULAR_VIETNAM_BANKS.map((bank) => (
@@ -1093,7 +1132,10 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="refund-account-number" className="block text-xs font-semibold text-on-surface">
+                  <label
+                    htmlFor="refund-account-number"
+                    className="block text-xs font-semibold text-ink"
+                  >
                     Số tài khoản
                   </label>
                   <input
@@ -1106,12 +1148,15 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                     }}
                     disabled={isCancelling}
                     placeholder="VD: 0123456789"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-mono text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                    className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm font-mono text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="refund-account-holder" className="block text-xs font-semibold text-on-surface">
+                  <label
+                    htmlFor="refund-account-holder"
+                    className="block text-xs font-semibold text-ink"
+                  >
                     Tên chủ tài khoản
                   </label>
                   <input
@@ -1124,21 +1169,19 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                     }}
                     disabled={isCancelling}
                     placeholder="VD: NGUYEN VAN A"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm uppercase text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                    className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm uppercase text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                 </div>
               </div>
 
-              {/* Divider HOẶC */}
               <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-blue-200" />
-                <span className="shrink-0 mx-3 text-[11px] font-bold uppercase tracking-wider text-blue-700/80">
+                <div className="flex-grow border-t border-brand-200" />
+                <span className="shrink-0 mx-3 text-[11px] font-semibold text-brand-700">
                   Hoặc / Kèm ảnh mã VietQR
                 </span>
-                <div className="flex-grow border-t border-blue-200" />
+                <div className="flex-grow border-t border-brand-200" />
               </div>
 
-              {/* Upload VietQR */}
               {!qrImage ? (
                 <div
                   onClick={() => !isCancelling && qrInputRef.current?.click()}
@@ -1153,25 +1196,25 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       handleQrSelected(e.dataTransfer.files[0]);
                     }
                   }}
-                  className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all group bg-surface-container-lowest/90 ${
+                  className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors group bg-surface-card ${
                     fieldErrors.refundInfo
-                      ? 'border-error/70 hover:border-error'
-                      : 'border-blue-300 hover:border-blue-500 hover:bg-blue-50/40'
+                      ? 'border-status-danger hover:border-status-danger-strong'
+                      : 'border-brand-300 hover:border-brand-600 hover:bg-brand-50/30'
                   }`}
                 >
-                  <div className="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform">
-                    <span className="material-symbols-outlined text-2xl leading-none">qr_code_2</span>
+                  <div className="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                    <QrCode className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <p className="text-xs font-bold text-on-surface">
+                  <p className="text-xs font-bold text-ink">
                     Tải lên ảnh mã VietQR nhận tiền hoàn
                   </p>
-                  <p className="text-[11px] text-on-surface-variant mt-0.5">
+                  <p className="text-[11px] text-ink-muted mt-0.5">
                     PNG, JPG, WEBP (tối đa 10MB) — Admin quét mã để chuyển khoản chính xác
                   </p>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 p-3 rounded-xl border border-blue-300 bg-surface-container-lowest shadow-xs">
-                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-white shrink-0 border border-surface-container flex items-center justify-center p-1">
+                <div className="flex items-center gap-3 p-3 rounded-xl border border-brand-300 bg-surface-card">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-canvas shrink-0 border border-line flex items-center justify-center p-1">
                     <img
                       src={qrImage.previewUrl}
                       alt="Ảnh mã VietQR nhận hoàn tiền"
@@ -1180,15 +1223,17 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-emerald-600 text-sm leading-none">
-                        check_circle
-                      </span>
-                      <p className="text-xs font-bold text-on-surface truncate">
+                      <CheckCircle2
+                        className="w-3.5 h-3.5 text-status-success-strong shrink-0"
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-bold text-ink truncate">
                         {qrImage.name || 'Ảnh mã VietQR'}
                       </p>
                     </div>
-                    <p className="text-[11px] text-on-surface-variant mt-0.5">
-                      {qrImage.size ? `${(qrImage.size / (1024 * 1024)).toFixed(2)} MB` : 'Đã chọn'} · Sẵn sàng gửi
+                    <p className="text-[11px] text-ink-muted mt-0.5 tabular-nums">
+                      {qrImage.size ? `${(qrImage.size / (1024 * 1024)).toFixed(2)} MB` : 'Đã chọn'}{' '}
+                      · Sẵn sàng gửi
                     </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -1196,7 +1241,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       type="button"
                       onClick={() => !isCancelling && qrInputRef.current?.click()}
                       disabled={isCancelling}
-                      className="px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                      className="px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                     >
                       Đổi ảnh
                     </button>
@@ -1205,9 +1250,10 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       onClick={handleRemoveQr}
                       disabled={isCancelling}
                       title="Xóa ảnh mã QR"
-                      className="w-7 h-7 rounded-lg text-outline hover:text-error hover:bg-error-container/20 flex items-center justify-center transition-colors"
+                      aria-label="Xóa ảnh mã QR"
+                      className="w-7 h-7 rounded-lg text-ink-subtle hover:text-status-danger-text hover:bg-status-danger-bg flex items-center justify-center transition-colors cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-base leading-none">delete</span>
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1227,8 +1273,8 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
               />
 
               {fieldErrors.refundInfo && (
-                <p className="text-xs text-error font-medium flex items-start gap-1.5 pt-0.5">
-                  <span className="material-symbols-outlined text-sm leading-none shrink-0 mt-0.5">error</span>
+                <p className="text-xs text-status-danger-text font-medium flex items-start gap-1.5 pt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{fieldErrors.refundInfo}</span>
                 </p>
               )}
@@ -1236,28 +1282,28 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4 border-t border-surface-container bg-surface-container-low/60 flex items-center justify-end gap-3 shrink-0">
+          <div className="px-6 py-4 border-t border-line bg-canvas/60 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={isCancelling}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-lowest border border-surface-container hover:bg-surface-container transition-colors disabled:opacity-50"
+              className="px-4 h-10 rounded-xl text-sm font-semibold text-ink-secondary bg-surface-card border border-line hover:bg-surface-subtle transition-colors disabled:opacity-50 cursor-pointer"
             >
               Giữ lại đơn
             </button>
             <button
               type="submit"
               disabled={isCancelling}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-on-error bg-error hover:opacity-90 shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-60"
+              className="px-5 h-10 rounded-xl text-sm font-bold text-white bg-status-danger hover:bg-status-danger-strong transition-colors inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
             >
               {isCancelling ? (
                 <>
-                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Đang hủy &amp; tạo phiếu hoàn...</span>
                 </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-base leading-none">cancel</span>
+                  <XCircle className="w-4 h-4" aria-hidden="true" />
                   <span>Xác nhận hủy &amp; Yêu cầu hoàn tiền</span>
                 </>
               )}
@@ -1270,7 +1316,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
   );
 };
 
-/* ─── OrderPaymentBreakdown (Chi Tiết Thanh Toán & Từng Mã Voucher) ────────── */
+/* ─── OrderPaymentBreakdown ──────────────────────────────────────────────── */
 const OrderPaymentBreakdown = ({ order, items }) => {
   const orderItems = items || order.ChiTietDonHang || order.chitietdonhang || order.items || [];
   const subtotal = orderItems.reduce(
@@ -1289,20 +1335,24 @@ const OrderPaymentBreakdown = ({ order, items }) => {
 
   return (
     <div className="space-y-2 text-xs">
-      <div className="flex justify-between text-on-surface-variant">
-        <span>Tổng tiền hàng ({orderItems.length} sản phẩm):</span>
-        <span className="font-semibold text-on-surface">{formatVND(subtotal)}</span>
+      <div className="flex justify-between text-ink-muted">
+        <span>Tổng tiền hàng ({orderItems.length} sản phẩm)</span>
+        <span className="font-semibold text-ink tabular-nums">{formatVND(subtotal)}</span>
       </div>
 
-      <div className="flex justify-between text-on-surface-variant">
-        <span>Phí vận chuyển:</span>
-        <span className={`font-semibold ${shippingFee === 0 ? 'text-emerald-600' : 'text-on-surface'}`}>
+      <div className="flex justify-between text-ink-muted">
+        <span>Phí vận chuyển</span>
+        <span
+          className={`font-semibold tabular-nums ${
+            shippingFee === 0 ? 'text-status-success-text' : 'text-ink'
+          }`}
+        >
           {shippingFee === 0 ? 'Miễn phí (0 ₫)' : formatVND(shippingFee)}
         </span>
       </div>
 
       {appliedVouchers.length > 0 ? (
-        <div className="space-y-1.5 pt-1.5 border-t border-surface-container/70">
+        <div className="space-y-1.5 pt-1.5 border-t border-line-subtle">
           {appliedVouchers.map((v, idx) => {
             const isShip = v.NhomVoucher === 'FreeShip' || v.LoaiGiam === 'freeship';
             const discountAmount = Number(v.SoTienGiam || 0);
@@ -1311,115 +1361,126 @@ const OrderPaymentBreakdown = ({ order, items }) => {
                 key={v.MaVoucher || v.Code || idx}
                 className="flex items-center justify-between gap-2"
               >
-                <span className="flex items-center gap-1.5 text-on-surface-variant min-w-0">
+                <span className="flex items-center gap-1.5 text-ink-muted min-w-0">
                   <span
                     className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border shrink-0 ${
                       isShip
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-blue-50 text-blue-700 border-blue-200'
+                        ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                        : 'bg-brand-50 text-brand-700 border-brand-200'
                     }`}
                   >
                     {v.Code || `#${v.MaVoucher}`}
                   </span>
-                  <span className="truncate">
-                    {isShip ? 'Freeship (Giảm phí ship)' : 'Voucher giảm giá đơn'}:
-                  </span>
+                  <span className="truncate">{isShip ? 'Freeship' : 'Voucher giảm đơn'}</span>
                 </span>
-                <span className={`font-semibold shrink-0 ${isShip ? 'text-emerald-600' : 'text-error'}`}>
+                <span
+                  className={`font-semibold shrink-0 tabular-nums ${
+                    isShip ? 'text-status-success-text' : 'text-status-danger-text'
+                  }`}
+                >
                   -{formatVND(discountAmount)}
                 </span>
               </div>
             );
           })}
-          <div className="flex justify-between pt-1 border-t border-dashed border-surface-container">
-            <span className="text-on-surface-variant font-medium">Tổng giảm giá:</span>
-            <span className="font-bold text-error">
+          <div className="flex justify-between pt-1 border-t border-dashed border-line">
+            <span className="text-ink-muted font-medium">Tổng giảm giá</span>
+            <span className="font-bold text-status-danger-text tabular-nums">
               {totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : '0 ₫'}
             </span>
           </div>
         </div>
       ) : (
-        <div className="flex justify-between text-on-surface-variant">
-          <span>Tổng giảm giá:</span>
-          <span className={`font-semibold ${totalDiscount > 0 ? 'text-error' : 'text-on-surface'}`}>
+        <div className="flex justify-between text-ink-muted">
+          <span>Tổng giảm giá</span>
+          <span
+            className={`font-semibold tabular-nums ${
+              totalDiscount > 0 ? 'text-status-danger-text' : 'text-ink'
+            }`}
+          >
             {totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : '0 ₫'}
           </span>
         </div>
       )}
 
-      <div className="flex justify-between items-baseline pt-2 border-t border-surface-container text-sm font-bold">
-        <span className="text-on-surface">Tổng thanh toán:</span>
-        <span className="text-primary text-base font-extrabold">{formatVND(order.TongTien)}</span>
+      <div className="flex justify-between items-baseline pt-2 border-t border-line text-sm font-bold">
+        <span className="text-ink">Tổng thanh toán</span>
+        <span className="font-display text-accent-600 text-base font-extrabold tabular-nums">
+          {formatVND(order.TongTien)}
+        </span>
       </div>
     </div>
   );
 };
 
-/* ─── OrderAccordionDetail (Khung Chi Tiết Mở Rộng Ngay Dưới Thẻ Đơn Hàng) ── */
+/* ─── OrderAccordionDetail ───────────────────────────────────────────────── */
 const OrderAccordionDetail = ({ order, user }) => {
   if (!order) return null;
 
   const items = order.ChiTietDonHang || order.chitietdonhang || order.items || [];
 
   return (
-    <div className="mt-2 pt-4 border-t border-surface-container space-y-4 animate-fade-in">
+    <div className="pt-4 border-t border-line-subtle space-y-4 animate-fade-in">
       {/* 1. Stepper Timeline 5 bước */}
       <OrderTimelineStepper status={order.TrangThaiDonHang} />
 
       {/* 2. Danh sách sản phẩm biến thể chi tiết */}
-      <div className="rounded-2xl border border-surface-container bg-surface-container-low/50 p-4 space-y-3">
-        <h4 className="font-bold text-on-surface text-xs uppercase tracking-wider flex items-center gap-1.5">
-          <span className="material-symbols-outlined text-sm text-primary">shopping_bag</span>
-          Chi tiết sản phẩm biến thể ({items.length})
+      <div className="rounded-xl bg-canvas p-4 space-y-3">
+        <h4 className="font-display font-bold text-ink text-xs flex items-center gap-1.5">
+          <ShoppingBag className="w-4 h-4 text-brand-700" aria-hidden="true" />
+          <span>Chi tiết sản phẩm biến thể ({items.length})</span>
         </h4>
-        <div className="rounded-xl border border-surface-container overflow-hidden divide-y divide-surface-container bg-surface-container-lowest">
+
+        <div className="rounded-xl bg-surface-card divide-y divide-line-subtle overflow-hidden">
           {items.map((it, idx) => {
             const itemImg = getOrderItemImage(it);
             return (
               <div
                 key={it.MaChiTietDonHang || idx}
-                className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-container-low/40 transition-colors"
+                className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-14 h-14 rounded-xl bg-surface-container-low border border-surface-container overflow-hidden shrink-0 flex items-center justify-center p-1">
+                  <div className="w-14 h-14 rounded-xl bg-white border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center p-1.5">
                     {itemImg ? (
                       <img
                         src={itemImg}
                         alt={it.TenSanPham || 'Sản phẩm'}
                         className="w-full h-full object-contain"
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                        }}
                       />
                     ) : (
-                      <span className="material-symbols-outlined text-2xl text-outline">devices</span>
+                      <Smartphone className="w-6 h-6 text-line-strong" aria-hidden="true" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <Link
                       to={it.MaSanPham ? `/products/${it.MaSanPham}` : '#'}
-                      className="font-semibold text-on-surface hover:text-primary transition-colors text-xs sm:text-sm line-clamp-1"
+                      className="font-display font-bold text-ink hover:text-brand-700 transition-colors text-xs sm:text-sm line-clamp-1"
                     >
                       {it.TenSanPham || 'Sản phẩm SmartZone'}
                     </Link>
-                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
-                        Màu: {it.MauSac || 'N/A'}
+                    <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11px]">
+                      <span className="font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">
+                        Màu: {it.MauSac || 'Mặc định'}
                       </span>
-                      <span className="text-[11px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-md">
-                        Dung lượng: {it.DungLuong || 'N/A'}
+                      <span className="font-semibold text-ink-secondary bg-surface-subtle px-2 py-0.5 rounded-md">
+                        {it.DungLuong || 'Tiêu chuẩn'}
                       </span>
-                      <span className="text-[11px] font-bold text-on-surface bg-surface-container-low px-2 py-0.5 rounded-md">
-                        SL: x{it.SoLuong}
+                      <span className="font-bold text-ink bg-canvas px-2 py-0.5 rounded-md tabular-nums">
+                        SL: ×{it.SoLuong}
                       </span>
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0 self-end sm:self-center">
-                  <div className="font-bold text-primary text-xs sm:text-sm">
+                  <div className="font-display font-bold text-accent-600 text-xs sm:text-sm tabular-nums">
                     {formatVND(it.TongGia ?? Number(it.DonGia || 0) * Number(it.SoLuong || 0))}
                   </div>
-                  <div className="text-[11px] text-on-surface-variant mt-0.5">
-                    Đơn giá: {formatVND(it.DonGia)} &times; {it.SoLuong}
+                  <div className="text-[11px] text-ink-muted mt-0.5 tabular-nums">
+                    Đơn giá: {formatVND(it.DonGia)} × {it.SoLuong}
                   </div>
                 </div>
               </div>
@@ -1428,65 +1489,64 @@ const OrderAccordionDetail = ({ order, user }) => {
         </div>
       </div>
 
-      {/* 3. Grid 2 Thẻ: Thông tin nhận hàng & Chi tiết thanh toán / Voucher */}
+      {/* 3. Grid 2 khối: Thông tin nhận hàng & Chi tiết thanh toán */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-4 rounded-2xl bg-surface-container-low/60 border border-surface-container space-y-2 text-xs">
-          <div className="flex items-center justify-between pb-1.5 border-b border-surface-container">
-            <h4 className="font-bold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-sm text-primary">home_pin</span>
-              Thông tin nhận hàng
+        <div className="p-4 rounded-xl bg-canvas space-y-2 text-xs">
+          <div className="flex items-center justify-between pb-2 border-b border-line-subtle">
+            <h4 className="font-display font-bold text-ink flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-brand-700" aria-hidden="true" />
+              <span>Thông tin nhận hàng</span>
             </h4>
-            <span className="px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed-variant text-[10px] rounded-full font-bold">
+            <span className="px-2 py-0.5 bg-brand-50 text-brand-700 border border-brand-200 text-[10px] rounded-full font-bold">
               {order.PhuongThucThanhToan || 'COD'}
             </span>
           </div>
-          <p>
-            <span className="text-on-surface-variant">Người nhận:</span>{' '}
-            <strong className="text-on-surface">{order.TenNguoiNhan || user?.HoTen || 'Khách hàng'}</strong>
+          <p className="text-ink-muted">
+            Người nhận:{' '}
+            <strong className="text-ink">{order.TenNguoiNhan || user?.HoTen || 'Khách hàng'}</strong>
           </p>
-          <p>
-            <span className="text-on-surface-variant">Số điện thoại:</span>{' '}
-            <strong className="text-on-surface font-mono">{order.SoDienThoai || user?.SoDienThoai || 'Chưa cập nhật'}</strong>
+          <p className="text-ink-muted">
+            Số điện thoại:{' '}
+            <strong className="text-ink font-mono">
+              {order.SoDienThoai || user?.SoDienThoai || 'Chưa cập nhật'}
+            </strong>
           </p>
-          <p>
-            <span className="text-on-surface-variant">Địa chỉ:</span>{' '}
-            <span className="text-on-surface">{order.DiaChiGiaoHang || 'Tại cửa hàng'}</span>
+          <p className="text-ink-muted leading-relaxed">
+            Địa chỉ: <span className="text-ink">{order.DiaChiGiaoHang || 'Tại cửa hàng'}</span>
           </p>
           {order.GhiChu && (
-            <p className="pt-1 border-t border-surface-container italic text-on-surface-variant">
+            <p className="pt-1.5 border-t border-line-subtle italic text-ink-muted">
               Ghi chú: {order.GhiChu}
             </p>
           )}
         </div>
 
-        <div className="p-4 rounded-2xl bg-surface-container-low/60 border border-surface-container space-y-2.5">
-          <h4 className="font-bold text-on-surface text-xs uppercase tracking-wider flex items-center gap-1.5 pb-1.5 border-b border-surface-container">
-            <span className="material-symbols-outlined text-sm text-emerald-600">payments</span>
-            Thanh toán &amp; Voucher đã áp dụng
+        <div className="p-4 rounded-xl bg-canvas space-y-2.5">
+          <h4 className="font-display font-bold text-ink text-xs flex items-center gap-1.5 pb-2 border-b border-line-subtle">
+            <Wallet className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
+            <span>Thanh toán &amp; Voucher đã áp dụng</span>
           </h4>
           <OrderPaymentBreakdown order={order} items={items} />
         </div>
       </div>
 
-      {/* 4. Thông tin giao hàng từ Shipper (nếu có) */}
+      {/* 4. Thông tin giao hàng từ Shipper */}
       {(order.TenShipper || order.NgayGiaoThanhCong || order.AnhBangChungGiao) && (
-        <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+        <div className="p-4 rounded-xl bg-status-success-bg border border-status-success-border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
           <div className="space-y-1.5">
-            <h4 className="font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-sm text-emerald-600">local_shipping</span>
-              Thông tin vận chuyển &amp; Giao nhận
+            <h4 className="font-display font-bold text-status-success-text flex items-center gap-1.5">
+              <Truck className="w-4 h-4" aria-hidden="true" />
+              <span>Thông tin vận chuyển &amp; Giao nhận</span>
             </h4>
             {order.TenShipper && (
-              <p className="text-emerald-900">
-                <span className="text-emerald-700">Nhân viên giao hàng:</span>{' '}
-                <strong>{order.TenShipper}</strong>
+              <p className="text-status-success-text">
+                Nhân viên giao hàng: <strong>{order.TenShipper}</strong>
                 {order.SoDienThoaiShipper ? ` (${order.SoDienThoaiShipper})` : ''}
               </p>
             )}
             {order.NgayGiaoThanhCong && (
-              <p className="text-emerald-900">
-                <span className="text-emerald-700">Thời gian giao thành công:</span>{' '}
-                <strong>{formatDateTime(order.NgayGiaoThanhCong)}</strong>
+              <p className="text-status-success-text tabular-nums">
+                Thời gian giao thành công: <strong>{formatDateTime(order.NgayGiaoThanhCong)}</strong>
               </p>
             )}
           </div>
@@ -1495,14 +1555,14 @@ const OrderAccordionDetail = ({ order, user }) => {
               href={order.AnhBangChungGiao}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 p-2 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors shrink-0"
+              className="inline-flex items-center gap-2.5 p-2 rounded-xl bg-surface-card border border-status-success-border hover:border-status-success transition-colors shrink-0"
             >
               <img
                 src={order.AnhBangChungGiao}
                 alt="Bằng chứng giao hàng"
-                className="w-12 h-12 rounded-lg object-cover border border-emerald-100"
+                className="w-11 h-11 rounded-lg object-cover"
               />
-              <span className="font-semibold text-emerald-700 pr-1">Xem ảnh giao hàng</span>
+              <span className="font-semibold text-status-success-text pr-1">Xem ảnh giao hàng</span>
             </a>
           )}
         </div>
@@ -1517,26 +1577,24 @@ const EmptyOrderState = ({ activeTab }) => {
   const tabLabel = currentTab ? currentTab.label : 'mục này';
 
   return (
-    <div className="bg-surface-container-lowest rounded-3xl shadow-sm p-unit-xl flex flex-col items-center justify-center text-center py-unit-3xl border border-surface-container/50">
-      <div className="w-16 h-16 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary mb-unit-sm shadow-sm">
-        <span className="material-symbols-outlined text-3xl">inbox</span>
+    <div className="bg-surface-card rounded-2xl border border-line p-8 sm:p-14 flex flex-col items-center justify-center text-center">
+      <div className="w-14 h-14 rounded-2xl bg-surface-subtle flex items-center justify-center text-brand-700 mb-4">
+        <Inbox className="w-7 h-7" aria-hidden="true" />
       </div>
-      <h3 className="font-title-card text-title-card text-on-surface font-bold mb-unit-2xs">
-        Không có đơn hàng nào
-      </h3>
-      <p className="font-body-sm text-body-sm text-on-surface-variant max-w-md mb-unit-md">
+      <h3 className="font-display text-base font-bold text-ink mb-1">Không có đơn hàng nào</h3>
+      <p className="text-xs sm:text-sm text-ink-muted max-w-md mb-5 leading-relaxed">
         {activeTab === 'ALL'
-          ? 'Bạn chưa có đơn hàng nào trong tài khoản. Hãy khám phá ngay các sản phẩm công nghệ chính hãng mới nhất tại SmartZone!'
+          ? 'Bạn chưa có đơn hàng nào trong tài khoản. Hãy khám phá ngay các sản phẩm chính hãng tại SmartZone.'
           : `Hiện tại bạn không có đơn hàng nào ở trạng thái "${tabLabel}".`}
       </p>
       {activeTab === 'ALL' && (
         <Link
           to="/products"
-          className="inline-flex items-center gap-unit-xs px-unit-lg py-unit-xs bg-primary text-on-primary font-body-md text-body-md font-bold rounded-xl hover:bg-primary-container transition-all shadow-sm active:scale-95"
+          className="inline-flex items-center gap-2 px-5 h-10 bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold rounded-xl transition-colors"
         >
-          <span className="material-symbols-outlined leading-none">storefront</span>
+          <Store className="w-4 h-4" aria-hidden="true" />
           <span>Mua sắm ngay</span>
-          <span className="material-symbols-outlined leading-none">arrow_forward</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -1577,20 +1635,14 @@ const OrderHistoryPage = () => {
     setCurrentPage(1);
   }, [validTab]);
 
-  /* ── 1. Fetch Toàn Bộ Danh Sách Đơn Hàng ── */
   const fetchOrders = useCallback(async ({ silent = false, force = false } = {}) => {
-    if (silent && !force && isFetchingRef.current) {
-      return;
-    }
+    if (silent && !force && isFetchingRef.current) return;
 
     const requestId = ++latestRequestIdRef.current;
     isFetchingRef.current = true;
 
-    if (silent) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+    if (silent) setRefreshing(true);
+    else setLoading(true);
 
     try {
       const res = await api.get('/orders', { params: { tab: 'ALL' } });
@@ -1607,7 +1659,9 @@ const OrderHistoryPage = () => {
     } catch (error) {
       if (requestId !== latestRequestIdRef.current) return;
       if (!silent) {
-        toast.error(error.response?.data?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại!');
+        toast.error(
+          error.response?.data?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại!'
+        );
         setOrders([]);
       }
     } finally {
@@ -1623,7 +1677,6 @@ const OrderHistoryPage = () => {
     fetchOrders({ force: true });
   }, [fetchOrders]);
 
-  // Tự động đồng bộ trạng thái ngay lập tức khi có thao tác từ Kho/Admin hoặc khi quay lại tab
   useEffect(() => {
     const handleSyncTrigger = () => {
       fetchOrders({ silent: true, force: true });
@@ -1656,7 +1709,6 @@ const OrderHistoryPage = () => {
     };
   }, [fetchOrders]);
 
-  // Khóa cuộn body khi có bất kỳ modal nào đang mở
   useEffect(() => {
     const hasOpenModal = !!(reviewOrder || cancelTargetOrder);
     document.body.style.overflow = hasOpenModal ? 'hidden' : '';
@@ -1665,7 +1717,6 @@ const OrderHistoryPage = () => {
     };
   }, [reviewOrder, cancelTargetOrder]);
 
-  // Đóng modal trên cùng bằng phím Escape
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
@@ -1686,7 +1737,6 @@ const OrderHistoryPage = () => {
     setCurrentPage(1);
   };
 
-  /* ── 2. Tab Counts Calculation ── */
   const tabCounts = useMemo(() => {
     const counts = {
       ALL: allOrdersForCounts.length,
@@ -1706,7 +1756,6 @@ const OrderHistoryPage = () => {
     return counts;
   }, [allOrdersForCounts]);
 
-  /* ── 3. Lọc đơn hàng theo Tab ── */
   const tabOrders = useMemo(() => {
     if (activeTab === 'ALL') return orders;
     return orders.filter((o) => getTabKeyForStatus(o.TrangThaiDonHang) === activeTab);
@@ -1742,7 +1791,6 @@ const OrderHistoryPage = () => {
     historySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  /* ── 4. Sao chép mã đơn ── */
   const handleCopyOrderCode = (code) => {
     if (!code) return;
     navigator.clipboard?.writeText(code);
@@ -1751,7 +1799,6 @@ const OrderHistoryPage = () => {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  /* ── 5. Đóng/Mở Accordion Xem Chi Tiết ngay dưới thẻ đơn hàng ── */
   const handleToggleOrderDetail = (order) => {
     const orderId = order.MaDonHang;
     const willExpand = !expandedOrderIds.includes(orderId);
@@ -1763,7 +1810,6 @@ const OrderHistoryPage = () => {
     }
   };
 
-  /* ── 7. Mua lại đơn hàng ── */
   const handleReorder = async (orderId) => {
     setReorderingOrderId(orderId);
     try {
@@ -1782,7 +1828,6 @@ const OrderHistoryPage = () => {
     }
   };
 
-  /* ── 8. Thanh toán lại đơn hàng Online (ZaloPay / VNPay) khi ở trạng thái ChoThanhToan ── */
   const handleRetryPayment = async (order) => {
     if (!order || !order.MaDonHang) return;
     const orderId = order.MaDonHang;
@@ -1819,14 +1864,14 @@ const OrderHistoryPage = () => {
       toast.dismiss(`retry-pay-${orderId}`);
       console.error('Lỗi khi thanh toán lại:', error);
       toast.error(
-        error.response?.data?.message || `Không thể kết nối cổng thanh toán ${gatewayLabel}. Vui lòng thử lại!`
+        error.response?.data?.message ||
+          `Không thể kết nối cổng thanh toán ${gatewayLabel}. Vui lòng thử lại!`
       );
     } finally {
       setRetryingPaymentOrderId(null);
     }
   };
 
-  /* ── 9. Hủy đơn hàng (Phân luồng COD vs VNPay/ZaloPay đã thanh toán) ── */
   const handleCancelOrder = async (orderId, payload = null) => {
     setIsCancelling(true);
     try {
@@ -1871,38 +1916,41 @@ const OrderHistoryPage = () => {
 
   return (
     <>
-      {/* ── Order History Content (content-only, layout managed by AccountLayout) ── */}
-      <div className="flex flex-col gap-unit-xl">
-
-        {/* Status Filter Tabs */}
-        <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-1.5 border border-surface-container/60">
-          <div className="flex items-center justify-between flex-nowrap overflow-x-auto gap-1.5">
+      <div className="space-y-5">
+        {/* ── 7 Status Filter Tabs — Luôn nằm thẳng 1 hàng ngang (flex-nowrap) ── */}
+        <div
+          role="tablist"
+          aria-label="Lọc đơn hàng theo trạng thái"
+          className="bg-surface-card rounded-2xl border border-line p-1.5"
+        >
+          <div className="flex items-center justify-between flex-nowrap overflow-x-auto gap-1 no-scrollbar">
             {ORDER_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               const count = tabCounts[tab.id] || 0;
+              const TabIcon = tab.icon;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => handleSelectTab(tab.id)}
-                  className={`flex-auto shrink-0 justify-center px-2.5 py-2 rounded-xl text-xs leading-5 transition-all flex items-center gap-1 whitespace-nowrap ${
-                    isActive
-                      ? 'bg-primary-container text-on-primary-container font-bold shadow-sm'
-                      : 'text-on-surface-variant font-medium hover:text-on-surface hover:bg-surface-container'
-                  }`}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={`flex-auto shrink-0 justify-center px-2.5 h-9 rounded-xl text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-brand-700 text-white font-bold'
+                      : 'text-ink-muted font-medium hover:text-ink hover:bg-surface-subtle'
+                  }`}
                 >
-                  {isActive && (
-                    <span className="material-symbols-outlined text-[16px] leading-none">
-                      {tab.icon}
-                    </span>
-                  )}
+                  {isActive && <TabIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                   <span>{tab.label}</span>
                   {isActive ? (
-                    <span className="px-1.5 py-0.5 bg-on-primary-container text-primary-container text-[11px] leading-none font-bold rounded-full">
+                    <span className="px-1.5 py-0.5 bg-white/20 text-white text-[10px] leading-none font-bold rounded-full tabular-nums">
                       {count}
                     </span>
                   ) : (
-                    <span className="text-xs font-semibold text-outline/90">({count})</span>
+                    <span className="text-[11px] font-semibold text-ink-subtle tabular-nums">
+                      ({count})
+                    </span>
                   )}
                 </button>
               );
@@ -1910,28 +1958,28 @@ const OrderHistoryPage = () => {
           </div>
         </div>
 
-        {/* Loading Skeleton */}
+        {/* ── Orders Content ── */}
         {loading ? (
           <div className="space-y-4">
             {[1, 2].map((n) => (
               <div
                 key={n}
-                className="bg-surface-container-lowest rounded-3xl p-unit-lg shadow-sm animate-pulse space-y-4"
+                className="bg-surface-card border border-line rounded-2xl p-5 animate-pulse space-y-4"
               >
-                <div className="flex justify-between items-center pb-4 border-b border-surface-container">
-                  <div className="h-6 bg-surface-container rounded-lg w-48" />
-                  <div className="h-6 bg-surface-container rounded-full w-28" />
+                <div className="flex justify-between items-center pb-3 border-b border-line-subtle">
+                  <div className="h-5 bg-surface-subtle rounded-lg w-48" />
+                  <div className="h-6 bg-surface-subtle rounded-full w-28" />
                 </div>
-                <div className="flex gap-4 items-center py-3">
-                  <div className="w-16 h-16 bg-surface-container rounded-2xl shrink-0" />
+                <div className="flex gap-4 items-center py-2">
+                  <div className="w-16 h-16 bg-surface-subtle rounded-xl shrink-0" />
                   <div className="space-y-2 flex-1">
-                    <div className="h-4 bg-surface-container rounded-md w-3/4" />
-                    <div className="h-3 bg-surface-container rounded-md w-1/3" />
+                    <div className="h-4 bg-surface-subtle rounded w-3/4" />
+                    <div className="h-3 bg-surface-subtle rounded w-1/3" />
                   </div>
                 </div>
-                <div className="flex justify-between items-center pt-3 border-t border-surface-container">
-                  <div className="h-4 bg-surface-container rounded-md w-40" />
-                  <div className="h-8 bg-surface-container rounded-xl w-32" />
+                <div className="flex justify-between items-center pt-3 border-t border-line-subtle">
+                  <div className="h-4 bg-surface-subtle rounded w-40" />
+                  <div className="h-9 bg-surface-subtle rounded-xl w-32" />
                 </div>
               </div>
             ))}
@@ -1939,353 +1987,367 @@ const OrderHistoryPage = () => {
         ) : filteredOrders.length === 0 ? (
           <EmptyOrderState activeTab={activeTab} />
         ) : (
-          <>
-            {/* ══════════════════════════════════════════════════════════════
-                ORDERS LIST SECTION (Lọc theo các Tab trạng thái phía trên)
-            ══════════════════════════════════════════════════════════════ */}
-            <section
-              ref={historySectionRef}
-              className="flex flex-col gap-unit-md scroll-mt-24"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-unit-xs">
-                  <span className="material-symbols-outlined text-on-surface leading-none">history</span>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold tracking-tight">
-                    Danh sách đơn hàng
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-body-sm text-body-sm text-on-surface-variant">
-                    {totalPages > 1
-                      ? `Trang ${currentPage}/${totalPages} · Tổng số ${filteredOrders.length} đơn hàng`
-                      : `Tổng số ${filteredOrders.length} đơn hàng`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => fetchOrders({ silent: true, force: true })}
-                    disabled={refreshing || loading}
-                    title="Cập nhật trạng thái đơn hàng mới nhất"
-                    className="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest border border-surface-container hover:border-primary/40 hover:text-primary text-xs font-semibold text-on-surface-variant transition-colors flex items-center gap-1 shadow-2xs disabled:opacity-50"
-                  >
-                    <span
-                      className={`material-symbols-outlined text-sm leading-none ${
-                        refreshing ? 'animate-spin text-primary' : ''
-                      }`}
-                    >
-                      refresh
-                    </span>
-                    <span>Cập nhật</span>
-                  </button>
-                </div>
+          <section ref={historySectionRef} className="space-y-4 scroll-mt-24">
+            {/* Section Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="w-5 h-5 text-brand-700" aria-hidden="true" />
+                <h1 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
+                  Danh sách đơn hàng
+                </h1>
               </div>
 
-              <div className="flex flex-col gap-unit-md">
-                {paginatedOrders.map((order) => {
-                  const orderItems = order.ChiTietDonHang || order.chitietdonhang || [];
-                  const status = getStatusInfo(order.TrangThaiDonHang);
-                  const isExpanded = expandedOrderIds.includes(order.MaDonHang);
-                  const orderCode = formatOrderCode(order.MaDonHang, order.NgayMuaHang);
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {totalPages > 1
+                    ? `Trang ${currentPage}/${totalPages} · ${filteredOrders.length} đơn hàng`
+                    : `${filteredOrders.length} đơn hàng`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fetchOrders({ silent: true, force: true })}
+                  disabled={refreshing || loading}
+                  title="Cập nhật trạng thái đơn hàng mới nhất"
+                  className="px-3 h-8 rounded-xl bg-surface-card border border-line hover:border-brand-300 hover:text-brand-700 text-xs font-semibold text-ink-secondary transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-brand-700' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Cập nhật</span>
+                </button>
+              </div>
+            </div>
 
-                  return (
-                    <article
-                      key={order.MaDonHang}
-                      className={`bg-surface-container-lowest rounded-2xl shadow-sm p-unit-lg flex flex-col gap-unit-md transition-all hover:shadow-md border ${
-                        isExpanded ? 'border-primary shadow-md' : 'border-surface-container/50'
-                      }`}
-                    >
-                      {/* Header Row */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-unit-xs pb-unit-sm bg-surface-container-low/50 p-unit-sm rounded-xl">
-                        <div className="flex flex-wrap items-center gap-unit-sm">
-                          <div className="flex items-center gap-1">
-                            <span className="font-title-card text-title-card font-bold text-on-surface font-mono">
-                              #{orderCode}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyOrderCode(orderCode)}
-                              title="Sao chép mã đơn"
-                              className="text-outline hover:text-primary transition-colors flex items-center p-1 rounded-lg"
-                            >
-                              <span className="material-symbols-outlined text-sm leading-none">
-                                {copiedCode === orderCode ? 'check' : 'content_copy'}
-                              </span>
-                            </button>
-                          </div>
-                          <span className="text-outline hidden sm:inline">•</span>
-                          <span className="font-body-sm text-body-sm text-on-surface-variant">
-                            Ngày đặt: {formatDateTime(order.NgayMuaHang)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-unit-xs">
-                          <span className={`px-unit-sm py-1 rounded-full font-label-spec text-label-spec font-bold flex items-center gap-unit-2xs uppercase ${status.badgeClass}`}>
-                            <span className="material-symbols-outlined text-xs leading-none">
-                              {status.icon}
-                            </span>
-                            {status.label}
-                          </span>
-                        </div>
-                      </div>
+            {/* Order Cards */}
+            <div key={activeTab} className="space-y-4 animate-tab-panel">
+              {paginatedOrders.map((order) => {
+                const orderItems = order.ChiTietDonHang || order.chitietdonhang || [];
+                const status = getStatusInfo(order.TrangThaiDonHang);
+                const StatusIcon = status.Icon;
+                const isExpanded = expandedOrderIds.includes(order.MaDonHang);
+                const orderCode = formatOrderCode(order.MaDonHang, order.NgayMuaHang);
 
-                      {/* Danh Sách Sản Phẩm Tóm Tắt */}
-                      <div className="flex flex-col gap-unit-sm py-unit-xs divide-y divide-surface-container-low">
-                        {orderItems.map((it, idx) => {
-                          const itemImg = getOrderItemImage(it);
-                          return (
-                            <div
-                              key={it.MaChiTietDonHang || idx}
-                              className="flex flex-col md:flex-row md:items-center justify-between gap-unit-md pt-unit-xs first:pt-0"
-                            >
-                              <div className="flex items-center gap-unit-md min-w-0">
-                                <div className="w-16 h-16 bg-surface-container-low rounded-xl p-2 shrink-0 flex items-center justify-center">
-                                  {itemImg ? (
-                                    <img
-                                      className="h-full w-auto object-contain"
-                                      src={itemImg}
-                                      alt={it.TenSanPham || 'Sản phẩm'}
-                                      onError={(e) => { e.target.style.display = 'none'; }}
-                                    />
-                                  ) : (
-                                    <span className="material-symbols-outlined text-outline text-2xl">phone_iphone</span>
-                                  )}
-                                </div>
-                                <div className="flex flex-col min-w-0">
-                                  <h3 className="font-title-card text-title-card font-bold text-on-surface line-clamp-1">
-                                    {it.TenSanPham || 'Sản phẩm SmartZone'}
-                                  </h3>
-                                  <p className="text-xs text-on-surface-variant mt-0.5">
-                                    <span className="text-outline">Màu:</span> <span className="font-medium text-on-surface">{it.MauSac || 'N/A'}</span>
-                                    <span className="mx-1 text-outline">·</span>
-                                    <span className="text-outline">Dung lượng:</span> <span className="font-medium text-on-surface">{it.DungLuong || 'N/A'}</span>
-                                    <span className="mx-1 text-outline">·</span>
-                                    <span className="text-outline">Số lượng:</span> <strong className="font-medium text-on-surface">x{it.SoLuong}</strong>
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="flex flex-col md:items-end justify-between self-end md:self-center shrink-0">
-                                <div className="text-right">
-                                  <span className="font-price-regular text-price-regular text-on-surface font-bold">
-                                    {formatVND(it.TongGia || it.DonGia * it.SoLuong)}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Trạng thái hoàn tiền hủy đơn Online (nếu có) */}
-                      {order.refundRequest && (
-                        <div
-                          className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                            order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                              : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
-                              ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="material-symbols-outlined text-base leading-none shrink-0">
-                              {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
-                                ? 'check_circle'
-                                : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
-                                ? 'sync'
-                                : 'account_balance_wallet'}
-                            </span>
-                            <span>
-                              <strong>
-                                {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
-                                  ? 'Đã hoàn tiền hủy đơn Online:'
-                                  : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
-                                  ? 'Admin đang chuyển khoản hoàn tiền:'
-                                  : 'Đang chờ Admin duyệt hoàn tiền hủy đơn Online:'}
-                              </strong>{' '}
-                              <span className="font-bold">
-                                {formatVND(order.refundRequest.SoTienHoan ?? order.TongTien)}
-                              </span>
-                              {order.refundRequest.MaGiaoDichHoanTien && (
-                                <span className="ml-1.5 font-mono text-[11px] opacity-90">
-                                  (Mã GD: {order.refundRequest.MaGiaoDichHoanTien})
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                          {order.refundRequest.AnhBienLaiHoanTien && (
-                            <a
-                              href={order.refundRequest.AnhBienLaiHoanTien}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-700 font-semibold hover:bg-emerald-100/60 transition-colors"
-                            >
-                              <span className="material-symbols-outlined text-sm leading-none">receipt</span>
-                              <span>Xem biên lai hoàn tiền</span>
-                            </a>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Action Buttons Footer */}
-                      <div className="flex flex-wrap items-center justify-between gap-unit-sm pt-unit-sm border-t border-surface-container-low">
-                        <div className="flex items-center gap-unit-xs text-on-surface-variant font-body-sm text-body-sm">
-                          <span>Tổng thanh toán:</span>
-                          <span className="font-title-card text-title-card font-bold text-primary">
-                            {formatVND(order.TongTien)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-unit-sm flex-wrap">
-                          {/* Xem chi tiết (Mở rộng Accordion trực tiếp ngay bên dưới thẻ đơn hàng) */}
+                return (
+                  <article
+                    key={order.MaDonHang}
+                    className={`bg-surface-card rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+                      isExpanded ? 'border-brand-400' : 'border-line'
+                    }`}
+                  >
+                    {/* Header Row */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-canvas rounded-xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-sm font-bold text-ink">#{orderCode}</span>
                           <button
                             type="button"
-                            onClick={() => handleToggleOrderDetail(order)}
-                            aria-expanded={isExpanded}
-                            className={`px-unit-md py-unit-xs font-body-md text-body-md font-semibold rounded-xl transition-colors flex items-center gap-unit-2xs shadow-sm ${
-                              isExpanded
-                                ? 'bg-primary/10 text-primary border border-primary/30'
-                                : 'bg-surface-container-high hover:bg-surface-container-highest text-on-surface'
-                            }`}
+                            onClick={() => handleCopyOrderCode(orderCode)}
+                            title="Sao chép mã đơn"
+                            aria-label={`Sao chép mã đơn ${orderCode}`}
+                            className="w-7 h-7 rounded-lg text-ink-subtle hover:text-brand-700 hover:bg-surface-card flex items-center justify-center transition-colors cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-base leading-none text-primary">receipt_long</span>
-                            <span>{isExpanded ? 'Thu gọn' : 'Xem chi tiết'}</span>
-                            <span className="material-symbols-outlined text-base leading-none">
-                              {isExpanded ? 'expand_less' : 'expand_more'}
-                            </span>
+                            {copiedCode === orderCode ? (
+                              <Check className="w-3.5 h-3.5 text-status-success-strong" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
                           </button>
-
-                          {/* Thanh toán ngay khi đơn đang Chờ thanh toán (ZaloPay / VNPay) — KHÔNG có nút Hủy đơn (Cron job tự hủy sau 30 phút) */}
-                          {isOrderWaitingPayment(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => handleRetryPayment(order)}
-                              disabled={retryingPaymentOrderId === order.MaDonHang}
-                              className="px-unit-md py-unit-xs bg-orange-500 hover:bg-orange-600 text-white font-body-md text-body-md font-bold rounded-xl transition-all flex items-center gap-unit-2xs shadow-sm active:scale-95 disabled:opacity-60"
-                              title="Thanh toán ngay đơn hàng trực tuyến (tự động hủy sau 30 phút nếu chưa thanh toán)"
-                            >
-                              <span
-                                className={`material-symbols-outlined text-base leading-none ${
-                                  retryingPaymentOrderId === order.MaDonHang ? 'animate-spin' : ''
-                                }`}
-                              >
-                                {retryingPaymentOrderId === order.MaDonHang ? 'progress_activity' : 'credit_card'}
-                              </span>
-                              <span>
-                                {retryingPaymentOrderId === order.MaDonHang ? 'Đang kết nối...' : 'Thanh toán ngay'}
-                              </span>
-                            </button>
-                          )}
-
-                          {/* Hủy đơn — CHỈ hiển thị duy nhất khi đơn ở trạng thái Chờ xác nhận (ChoXacNhan) */}
-                          {isOrderCancellable(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => setCancelTargetOrder(order)}
-                              className="px-unit-md py-unit-xs bg-error-container/20 text-error hover:bg-error-container/40 rounded-xl font-body-md text-body-md font-semibold flex items-center gap-unit-2xs transition-colors shadow-sm"
-                            >
-                              <span className="material-symbols-outlined text-base leading-none">cancel</span>
-                              Hủy đơn
-                            </button>
-                          )}
-
-                          {/* Đánh giá khi Đã giao */}
-                          {isOrderDelivered(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => setReviewOrder(order)}
-                              className="px-unit-md py-unit-xs bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-body-md text-body-md font-semibold rounded-xl transition-colors flex items-center gap-unit-2xs"
-                            >
-                              <span className="material-symbols-outlined text-base leading-none text-tertiary-container" style={{ fontVariationSettings: "'FILL' 1" }}>
-                                star
-                              </span>
-                              Đánh giá
-                            </button>
-                          )}
-
-                          {/* Mua lại khi Đã giao */}
-                          {isOrderDelivered(order.TrangThaiDonHang) && (
-                            <button
-                              type="button"
-                              onClick={() => handleReorder(order.MaDonHang)}
-                              disabled={reorderingOrderId === order.MaDonHang}
-                              className="px-unit-md py-unit-xs bg-primary text-on-primary font-body-md text-body-md font-bold rounded-xl hover:bg-primary-container transition-all flex items-center gap-unit-2xs shadow-sm"
-                            >
-                              <span className="material-symbols-outlined text-base leading-none">replay</span>
-                              {reorderingOrderId === order.MaDonHang ? 'Đang thêm...' : 'Mua lại'}
-                            </button>
-                          )}
                         </div>
+                        <span className="text-line-strong hidden sm:inline" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-xs text-ink-muted tabular-nums">
+                          Ngày đặt: {formatDateTime(order.NgayMuaHang)}
+                        </span>
                       </div>
 
-                      {/* Accordion Chi Tiết Đơn Hàng Mở Rộng Trực Tiếp */}
-                      {isExpanded && <OrderAccordionDetail order={order} user={user} />}
-                    </article>
-                  );
-                })}
-              </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto ${status.badgeClass}`}
+                      >
+                        <StatusIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{status.label}</span>
+                      </span>
+                    </div>
 
-              {/* Phân Trang (Pagination) */}
-              {totalPages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-unit-sm pt-unit-sm">
-                  <span className="font-body-sm text-body-sm text-on-surface-variant">
-                    Hiển thị {(currentPage - 1) * ORDERS_PER_PAGE + 1}–{Math.min(currentPage * ORDERS_PER_PAGE, filteredOrders.length)} trong tổng {filteredOrders.length} đơn hàng
-                  </span>
+                    {/* Danh Sách Sản Phẩm Tóm Tắt (Hiển thị đúng ảnh biến thể màu) */}
+                    <div className="divide-y divide-line-subtle">
+                      {orderItems.map((it, idx) => {
+                        const itemImg = getOrderItemImage(it);
+                        return (
+                          <div
+                            key={it.MaChiTietDonHang || idx}
+                            className="flex flex-col md:flex-row md:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <div className="w-16 h-16 bg-white rounded-xl p-1.5 shrink-0 flex items-center justify-center border border-line-subtle overflow-hidden">
+                                {itemImg ? (
+                                  <img
+                                    className="w-full h-full object-contain"
+                                    src={itemImg}
+                                    alt={it.TenSanPham || 'Sản phẩm'}
+                                    onError={(e) => {
+                                      e.target.style.display = 'none';
+                                    }}
+                                  />
+                                ) : (
+                                  <Smartphone
+                                    className="w-6 h-6 text-line-strong"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </div>
 
-                  <nav
-                    aria-label="Phân trang lịch sử đơn hàng"
-                    className="flex items-center gap-unit-2xs font-body-md text-body-md text-on-surface flex-wrap justify-center"
-                  >
-                    <button
-                      type="button"
-                      disabled={currentPage <= 1}
-                      onClick={() => handlePageChange(currentPage - 1)}
-                      className="w-10 h-10 rounded-xl bg-surface-container-lowest hover:bg-surface-container flex items-center justify-center text-outline disabled:opacity-40 disabled:cursor-not-allowed transition-colors border border-surface-container"
-                      aria-label="Trang trước"
-                    >
-                      <span className="material-symbols-outlined">chevron_left</span>
-                    </button>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="font-display text-sm sm:text-[15px] font-bold text-ink line-clamp-1">
+                                  {it.TenSanPham || 'Sản phẩm SmartZone'}
+                                </h3>
+                                <p className="text-xs text-ink-muted mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+                                  <span>
+                                    Màu:{' '}
+                                    <strong className="font-semibold text-ink-secondary">
+                                      {it.MauSac || 'Mặc định'}
+                                    </strong>
+                                  </span>
+                                  <span>·</span>
+                                  <span>
+                                    Dung lượng:{' '}
+                                    <strong className="font-semibold text-ink-secondary">
+                                      {it.DungLuong || 'Tiêu chuẩn'}
+                                    </strong>
+                                  </span>
+                                  <span>·</span>
+                                  <span className="tabular-nums">
+                                    SL: <strong className="font-semibold text-ink">×{it.SoLuong}</strong>
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
 
-                    {getVisiblePageNumbers(currentPage, totalPages).map((item, idx) =>
-                      typeof item === 'string' ? (
-                        <span
-                          key={`${item}-${idx}`}
-                          className="w-8 h-10 flex items-center justify-center text-outline select-none"
-                        >
-                          …
-                        </span>
-                      ) : (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => handlePageChange(item)}
-                          aria-current={item === currentPage ? 'page' : undefined}
-                          className={`w-10 h-10 rounded-xl font-bold flex items-center justify-center transition-all ${
-                            item === currentPage
-                              ? 'bg-primary text-on-primary shadow-sm'
-                              : 'bg-surface-container-lowest hover:bg-surface-container text-on-surface border border-surface-container'
-                          }`}
-                        >
-                          {item}
-                        </button>
-                      )
+                            <div className="text-right shrink-0 self-end md:self-center">
+                              <span className="font-display text-sm sm:text-base font-bold text-ink tabular-nums">
+                                {formatVND(it.TongGia || it.DonGia * it.SoLuong)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Trạng thái hoàn tiền hủy đơn Online */}
+                    {order.refundRequest && (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                          order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
+                            ? 'bg-status-success-bg border-status-success-border text-status-success-text'
+                            : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
+                            ? 'bg-brand-50 border-brand-200 text-brand-700'
+                            : 'bg-status-warning-bg border-status-warning-border text-status-warning-text'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien' ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          ) : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien' ? (
+                            <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>
+                            <strong>
+                              {order.refundRequest.TrangThaiHoanTien === 'DaHoanTien'
+                                ? 'Đã hoàn tiền hủy đơn Online:'
+                                : order.refundRequest.TrangThaiHoanTien === 'DangHoanTien'
+                                ? 'Admin đang chuyển khoản hoàn tiền:'
+                                : 'Đang chờ Admin duyệt hoàn tiền hủy đơn Online:'}
+                            </strong>{' '}
+                            <span className="font-bold tabular-nums">
+                              {formatVND(order.refundRequest.SoTienHoan ?? order.TongTien)}
+                            </span>
+                            {order.refundRequest.MaGiaoDichHoanTien && (
+                              <span className="ml-1.5 font-mono text-[11px]">
+                                (Mã GD: {order.refundRequest.MaGiaoDichHoanTien})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        {order.refundRequest.AnhBienLaiHoanTien && (
+                          <a
+                            href={order.refundRequest.AnhBienLaiHoanTien}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-card border border-status-success-border text-status-success-text font-semibold hover:bg-status-success-bg transition-colors"
+                          >
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Xem biên lai hoàn tiền</span>
+                          </a>
+                        )}
+                      </div>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={currentPage >= totalPages}
-                      onClick={() => handlePageChange(currentPage + 1)}
-                      className="w-10 h-10 rounded-xl bg-surface-container-lowest hover:bg-surface-container flex items-center justify-center text-primary font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors border border-surface-container"
-                      aria-label="Trang tiếp"
-                    >
-                      <span className="material-symbols-outlined">chevron_right</span>
-                    </button>
-                  </nav>
-                </div>
-              )}
-            </section>
-          </>
+                    {/* Action Buttons Footer */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line-subtle">
+                      <div className="flex items-baseline gap-2 text-xs text-ink-muted">
+                        <span>Tổng thanh toán:</span>
+                        <span className="font-display text-base sm:text-lg font-extrabold text-accent-600 tabular-nums">
+                          {formatVND(order.TongTien)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOrderDetail(order)}
+                          aria-expanded={isExpanded}
+                          className={`px-3.5 h-9 text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-1.5 border cursor-pointer ${
+                            isExpanded
+                              ? 'bg-brand-50 text-brand-700 border-brand-300'
+                              : 'bg-canvas hover:bg-surface-subtle text-ink-secondary border-line'
+                          }`}
+                        >
+                          <Receipt className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                          <span>{isExpanded ? 'Thu gọn' : 'Xem chi tiết'}</span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        {isOrderWaitingPayment(order.TrangThaiDonHang) && (
+                          <button
+                            type="button"
+                            onClick={() => handleRetryPayment(order)}
+                            disabled={retryingPaymentOrderId === order.MaDonHang}
+                            className="px-3.5 h-9 bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                            title="Thanh toán ngay đơn hàng trực tuyến"
+                          >
+                            {retryingPaymentOrderId === order.MaDonHang ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              {retryingPaymentOrderId === order.MaDonHang
+                                ? 'Đang kết nối...'
+                                : 'Thanh toán ngay'}
+                            </span>
+                          </button>
+                        )}
+
+                        {isOrderCancellable(order.TrangThaiDonHang) && (
+                          <button
+                            type="button"
+                            onClick={() => setCancelTargetOrder(order)}
+                            className="px-3.5 h-9 bg-status-danger-bg hover:bg-red-100 text-status-danger-text border border-status-danger-border rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Hủy đơn</span>
+                          </button>
+                        )}
+
+                        {isOrderDelivered(order.TrangThaiDonHang) && (
+                          <button
+                            type="button"
+                            onClick={() => setReviewOrder(order)}
+                            className="px-3.5 h-9 bg-accent-50 hover:bg-accent-100 text-accent-700 border border-accent-200 text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Star
+                              className="w-3.5 h-3.5 fill-accent-600 text-accent-600"
+                              aria-hidden="true"
+                            />
+                            <span>Đánh giá</span>
+                          </button>
+                        )}
+
+                        {isOrderDelivered(order.TrangThaiDonHang) && (
+                          <button
+                            type="button"
+                            onClick={() => handleReorder(order.MaDonHang)}
+                            disabled={reorderingOrderId === order.MaDonHang}
+                            className="px-3.5 h-9 bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>
+                              {reorderingOrderId === order.MaDonHang ? 'Đang thêm...' : 'Mua lại'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Accordion Chi Tiết Đơn Hàng */}
+                    {isExpanded && <OrderAccordionDetail order={order} user={user} />}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Phân Trang */}
+            {totalPages > 1 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                <span className="text-xs text-ink-muted tabular-nums">
+                  Hiển thị {(currentPage - 1) * ORDERS_PER_PAGE + 1}–
+                  {Math.min(currentPage * ORDERS_PER_PAGE, filteredOrders.length)} trong tổng{' '}
+                  {filteredOrders.length} đơn hàng
+                </span>
+
+                <nav
+                  aria-label="Phân trang lịch sử đơn hàng"
+                  className="flex items-center gap-1.5 flex-wrap justify-center"
+                >
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    className="w-9 h-9 rounded-xl bg-surface-card hover:bg-surface-subtle flex items-center justify-center text-ink-secondary disabled:opacity-40 disabled:cursor-not-allowed transition-colors border border-line cursor-pointer"
+                    aria-label="Trang trước"
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  {getVisiblePageNumbers(currentPage, totalPages).map((item, idx) =>
+                    typeof item === 'string' ? (
+                      <span
+                        key={`${item}-${idx}`}
+                        className="w-7 h-9 flex items-center justify-center text-ink-subtle select-none"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handlePageChange(item)}
+                        aria-current={item === currentPage ? 'page' : undefined}
+                        className={`w-9 h-9 rounded-xl text-xs font-bold flex items-center justify-center transition-colors tabular-nums cursor-pointer ${
+                          item === currentPage
+                            ? 'bg-brand-700 text-white'
+                            : 'bg-surface-card hover:bg-surface-subtle text-ink-secondary border border-line'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    className="w-9 h-9 rounded-xl bg-surface-card hover:bg-surface-subtle flex items-center justify-center text-ink-secondary disabled:opacity-40 disabled:cursor-not-allowed transition-colors border border-line cursor-pointer"
+                    aria-label="Trang tiếp"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </nav>
+              </div>
+            )}
+          </section>
         )}
       </div>
 
-      {/* ── Modals ── */}
+      {/* Modals */}
       <ReviewModal
         isOpen={!!reviewOrder}
         onClose={() => setReviewOrder(null)}

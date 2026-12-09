@@ -3,19 +3,17 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
   Bot,
-  Sparkles,
   SendHorizontal,
-  Trash2,
-  X,
   Check,
-  Tag,
-  ExternalLink,
   ChevronDown,
-  ShoppingBag,
   RotateCcw,
-  Copy,
-  CheckCheck,
-  Mic
+  Mic,
+  Smartphone,
+  Scale,
+  Ticket,
+  Package,
+  MessageSquareText,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
@@ -29,7 +27,7 @@ const DEFAULT_WELCOME_MESSAGE = {
   id: 'welcome-msg',
   role: 'assistant',
   content:
-    'Xin chào Quý khách! 👋 Em là Trợ lý AI SmartZone 24/7. Em có thể hỗ trợ tư vấn chọn mua điện thoại, so sánh cấu hình, tra cứu đơn hàng hoặc săn voucher giảm giá. Quý khách cần hỗ trợ gì hôm nay ạ?',
+    'Xin chào Quý khách! Em là Trợ lý AI SmartZone 24/7. Em có thể hỗ trợ tư vấn chọn mua điện thoại, so sánh cấu hình, tra cứu đơn hàng hoặc tìm voucher giảm giá. Quý khách cần hỗ trợ gì hôm nay ạ?',
   timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
   type: 'TEXT',
 };
@@ -38,17 +36,14 @@ const DEFAULT_WELCOME_MESSAGE = {
  * Gợi ý câu hỏi nhanh (Quick Prompts)
  */
 const QUICK_PROMPTS = [
-  '📱 Tư vấn iPhone dưới 20 triệu',
-  '⚡ So sánh iPhone 15 vs Galaxy S24',
-  '🎟️ Mã giảm giá hot hôm nay',
-  '📦 Tra cứu đơn hàng gần đây',
+  { text: 'Tư vấn iPhone dưới 20 triệu', icon: Smartphone },
+  { text: 'So sánh iPhone 15 vs Galaxy S24', icon: Scale },
+  { text: 'Mã giảm giá hot hôm nay', icon: Ticket },
+  { text: 'Tra cứu đơn hàng gần đây', icon: Package },
 ];
 
 const STORAGE_KEY = 'smartzone_chatbot_history';
 
-/**
- * Kiểm tra xem 1 dòng có phải là dòng phân cách cột của bảng Markdown hay không (VD: | :--- | :---: | --- |)
- */
 const isMarkdownTableSeparator = (line = '') => {
   const trimmed = line.trim();
   if (!trimmed.includes('|') || !trimmed.includes('-')) return false;
@@ -60,9 +55,6 @@ const isMarkdownTableSeparator = (line = '') => {
   return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 };
 
-/**
- * Tách 1 dòng bảng Markdown thành mảng các ô
- */
 const parseMarkdownTableRow = (line = '') =>
   line
     .trim()
@@ -71,14 +63,9 @@ const parseMarkdownTableRow = (line = '') =>
     .split('|')
     .map((cell) => cell.trim());
 
-/**
- * Tiền xử lý & tách nội dung tin nhắn AI thành các block Markdown thường và block Bảng dự phòng
- * Tự động tách chuỗi bảng bị dính "| |" hoặc "||" thành dòng mới "|\n|" trước khi parse
- */
 const parseMessageBlocks = (rawContent = '') => {
   if (!rawContent || typeof rawContent !== 'string') return [];
 
-  // Bước 1: Tách các dòng bảng bị dính "| |" hoặc "||" thành "|\n|"
   const normalized = rawContent
     .replace(/\|\s+\|/g, '|\n|')
     .replace(/\|\|/g, '|\n|');
@@ -100,18 +87,15 @@ const parseMessageBlocks = (rawContent = '') => {
     const currentLine = lines[i];
     const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
 
-    // Bỏ qua dòng phân cách bảng mồ côi nếu lọt ra ngoài để không bao giờ hiển thị "| :--- |" thô
     if (isMarkdownTableSeparator(currentLine)) {
       i += 1;
       continue;
     }
 
-    // Nhận diện đầu bảng: dòng hiện tại có ký tự '|' và dòng kế tiếp là dòng phân cách '| :--- |'
     if (currentLine.includes('|') && isMarkdownTableSeparator(nextLine)) {
       let headerLine = currentLine;
       const trimmedHeader = currentLine.trim();
 
-      // Nếu trước bảng có chữ dính cùng dòng (VD: "📊 BẢNG SO SÁNH | Tiêu chí | ..."), tách phần chữ ra trước
       if (!trimmedHeader.startsWith('|')) {
         const firstPipeIdx = currentLine.indexOf('|');
         const prefixText = currentLine.slice(0, firstPipeIdx).trim();
@@ -125,7 +109,7 @@ const parseMessageBlocks = (rawContent = '') => {
 
       const headers = parseMarkdownTableRow(headerLine);
       const rows = [];
-      i += 2; // Bỏ qua dòng header và dòng separator
+      i += 2;
 
       while (i < lines.length) {
         const rowLine = lines[i].trim();
@@ -152,33 +136,30 @@ const parseMessageBlocks = (rawContent = '') => {
   return blocks;
 };
 
-/**
- * Cấu hình render Markdown chung cho tin nhắn AI
- */
 const MARKDOWN_COMPONENTS = {
   p: ({ node, ...props }) => (
-    <p className="mb-2 last:mb-0 leading-relaxed text-slate-800" {...props} />
+    <p className="mb-2 last:mb-0 leading-relaxed text-ink" {...props} />
   ),
   ul: ({ node, ...props }) => (
-    <ul className="list-disc pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
+    <ul className="list-disc pl-4 space-y-1 my-1.5 leading-relaxed text-ink-secondary" {...props} />
   ),
   ol: ({ node, ...props }) => (
-    <ol className="list-decimal pl-4 space-y-1 my-1.5 leading-relaxed" {...props} />
+    <ol className="list-decimal pl-4 space-y-1 my-1.5 leading-relaxed text-ink-secondary" {...props} />
   ),
   li: ({ node, ...props }) => <li className="leading-relaxed" {...props} />,
   strong: ({ node, ...props }) => (
-    <strong className="font-semibold text-slate-900" {...props} />
+    <strong className="font-semibold text-ink" {...props} />
   ),
   em: ({ node, ...props }) => <em className="italic" {...props} />,
   code: ({ node, inline, ...props }) => (
     <code
-      className="bg-white/90 border border-slate-200 text-pink-600 px-1 py-0.5 rounded text-[12px] font-mono"
+      className="bg-canvas border border-line text-brand-700 px-1.5 py-0.5 rounded text-[12px] font-mono"
       {...props}
     />
   ),
   a: ({ node, ...props }) => (
     <a
-      className="text-blue-600 underline font-medium hover:text-blue-800"
+      className="text-brand-700 underline font-medium hover:text-brand-800"
       target="_blank"
       rel="noopener noreferrer"
       {...props}
@@ -188,21 +169,16 @@ const MARKDOWN_COMPONENTS = {
 
 const INLINE_CELL_MARKDOWN_COMPONENTS = {
   p: ({ node, ...props }) => <span {...props} />,
-  strong: ({ node, ...props }) => (
-    <strong className="font-semibold text-slate-900" {...props} />
-  ),
+  strong: ({ node, ...props }) => <strong className="font-semibold text-ink" {...props} />,
   em: ({ node, ...props }) => <em className="italic" {...props} />,
   code: ({ node, inline, ...props }) => (
     <code
-      className="bg-slate-100 border border-slate-200 text-pink-600 px-1 py-0.5 rounded text-[11px] font-mono"
+      className="bg-surface-subtle border border-line text-brand-700 px-1 py-0.5 rounded text-[11px] font-mono"
       {...props}
     />
   ),
 };
 
-/**
- * Render nội dung tin nhắn AI kèm bộ parse bảng Markdown dự phòng
- */
 const renderAssistantMarkdown = (content) => {
   const blocks = parseMessageBlocks(content);
   return blocks.map((block, idx) => {
@@ -210,15 +186,15 @@ const renderAssistantMarkdown = (content) => {
       return (
         <div
           key={`md-table-${idx}`}
-          className="my-2 overflow-x-auto rounded-lg border border-slate-200 bg-white"
+          className="my-2 overflow-x-auto rounded-xl border border-line bg-canvas"
         >
-          <table className="w-full border-collapse border border-slate-200 text-xs rounded-lg overflow-hidden">
-            <thead className="bg-slate-50 text-slate-700">
+          <table className="w-full border-collapse text-xs">
+            <thead className="bg-surface-subtle text-ink-secondary">
               <tr>
                 {block.headers.map((header, hIdx) => (
                   <th
                     key={hIdx}
-                    className="border-b border-r last:border-r-0 border-slate-200 px-2.5 py-1.5 text-left font-semibold"
+                    className="border-b border-r last:border-r-0 border-line px-2.5 py-1.5 text-left font-semibold"
                   >
                     <ReactMarkdown components={INLINE_CELL_MARKDOWN_COMPONENTS}>
                       {header}
@@ -227,13 +203,13 @@ const renderAssistantMarkdown = (content) => {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-line-subtle">
               {block.rows.map((row, rIdx) => (
-                <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}>
+                <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-surface-card' : 'bg-canvas/50'}>
                   {block.headers.map((_, cIdx) => (
                     <td
                       key={cIdx}
-                      className="border-r last:border-r-0 border-slate-200 px-2.5 py-1.5 align-top text-slate-700"
+                      className="border-r last:border-r-0 border-line-subtle px-2.5 py-1.5 align-top text-ink-secondary"
                     >
                       <ReactMarkdown components={INLINE_CELL_MARKDOWN_COMPONENTS}>
                         {row[cIdx] || ''}
@@ -256,22 +232,10 @@ const renderAssistantMarkdown = (content) => {
   });
 };
 
-/**
- * ChatbotWidget — Floating Chatbot Widget trượt mượt góc phải màn hình
- *
- * Tính năng chính:
- *  - Floating FAB hình tròn cố định ở `fixed bottom-6 right-6 z-50` gradient xanh công nghệ kèm icon dập nổi và hiệu ứng Glow Pulse.
- *  - Cửa sổ Chat Drawer (380px x 580px, bo góc rounded-[28px], viền border-slate-100, shadow-2xl).
- *  - Header: Gradient sang trọng blue-600 via indigo-600 to blue-700, Avatar AI viền trắng mờ tích xanh Online 24/7 phát sáng, nút kính mờ.
- *  - Body: Danh sách tin nhắn bong bóng (User xanh bên phải, AI xám nhạt bên trái).
- *  - Footer: Input câu hỏi + Nút gửi + phím tắt Enter.
- *  - Hỗ trợ hiển thị rich cards (sản phẩm, voucher, so sánh) trả về từ Gemini AI.
- */
 const ChatbotWidget = ({ user: propUser, token: propToken }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Tích hợp AuthContext: ưu tiên props truyền vào, nếu không có thì lấy trực tiếp từ Context
   const authContext = useAuth();
   const user = propUser !== undefined ? propUser : authContext?.user;
   const token =
@@ -285,12 +249,12 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
   const [copiedVoucher, setCopiedVoucher] = useState(null);
   const [isListening, setIsListening] = useState(false);
   const [voiceDoneStatus, setVoiceDoneStatus] = useState(false);
+  const [mobileViewportStyle, setMobileViewportStyle] = useState(null);
 
   const recognitionRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const baseInputBeforeVoiceRef = useRef('');
 
-  // Dọn dẹp timer đếm ngược ngưng nói
   const clearSilenceTimer = () => {
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
@@ -298,7 +262,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
   };
 
-  // Tự động dừng thu âm sau 1200ms không có tiếng nói (kết hợp độ trễ trình duyệt sẽ chốt văn bản sau ~2.5-3s)
   const startSilenceTimer = (delayMs = 1200) => {
     clearSilenceTimer();
     silenceTimerRef.current = setTimeout(() => {
@@ -317,21 +280,19 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }, delayMs);
   };
 
-  // Lời chào cá nhân hóa theo thông tin tài khoản đăng nhập
   const createWelcomeMessage = () => {
     const customerName = user?.HoTen || user?.TaiKhoan;
     return {
       id: 'welcome-msg',
       role: 'assistant',
       content: customerName
-        ? `Xin chào ${customerName}! 👋 Em là Trợ lý AI SmartZone 24/7. Em có thể hỗ trợ tra cứu đơn hàng, tư vấn chọn mua điện thoại hoặc tìm voucher giảm giá cho anh/chị. Em có thể hỗ trợ gì ạ?`
+        ? `Xin chào ${customerName}! Em là Trợ lý AI SmartZone 24/7. Em có thể hỗ trợ tra cứu đơn hàng, tư vấn chọn mua điện thoại hoặc tìm voucher giảm giá cho anh/chị. Em có thể hỗ trợ gì ạ?`
         : DEFAULT_WELCOME_MESSAGE.content,
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       type: 'TEXT',
     };
   };
 
-  // Khởi tạo tin nhắn từ sessionStorage nếu có
   const [messages, setMessages] = useState(() => {
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY);
@@ -350,7 +311,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Lưu lịch sử tin nhắn vào sessionStorage
   useEffect(() => {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
@@ -359,12 +319,10 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
   }, [messages]);
 
-  // Cuộn mượt xuống cuối danh sách tin nhắn
   const scrollToBottom = (behavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
 
-  // Dọn dẹp nhận diện giọng nói khi unmount hoặc khi đóng cửa sổ chat
   useEffect(() => {
     return () => {
       clearSilenceTimer();
@@ -372,7 +330,7 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
         try {
           recognitionRef.current.abort();
         } catch {
-          // Bỏ qua lỗi dọn dẹp
+          // ignore
         }
       }
     };
@@ -385,42 +343,94 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
         try {
           recognitionRef.current.abort();
         } catch {
-          // Bỏ qua lỗi
+          // ignore
         }
       }
       setIsListening(false);
     }
   }, [isOpen, isListening]);
 
+  // Đóng cửa sổ chat khi nhấn Escape
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
+  // Tự động co giãn khung chat theo visualViewport khi bàn phím ảo Mobile bật lên
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined' || !window.visualViewport) {
+      setMobileViewportStyle(null);
+      return undefined;
+    }
+
+    const updateViewport = () => {
+      if (window.innerWidth >= 640) {
+        setMobileViewportStyle(null);
+        return;
+      }
+      const vv = window.visualViewport;
+      const keyboardHeight = window.innerHeight - vv.height;
+      if (keyboardHeight > 110) {
+        const availableHeight = Math.max(260, Math.floor(vv.height - 16));
+        const bottomOffset = Math.max(
+          8,
+          Math.floor(window.innerHeight - (vv.height + vv.offsetTop) + 8)
+        );
+        setMobileViewportStyle({
+          height: `${availableHeight}px`,
+          maxHeight: `${availableHeight}px`,
+          bottom: `${bottomOffset}px`,
+        });
+      } else {
+        setMobileViewportStyle(null);
+      }
+    };
+
+    updateViewport();
+    window.visualViewport.addEventListener('resize', updateViewport);
+    window.visualViewport.addEventListener('scroll', updateViewport);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('scroll', updateViewport);
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (isOpen) {
       scrollToBottom('auto');
-      // Focus vào ô input khi mở chatbot
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-      }, 250);
-      return () => clearTimeout(timer);
+      // Chỉ tự focus ô nhập trên desktop để tránh bật bàn phím ảo ngoài ý muốn trên Mobile
+      if (typeof window !== 'undefined' && window.innerWidth >= 640) {
+        const timer = setTimeout(() => {
+          inputRef.current?.focus();
+        }, 240);
+        return () => clearTimeout(timer);
+      }
     }
+    return undefined;
   }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
       scrollToBottom('smooth');
     }
-  }, [messages, isLoading]);
+  }, [messages, isLoading, isOpen]);
 
-  // Xóa toàn bộ lịch sử trò chuyện
   const handleClearHistory = () => {
     setMessages([createWelcomeMessage()]);
     try {
       sessionStorage.removeItem(STORAGE_KEY);
     } catch {
-      // Ignore
+      // ignore
     }
     toast.success('Đã làm mới cuộc trò chuyện!');
   };
 
-  // Sao chép mã voucher
   const handleCopyVoucher = (code) => {
     navigator.clipboard.writeText(code);
     setCopiedVoucher(code);
@@ -430,18 +440,10 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }, 2000);
   };
 
-  // Điều hướng đến sản phẩm
-  const handleGoToProduct = (productId) => {
-    if (!productId) return;
-    navigate(`/products/${productId}`);
-  };
-
-  // Gửi tin nhắn đến backend AI
   const handleSendMessage = async (textToSend) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading) return;
 
-    // Dừng thu âm và trả micro về trạng thái bình thường nếu đang bật
     if (isListening) {
       clearSilenceTimer();
       if (recognitionRef.current) {
@@ -474,7 +476,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }, 20000);
 
     try {
-      // Chuẩn hóa conversationHistory gửi lên Backend theo định dạng Gemini SDK
       const conversationHistory = messages
         .filter((m) => m.id !== 'welcome-msg')
         .map((m) => ({
@@ -482,7 +483,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
           content: m.content,
         }));
 
-      // Chuẩn bị Header Authorization và Payload gửi lên API
       const headers = {};
       const authToken =
         token || localStorage.getItem('token') || localStorage.getItem('accessToken');
@@ -527,7 +527,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
 
       setMessages((prev) => [...prev, aiMessage]);
     } catch (error) {
-      // Khi hết quota Gemini API Key (429), mất mạng, timeout (20s), hoặc server lỗi (503):
       const isConnectionError =
         !error.response ||
         error.code === 'ECONNABORTED' ||
@@ -562,23 +561,20 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
   };
 
-  // Nhận diện giọng nói Tiếng Việt bằng Web Speech API
   const handleToggleVoice = () => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
       toast.error('Trình duyệt không hỗ trợ nhận diện giọng nói (Web Speech API)');
       return;
     }
 
-    // Nếu đang thu âm -> Dừng ngay lập tức và trả nút micro về trạng thái bình thường
     if (isListening) {
       clearSilenceTimer();
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch (err) {
+        } catch {
           try {
             recognitionRef.current.abort();
           } catch {
@@ -601,22 +597,18 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
 
       recognition.onstart = () => {
         setIsListening(true);
-        // Bắt đầu đếm ngược 1200ms: nếu người dùng bấm mic nhưng ngưng nói -> tự động dừng nhanh
         startSilenceTimer(1200);
       };
 
       recognition.onspeechstart = () => {
-        // Đang nói -> Hủy đếm ngược để không ngắt lời người dùng
         clearSilenceTimer();
       };
 
       recognition.onspeechend = () => {
-        // Vừa dứt câu nói -> Bắt đầu đếm ngược 1200ms im lặng
         startSilenceTimer(1200);
       };
 
       recognition.onsoundend = () => {
-        // Hết âm thanh -> Đếm ngược 1200ms
         startSilenceTimer(1200);
       };
 
@@ -640,7 +632,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
           .trim();
 
         if (combinedVoice) {
-          // Hiển thị chữ nhận diện tạm thời & chốt nối tiếp vào ô input (TUYỆT ĐỐI KHÔNG TỰ ĐỘNG GỬI)
           const prefix = baseInputBeforeVoiceRef.current;
           setInputValue(prefix ? `${prefix} ${combinedVoice}` : combinedVoice);
           setTimeout(() => {
@@ -648,7 +639,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
           }, 50);
         }
 
-        // Sau khi nhận kết quả (kể cả tạm thời), nếu ngưng nói quá 1200ms -> Tự động dừng và chốt văn bản
         startSilenceTimer(1200);
       };
 
@@ -659,7 +649,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
         console.warn('[SpeechRecognition] Lỗi nhận diện giọng nói:', errType);
 
         if (errType === 'not-allowed') {
-          // Bắt lỗi micro not-allowed khi dùng trên trình duyệt Brave/Chrome bị chặn permission
           toast.error(
             'Quyền truy cập micro bị từ chối hoặc bị chặn bởi trình duyệt (Brave Shields/Chrome). Vui lòng nhấn vào biểu tượng ổ khóa/lá chắn trên thanh địa chỉ và bật Micro!',
             { id: 'mic-not-allowed', duration: 6000 }
@@ -678,10 +667,8 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
             'Trình duyệt Brave/Firefox bị chặn kết nối nhận diện giọng nói Google. Vui lòng chuyển sang Chrome/Edge hoặc gõ phím!',
             { id: 'mic-network', duration: 7000 }
           );
-        } else if (errType === 'no-speech') {
-          // Người dùng không nói gì, tự động dừng êm ái về trạng thái bình thường
-        } else if (errType === 'aborted') {
-          // Dừng thu âm chủ động, không báo lỗi
+        } else if (errType === 'no-speech' || errType === 'aborted') {
+          // Bỏ qua im lặng
         } else {
           toast.error(`Lỗi nhận diện giọng nói: ${errType || 'Vui lòng thử lại'}`, {
             id: 'mic-general-error',
@@ -692,7 +679,6 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
       recognition.onend = () => {
         clearSilenceTimer();
         setIsListening(false);
-        // Nếu ô input đã có văn bản nhận diện được -> hiển thị tooltip "Đã nhận diện xong!" trong 2.5s
         setInputValue((prev) => {
           if (prev && prev.trim()) {
             setVoiceDoneStatus(true);
@@ -727,171 +713,178 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
     }
   };
 
-  // Ẩn chatbot khi đang ở các trang quản trị admin
   if (location.pathname.startsWith('/admin')) {
     return null;
   }
 
+  // Tránh che thanh hành động cố định dưới màn hình Mobile trên trang chi tiết sản phẩm
+  const isProductDetailRoute = /^\/products\/[^/]+$/.test(location.pathname);
+
+  const handleWidgetNavigate = (to, options) => {
+    navigate(to, options);
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      setIsOpen(false);
+    }
+  };
+
+  void copiedVoucher;
+
   return (
     <>
-      {/* ─── 1. CỬA SỔ CHAT DRAWER (Rộng 380px, Cao 580px, bo góc rounded-[28px]) ─── */}
+      {/* Backdrop nhẹ trên Mobile khi mở Chat */}
+      <div
+        aria-hidden="true"
+        onClick={() => setIsOpen(false)}
+        className={`fixed inset-0 z-[105] bg-ink/30 sm:hidden transition-opacity duration-300 ease-smooth ${
+          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      />
+
+      {/* ─── 1. CỬA SỔ HỘI THOẠI SMARTZONE AI ─── */}
       <div
         role="dialog"
+        aria-modal="true"
         aria-label="Cửa sổ trò chuyện SmartZone AI"
         aria-hidden={!isOpen}
-        className={`fixed bottom-24 right-4 sm:right-6 z-50 w-[380px] max-w-[calc(100vw-2rem)] h-[580px] max-h-[calc(100vh-7.5rem)]
-          flex flex-col bg-white/95 backdrop-blur-xl rounded-[28px] shadow-2xl border border-slate-100 overflow-hidden
-          transition-all duration-300 ease-out origin-bottom-right transform
+        style={mobileViewportStyle || undefined}
+        className={`fixed inset-x-3 bottom-3 h-[78vh] max-h-[calc(100dvh-1.5rem)]
+          sm:inset-x-auto sm:bottom-24 sm:right-6 sm:w-[380px] md:w-[410px] sm:h-[560px] sm:max-h-[82vh]
+          z-[110] flex flex-col bg-surface-card rounded-2xl shadow-modal border border-line overflow-hidden
+          transition-all duration-300 ease-smooth origin-bottom sm:origin-bottom-right
           ${
             isOpen
               ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
-              : 'opacity-0 scale-95 translate-y-6 pointer-events-none'
+              : 'opacity-0 scale-95 translate-y-4 pointer-events-none'
           }
         `}
       >
-        {/* ── Header Gradient mềm mại: bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 ── */}
-        <div className="relative px-4 py-3.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white flex items-center justify-between shadow-md select-none border-b border-white/10 overflow-hidden">
-          {/* Lớp ánh sáng phản chiếu Glassmorphism mờ nhẹ trong Header */}
-          <div className="absolute -top-10 -right-10 w-28 h-28 bg-white/10 rounded-full blur-xl pointer-events-none" />
-          <div className="absolute -bottom-8 -left-8 w-24 h-24 bg-blue-400/20 rounded-full blur-lg pointer-events-none" />
-
-          <div className="relative flex items-center gap-3 min-w-0">
-            {/* Avatar AI: Viền kính mờ, tích xanh Online nhấp nháy nhẹ */}
-            <div className="relative flex-shrink-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 ring-2 ring-white/20 flex items-center justify-center shadow-inner group transition-transform duration-200 hover:scale-105">
-                <Bot className="w-5 h-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]" />
+        {/* Header */}
+        <header className="px-4 py-3 bg-brand-800 text-white flex items-center justify-between gap-3 select-none shrink-0 border-b border-brand-900">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-700 border border-white/20 flex items-center justify-center">
+                <Bot className="w-5 h-5 text-white" aria-hidden="true" />
               </div>
-              {/* Tích xanh Online nhấp nháy nhẹ */}
               <span
-                className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-white shadow-[0_0_8px_rgba(16,185,129,0.85)] ring-1 ring-emerald-300/50 animate-pulse"
-                title="Online 24/7"
-              >
-                <Check className="w-2.5 h-2.5 stroke-[3]" />
-              </span>
+                className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-status-success border-2 border-brand-800"
+                title="Đang trực tuyến"
+              />
             </div>
 
-            {/* Title & Subtitle */}
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h3 className="font-bold text-sm text-white truncate tracking-tight drop-shadow-xs">
-                  SmartZone AI Assistant
-                </h3>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/20 text-white backdrop-blur-xs border border-white/25 shadow-xs">
-                  24/7
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-blue-100/90 mt-0.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                </span>
-                <span className="font-medium text-emerald-300 drop-shadow-xs">Online 24/7</span>
-                <span className="text-white/40">•</span>
-                <span className="font-normal text-blue-100/90 truncate">Sẵn sàng hỗ trợ</span>
-              </div>
+              <h3 className="font-display font-bold text-sm text-white truncate tracking-tight">
+                Trợ lý AI SmartZone
+              </h3>
+              <p className="text-[11px] text-brand-100 flex items-center gap-1.5 truncate mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-status-success-border animate-pulse shrink-0" />
+                <span className="truncate">Trực tuyến · Tư vấn &amp; Tra cứu 24/7</span>
+              </p>
             </div>
           </div>
 
-          {/* Action Buttons: Nút kính mờ phản hồi siêu nhạy */}
-          <div className="relative flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleClearHistory}
-              title="Xóa lịch sử trò chuyện"
-              aria-label="Xóa lịch sử trò chuyện"
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-90 text-white transition-all duration-200 flex items-center justify-center backdrop-blur-md border border-white/10 hover:shadow-xs"
+              title="Làm mới hội thoại"
+              aria-label="Làm mới hội thoại"
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors duration-300 ease-smooth flex items-center justify-center cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
               title="Thu gọn"
-              aria-label="Thu gọn"
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 active:scale-90 text-white transition-all duration-200 flex items-center justify-center backdrop-blur-md border border-white/10 hover:shadow-xs"
+              aria-label="Thu gọn trợ lý AI"
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors duration-300 ease-smooth flex items-center justify-center cursor-pointer"
             >
-              <ChevronDown className="w-4 h-4" />
+              <ChevronDown className="w-4 h-4 hidden sm:block" aria-hidden="true" />
+              <X className="w-4 h-4 sm:hidden" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* ── Body: Danh sách tin nhắn dạng bong bóng + Custom Scrollbar siêu mảnh ── */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden w-1.5 custom-scrollbar p-3.5 space-y-3.5 bg-gradient-to-b from-slate-50/70 via-white/50 to-slate-50/80 backdrop-blur-xs text-slate-800 text-[13px] scroll-smooth">
+        {/* Body — Danh sách tin nhắn */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar p-4 space-y-3.5 bg-canvas text-ink text-[13px]">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             const hasRichContent =
               !isUser &&
               msg.type &&
               msg.type !== 'TEXT' &&
-              (msg.data !== undefined && msg.data !== null ? true : msg.type === 'PRODUCT_LIST' || msg.type === 'PRODUCTS');
+              (msg.data !== undefined && msg.data !== null
+                ? true
+                : msg.type === 'PRODUCT_LIST' || msg.type === 'PRODUCTS');
 
             return (
               <div
                 key={msg.id}
-                className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} transition-opacity duration-200 w-full`}
+                className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} w-full animate-fade-in-up`}
               >
+                {/* Bong bóng tin nhắn chính */}
                 <div
-                  className={`flex items-end gap-2 min-w-0 ${
-                    hasRichContent ? 'w-full max-w-full' : 'max-w-[88%]'
-                  } ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  className={`flex items-end gap-2 max-w-[88%] ${
+                    isUser ? 'flex-row-reverse' : 'flex-row'
+                  }`}
                 >
-                  {/* Avatar cạnh tin nhắn AI */}
                   {!isUser && (
-                    <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mb-1">
-                      <Bot className="w-3.5 h-3.5" />
+                    <div className="w-7 h-7 rounded-xl bg-brand-700 text-white flex items-center justify-center shrink-0 mb-0.5">
+                      <Bot className="w-3.5 h-3.5" aria-hidden="true" />
                     </div>
                   )}
 
-                  {/* Bong bóng tin nhắn */}
                   <div
                     className={`px-3.5 py-2.5 text-[13px] leading-relaxed break-words min-w-0 ${
                       isUser
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl rounded-br-xs shadow-sm shadow-blue-500/15'
-                        : 'bg-slate-100 text-slate-800 rounded-2xl rounded-bl-xs leading-relaxed shadow-xs border border-slate-200/50'
-                    } ${hasRichContent ? 'flex-1 w-full min-w-0 overflow-hidden' : ''}`}
+                        ? 'bg-brand-700 text-white rounded-2xl rounded-br-xs'
+                        : msg.isError
+                          ? 'bg-status-danger-bg text-status-danger-text rounded-2xl rounded-bl-xs border border-status-danger-border'
+                          : 'bg-surface-card text-ink rounded-2xl rounded-bl-xs border border-line'
+                    }`}
                   >
                     {msg.content &&
                       (isUser ? (
-                        <p className="whitespace-pre-line font-normal leading-relaxed">{msg.content}</p>
+                        <p className="whitespace-pre-line font-normal leading-relaxed">
+                          {msg.content}
+                        </p>
                       ) : (
-                        <div className="text-[13px] text-slate-800 font-normal leading-relaxed break-words">
+                        <div className="text-[13px] text-ink font-normal leading-relaxed break-words">
                           {renderAssistantMarkdown(msg.content)}
                         </div>
                       ))}
 
-                    {/* Rich Content Cards: ProductList, CompareMatrix, OrderStatus, VoucherList */}
-                    {hasRichContent && (
-                      <div className="mt-2.5 pt-2 border-t border-slate-200/80 w-full min-w-0 overflow-hidden">
-                        <ChatbotRichCards
-                          type={msg.type}
-                          data={msg.data}
-                          onNavigate={navigate}
-                          onCopyVoucher={handleCopyVoucher}
-                          onSelectPrompt={handleSendMessage}
-                        />
-                      </div>
-                    )}
-
-                    {/* Nút thử gửi lại khi mất kết nối */}
                     {msg.isError && msg.retryText && (
-                      <div className="mt-2 pt-2 border-t border-slate-200/70">
+                      <div className="mt-2 pt-2 border-t border-status-danger-border/60">
                         <button
                           type="button"
                           onClick={() => handleSendMessage(msg.retryText)}
                           disabled={isLoading}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-surface-card hover:bg-brand-50 border border-brand-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-300 ease-smooth cursor-pointer"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          Thử gửi lại
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Thử gửi lại</span>
                         </button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Timestamp */}
+                {/* Khối Rich Cards tách khỏi bong bóng chữ để tránh lồng card */}
+                {hasRichContent && (
+                  <div className="w-full pl-9 mt-2 min-w-0">
+                    <ChatbotRichCards
+                      type={msg.type}
+                      data={msg.data}
+                      onNavigate={handleWidgetNavigate}
+                      onCopyVoucher={handleCopyVoucher}
+                      onSelectPrompt={handleSendMessage}
+                    />
+                  </div>
+                )}
+
                 <span
-                  className={`text-[10px] text-slate-400 mt-1 px-1 select-none ${
+                  className={`text-[10px] text-ink-subtle mt-1 px-1 select-none tabular-nums ${
                     isUser ? 'mr-1' : 'ml-9'
                   }`}
                 >
@@ -901,49 +894,30 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
             );
           })}
 
-          {/* Typing Indicator khi AI đang phản hồi */}
+          {/* Typing Indicator — 3 chấm chuyển động mượt */}
           {isLoading && (
-            <div className="flex items-end gap-2 max-w-[85%]">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mb-1">
-                <Bot className="w-3.5 h-3.5" />
+            <div className="flex items-end gap-2 max-w-[85%] animate-fade-in">
+              <div className="w-7 h-7 rounded-xl bg-brand-700 text-white flex items-center justify-center shrink-0 mb-0.5">
+                <Bot className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
-              <div className="px-3.5 py-2.5 bg-slate-100 text-slate-800 rounded-2xl rounded-bl-xs leading-relaxed shadow-xs border border-slate-200/50 flex items-center gap-1.5">
-                <span
-                  className="w-2 h-2 rounded-full bg-blue-500 animate-bounce"
-                  style={{ animationDelay: '0ms' }}
-                />
-                <span
-                  className="w-2 h-2 rounded-full bg-blue-500 animate-bounce"
-                  style={{ animationDelay: '150ms' }}
-                />
-                <span
-                  className="w-2 h-2 rounded-full bg-blue-500 animate-bounce"
-                  style={{ animationDelay: '300ms' }}
-                />
-                <span className="text-[11px] text-slate-500 font-medium ml-1.5">
-                  SmartZone AI đang trả lời...
+              <div className="px-3.5 py-2.5 bg-surface-card text-ink rounded-2xl rounded-bl-xs border border-line flex items-center gap-2">
+                <div className="flex items-center gap-1" aria-hidden="true">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-brand-600 animate-typing-dot"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-brand-600 animate-typing-dot"
+                    style={{ animationDelay: '160ms' }}
+                  />
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-brand-600 animate-typing-dot"
+                    style={{ animationDelay: '320ms' }}
+                  />
+                </div>
+                <span className="text-[11px] text-ink-muted font-medium">
+                  SmartZone AI đang phản hồi...
                 </span>
-              </div>
-            </div>
-          )}
-
-          {/* Gợi ý câu hỏi nhanh (Nút gợi ý nhanh - Quick Chips thẻ Pill tròn) */}
-          {messages.length <= 2 && !isLoading && (
-            <div className="pt-2">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                💡 Gợi ý câu hỏi:
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_PROMPTS.map((prompt, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSendMessage(prompt)}
-                    className="rounded-full border border-blue-100 bg-blue-50/50 hover:bg-blue-600 hover:text-white transition-all text-xs text-blue-700 px-3.5 py-2 cursor-pointer shadow-xs active:scale-95 text-left inline-flex items-center font-medium"
-                  >
-                    {prompt}
-                  </button>
-                ))}
               </div>
             </div>
           )}
@@ -951,14 +925,35 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* ── Footer: Input nhập câu hỏi + Nút Micro + Nút gửi ── */}
-        <div className="p-3 bg-white/95 backdrop-blur-md border-t border-slate-100 flex flex-col gap-1.5">
+        {/* Footer — Quick Prompts cuộn ngang + Input + Voice + Send */}
+        <footer className="p-3 bg-surface-card border-t border-line flex flex-col gap-2 shrink-0">
+          {/* Dải chip gợi ý nhanh cuộn ngang gọn gàng phía trên ô nhập */}
+          {!isListening && (
+            <div
+              aria-label="Gợi ý câu hỏi nhanh"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            >
+              {QUICK_PROMPTS.map(({ text, icon: PromptIcon }, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleSendMessage(text)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-line bg-canvas hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 ease-smooth text-xs font-medium text-ink-secondary whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <PromptIcon className="w-3.5 h-3.5 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>{text}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="bg-slate-50/90 border border-slate-200/90 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 focus-within:bg-white rounded-full pl-3.5 pr-1.5 py-1.5 transition-all duration-200 flex items-center gap-1.5 shadow-xs"
+            className="bg-canvas border border-line-strong focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-500/20 focus-within:bg-surface-card rounded-xl pl-3.5 pr-1.5 py-1.5 transition-all duration-300 ease-smooth flex items-center gap-1.5"
           >
             <input
               ref={inputRef}
@@ -966,101 +961,99 @@ const ChatbotWidget = ({ user: propUser, token: propToken }) => {
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
+              onFocus={() => setTimeout(() => scrollToBottom('smooth'), 180)}
               disabled={isLoading}
-              placeholder={isListening ? 'Đang lắng nghe bạn nói...' : 'Nhập câu hỏi cho SmartZone AI...'}
-              className="flex-1 bg-transparent border-none focus:outline-none text-sm placeholder:text-slate-400 text-slate-700 disabled:opacity-60 min-w-0"
+              aria-label="Nhập câu hỏi cho trợ lý AI SmartZone"
+              placeholder={
+                isListening ? 'Đang lắng nghe bạn nói...' : 'Hỏi tư vấn điện thoại, đơn hàng...'
+              }
+              className="flex-1 bg-transparent border-none focus:outline-none text-base sm:text-sm placeholder:text-ink-subtle text-ink disabled:opacity-60 min-w-0"
             />
-            {/* Nút Micro tròn nhận diện giọng nói Tiếng Việt */}
+
             <button
               type="button"
               onClick={handleToggleVoice}
               disabled={isLoading}
-              aria-label={isListening ? 'Dừng thu âm (Tự động dừng khi ngưng nói)' : 'Nhập bằng giọng nói'}
-              title={isListening ? 'Đang lắng nghe... Tự dừng nhanh khi ngưng nói hoặc bấm để dừng' : 'Nói vào Micro (Tiếng Việt)'}
-              className={`w-8 h-8 rounded-full transition-all duration-200 flex items-center justify-center flex-shrink-0 active:scale-90 ${
+              aria-label={
+                isListening ? 'Dừng thu âm (Tự động dừng khi ngưng nói)' : 'Nhập bằng giọng nói'
+              }
+              title={
+                isListening ? 'Đang lắng nghe... Bấm để dừng' : 'Nói vào Micro (Tiếng Việt)'
+              }
+              className={`w-9 h-9 rounded-lg transition-colors duration-300 ease-smooth flex items-center justify-center shrink-0 cursor-pointer ${
                 isListening
-                  ? 'animate-pulse bg-red-100 text-red-600 ring-2 ring-red-400/40'
-                  : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50'
+                  ? 'bg-status-danger-bg text-status-danger-strong border border-status-danger-border'
+                  : 'text-ink-muted hover:text-brand-700 hover:bg-brand-50'
               }`}
             >
-              <Mic className="w-4 h-4 stroke-[2.2]" />
+              <Mic className="w-4 h-4" aria-hidden="true" />
             </button>
-            {/* Nút Gửi câu hỏi */}
+
             <button
               type="submit"
               disabled={!inputValue.trim() || isLoading}
               aria-label="Gửi tin nhắn"
               title="Gửi câu hỏi"
-              className="w-8 h-8 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-full hover:shadow-md hover:scale-105 active:scale-90 transition-all duration-200 flex items-center justify-center flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none shadow-blue-500/20"
+              className="w-9 h-9 bg-brand-700 hover:bg-brand-800 active:scale-95 text-white rounded-lg transition-all duration-300 ease-smooth flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <SendHorizontal className="w-4 h-4 stroke-[2.2]" />
+              <SendHorizontal className="w-4 h-4" aria-hidden="true" />
             </button>
           </form>
 
-          {/* Micro Footer Attribution */}
-          <div className="flex items-center justify-between px-1.5 text-[10px] text-slate-400 select-none">
+          <div className="flex items-center justify-between px-1 text-[11px] text-ink-subtle select-none">
             <span className="flex items-center gap-1">
-              <Sparkles className="w-2.5 h-2.5 text-amber-500" />
               {isListening ? (
-                <span className="text-red-500 font-medium animate-pulse flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping inline-block" />
-                  Đang thu âm (Tự dừng nhanh khi ngưng nói)...
+                <span className="text-status-danger-text font-medium flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-status-danger inline-block animate-pulse" />
+                  Đang thu âm...
                 </span>
               ) : voiceDoneStatus ? (
-                <span className="text-emerald-600 font-medium flex items-center gap-1 transition-opacity duration-300">
-                  <Check className="w-3 h-3 text-emerald-500" />
-                  Đã nhận diện xong!
+                <span className="text-status-success-text font-medium flex items-center gap-1">
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  Đã nhận diện xong
                 </span>
               ) : (
-                'Trợ lý AI SmartZone 24/7'
+                'SmartZone AI Assistant'
               )}
             </span>
-            <span>Nhấn Enter để gửi</span>
+            <span className="hidden sm:inline">Nhấn Enter để gửi</span>
           </div>
-        </div>
+        </footer>
       </div>
 
-      {/* ─── 2. FLOATING ACTION BUTTON (Nút Nổi Mở Chatbot: Gradient xanh công nghệ, Glow Pulse) ─── */}
+      {/* ─── 2. FLOATING TRIGGER ─── */}
       <button
         type="button"
         id="btn-chatbot-widget-fab"
-        aria-label={isOpen ? 'Thu nhỏ SmartZone AI' : 'Mở SmartZone AI Assistant'}
+        aria-label={isOpen ? 'Thu nhỏ SmartZone AI' : 'Mở Trợ lý AI SmartZone'}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full
-          bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white
-          flex items-center justify-center shadow-2xl shadow-blue-600/40
-          hover:shadow-indigo-600/50 hover:scale-105 active:scale-95
-          transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-blue-400/30 group
-        `}
+        className={`fixed right-3.5 sm:right-6 z-[95] h-12 sm:h-[52px] rounded-2xl bg-brand-700 hover:bg-brand-800 active:scale-95 text-white flex items-center justify-center gap-2 shadow-popover hover:shadow-modal hover:-translate-y-0.5 transition-all duration-300 ease-smooth cursor-pointer ${
+          isProductDetailRoute ? 'bottom-[84px] md:bottom-6' : 'bottom-5 sm:bottom-6'
+        } ${
+          isOpen
+            ? 'w-12 sm:w-[52px] opacity-0 scale-75 pointer-events-none sm:opacity-100 sm:scale-100 sm:pointer-events-auto'
+            : 'w-12 md:w-auto md:px-4 opacity-100 scale-100 pointer-events-auto'
+        }`}
       >
-        {/* Vòng phát sáng xung quanh (Glow Pulse) khi đóng */}
-        {!isOpen && (
-          <>
-            <span className="absolute -inset-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 opacity-70 blur-md animate-pulse pointer-events-none" />
-            <span className="absolute -inset-2.5 rounded-full bg-blue-500/25 animate-ping pointer-events-none" />
-          </>
-        )}
-
-        {/* Chấm xanh trạng thái trực tuyến 24/7 */}
         {!isOpen && (
           <span
-            className="absolute top-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full shadow-[0_0_8px_rgba(16,185,129,0.9)] animate-pulse"
-            title="Online 24/7"
-          />
+            className="absolute -top-1 -right-1 flex h-3.5 w-3.5"
+            title="Trợ lý AI sẵn sàng"
+          >
+            <span className="animate-pulse relative inline-flex h-3.5 w-3.5 rounded-full bg-status-success border-2 border-surface-card" />
+          </span>
         )}
-
-        {/* Icon Sparkles/Robot dập nổi chuyển đổi mượt mà */}
-        <div className="relative w-7 h-7 flex items-center justify-center transition-transform duration-300">
-          {isOpen ? (
-            <ChevronDown className="w-7 h-7 stroke-[2.5] drop-shadow-[0_2px_4px_rgba(0,0,0,0.35)] transform transition-transform duration-200 group-hover:translate-y-0.5" />
-          ) : (
-            <div className="relative flex items-center justify-center">
-              <Bot className="w-7 h-7 stroke-[2.2] drop-shadow-[0_2px_4px_rgba(0,0,0,0.4)]" />
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 absolute -top-1 -right-1 drop-shadow-[0_0_8px_rgba(252,211,77,0.9)] animate-pulse" />
-            </div>
-          )}
-        </div>
+        {isOpen ? (
+          <ChevronDown className="w-5 h-5" aria-hidden="true" />
+        ) : (
+          <>
+            <MessageSquareText className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span className="hidden md:inline font-display text-xs font-bold whitespace-nowrap">
+              Trợ lý AI
+            </span>
+          </>
+        )}
       </button>
     </>
   );

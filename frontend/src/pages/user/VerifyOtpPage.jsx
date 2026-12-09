@@ -4,17 +4,46 @@ import toast from 'react-hot-toast';
 import api from '../../services/api';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
-import { Loader2 } from 'lucide-react';
+import {
+  Loader2,
+  Home,
+  ChevronRight,
+  Mail,
+  Pencil,
+  Clock,
+  RotateCcw,
+  AlertCircle,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  Lock,
+  Info,
+  Smartphone,
+} from 'lucide-react';
+
+const OTP_TIPS = [
+  {
+    icon: Clock,
+    title: 'Hiệu lực tự động trong 5 phút',
+    desc: 'Mã xác thực chỉ dùng một lần và tự động hết hiệu lực sau 5 phút để bảo vệ tài khoản.',
+  },
+  {
+    icon: Lock,
+    title: 'Bảo mật riêng tư tuyệt đối',
+    desc: 'Không chia sẻ mã OTP với bất kỳ ai. SmartZone không bao giờ yêu cầu mã này qua điện thoại.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Kích hoạt & mua sắm ngay',
+    desc: 'Sau khi xác thực thành công, tài khoản sẵn sàng đồng bộ giỏ hàng, voucher và đơn hàng.',
+  },
+];
 
 /**
  * VerifyOtpPage — Trang Độc Lập Xác Thực Mã OTP SmartZone
- * Bóc tách và refactor chuẩn JSX từ Stitch AI Design System:
- * - Breadcrumb: Trang chủ / Đăng ký tài khoản / Xác thực mã OTP (Đã xóa badge 256-bit)
- * - Stepper 2 bước: Bước 1 (Hoàn thành) -> Bước 2 (Đang hoạt động)
- * - Main Card: 6 ô nhập mã OTP Array, Countdown Timer 5 phút, nút Đổi email, gửi lại mã, nút Xác nhận & Hoàn tất
- * - Nhận email/phone từ location.state, tự động fallback / redirect nếu truy cập trực tiếp
- * - Đã loại bỏ Banner đặc quyền SmartMember và Hotline bar theo yêu cầu
- * - Giữ lại 3 thẻ bảo mật: Chuẩn PCI-DSS, Không chia sẻ, Thời lượng 5 phút
+ * Giữ nguyên toàn bộ luồng nhận state từ RegisterPage, POST /auth/verify-otp,
+ * gửi lại mã qua POST /auth/register và chuyển hướng về /login.
  */
 const VerifyOtpPage = () => {
   const navigate = useNavigate();
@@ -35,20 +64,20 @@ const VerifyOtpPage = () => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [otpError, setOtpError] = useState('');
+  const [logoError, setLogoError] = useState(false);
 
-  // Fallback hoặc tự động điều hướng về /dang-ky (/register) nếu không có email/phone
+  // Fallback hoặc tự động điều hướng về /register nếu không có email/phone
   useEffect(() => {
     if (!email && !phone) {
       toast.error('Không tìm thấy thông tin đăng ký. Vui lòng thực hiện từ Bước 1.', {
         id: 'no-register-state',
-        duration: 4000
+        duration: 4000,
       });
       navigate('/register', { replace: true });
     }
   }, [email, phone, navigate]);
 
-  // Hiển thị fallback email nếu truy cập URL
-  const displayTarget = email || phone || 'hoangnam.smart@gmail.com';
+  const displayTarget = email || phone || '';
 
   // ── Đồng hồ đếm ngược ──
   useEffect(() => {
@@ -77,7 +106,7 @@ const VerifyOtpPage = () => {
   const formatCountdown = (totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}s`;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   };
 
   // ── Xử lý khi nhập từng ô OTP (Tự động nhảy ô kế tiếp) ──
@@ -158,7 +187,7 @@ const VerifyOtpPage = () => {
       const payload = {
         Email: targetEmail,
         otp_code: otpCode,
-        otp: otpCode
+        otp: otpCode,
       };
 
       const res = await api.post('/auth/verify-otp', payload);
@@ -182,7 +211,7 @@ const VerifyOtpPage = () => {
           res.data.message || 'Chúc mừng bạn! Tài khoản SmartZone đã được kích hoạt thành công.',
           {
             id: 'otp-verify-success',
-            duration: 4000
+            duration: 4000,
           }
         );
 
@@ -193,8 +222,8 @@ const VerifyOtpPage = () => {
             password: password,
             registeredAccount: email.trim().toLowerCase(),
             registeredPassword: password,
-            message: 'Đăng ký tài khoản thành công! Vui lòng đăng nhập.'
-          }
+            message: 'Đăng ký tài khoản thành công! Vui lòng đăng nhập.',
+          },
         });
       } else {
         const errMsg = res.data?.message || 'Mã OTP không chính xác hoặc đã hết hạn.';
@@ -226,7 +255,7 @@ const VerifyOtpPage = () => {
       const payload = {
         TaiKhoan: username || targetEmail.split('@')[0],
         Email: targetEmail,
-        MatKhau: password || ''
+        MatKhau: password || '',
       };
 
       const res = await api.post('/auth/register', payload);
@@ -235,7 +264,7 @@ const VerifyOtpPage = () => {
         setCountdown(300);
         setOtpDigits(['', '', '', '', '', '']);
         toast.success('Mã OTP mới đã được gửi đến email của bạn!', {
-          id: 'resend-otp-success'
+          id: 'resend-otp-success',
         });
         otpInputRefs.current[0]?.focus();
       } else {
@@ -249,353 +278,353 @@ const VerifyOtpPage = () => {
     }
   };
 
+  const resendWaitSeconds = Math.max(0, countdown - 240);
+  const progressPercent = Math.round((countdown / 300) * 100);
+  const isUrgent = countdown > 0 && countdown <= 60;
+
   return (
-    <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col">
-      {/* ── Global Navbar ── */}
+    <div className="min-h-screen bg-canvas font-sans text-ink antialiased flex flex-col">
       <Navbar />
 
-      {/* ── Main Section Bóc Tách từ Stitch AI ── */}
-      <main className="w-full bg-surface">
-        <div className="flex flex-col w-full">
-          <div className="relative w-full overflow-hidden pt-unit-lg pb-unit-xs">
-            {/* Ambient geometric glow overlays */}
-            <div className="absolute -top-32 -left-24 w-96 h-96 bg-primary-fixed-dim/30 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -right-16 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl pointer-events-none" />
+      <main className="flex-1 w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center flex-wrap gap-1.5 text-xs text-ink-muted mb-6"
+          >
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 hover:text-brand-700 transition-colors"
+            >
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Trang chủ</span>
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <Link to="/register" className="hover:text-brand-700 transition-colors">
+              Đăng ký tài khoản
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <span className="font-semibold text-ink">Xác thực mã OTP</span>
+          </nav>
 
-            <div className="max-w-container-max mx-auto px-gutter-desktop">
-              {/* Breadcrumb indicator — Đem chuẩn 100% từ RegisterPage / LoginPage qua */}
-              <div className="flex items-center gap-unit-xs mb-unit-lg text-on-surface-variant font-body-sm text-body-sm">
-                <Link
-                  className="hover:text-primary transition-colors flex items-center gap-unit-2xs"
-                  to="/"
-                >
-                  <span className="material-symbols-outlined text-sm leading-none">home</span>
-                  Trang chủ
+          {/* Split-Screen Shell */}
+          <div className="w-full max-w-5xl mx-auto bg-surface-card rounded-2xl border border-line shadow-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* ── CỘT TRÁI (Desktop): Hướng dẫn bảo mật OTP ── */}
+            <aside className="hidden lg:flex lg:col-span-5 bg-brand-900 text-white p-9 flex-col justify-between relative overflow-hidden">
+              <svg
+                aria-hidden="true"
+                className="absolute -bottom-24 -right-24 w-72 h-72 text-brand-700/40 pointer-events-none"
+                viewBox="0 0 240 240"
+                fill="none"
+              >
+                <circle cx="120" cy="120" r="110" stroke="currentColor" strokeWidth="1.25" />
+                <circle cx="120" cy="120" r="76" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
+                <circle cx="120" cy="120" r="42" stroke="currentColor" strokeWidth="1" />
+              </svg>
+
+              <div className="relative z-10">
+                <Link to="/" className="inline-flex items-center gap-2.5 mb-8">
+                  <div className="w-9 h-9 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
+                      />
+                    ) : (
+                      <Smartphone className="w-5 h-5 text-brand-700" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className="font-display text-lg font-extrabold tracking-tight text-white">
+                    SmartZone
+                  </span>
                 </Link>
-                <span className="text-outline">/</span>
-                <Link
-                  className="hover:text-primary transition-colors"
-                  to="/register"
-                >
-                  Đăng ký tài khoản
-                </Link>
-                <span className="text-outline">/</span>
-                <span className="text-on-surface font-medium">Xác thực mã OTP</span>
-              </div>
 
-              {/* ── 2. Stepper (2 Bước: 1. Thông tin đã xong, 2. Xác thực OTP đang chạy) ── */}
-              <div className="max-w-2xl mx-auto mb-unit-xl">
-                <div className="bg-surface-container-lowest rounded-2xl shadow-sm px-unit-lg py-unit-md flex items-center justify-center">
-                  <div className="flex items-center w-full max-w-lg justify-between">
-                    {/* Step 1: Completed */}
-                    <button
-                      type="button"
-                      className="flex items-center gap-unit-sm group cursor-pointer focus:outline-none text-left"
-                      onClick={() => navigate('/register')}
-                      title="Quay lại Bước 1: Thông tin tài khoản"
-                    >
-                      <div className="relative flex items-center justify-center">
-                        <div className="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center text-primary font-bold shadow-sm transition-transform group-hover:scale-105">
-                          <span className="material-symbols-outlined text-xl leading-none">check</span>
-                        </div>
-                        <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-surface-container-lowest flex items-center justify-center text-on-primary">
-                          <span className="material-symbols-outlined text-[10px] font-bold">done</span>
-                        </span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-body-sm text-body-sm text-on-surface-variant font-medium">
-                          Bước 1
-                        </span>
-                        <span className="font-body-md text-body-md text-on-surface font-semibold group-hover:text-primary transition-colors">
-                          Thông tin tài khoản
-                        </span>
-                      </div>
-                    </button>
-
-                    {/* Connection Bar */}
-                    <div className="flex-1 mx-unit-md h-1 bg-gradient-to-r from-primary-fixed to-primary rounded-full relative overflow-hidden">
-                      <div className="absolute inset-0 bg-primary w-full animate-pulse opacity-40" />
-                    </div>
-
-                    {/* Step 2: Active (Current) */}
-                    <div className="flex items-center gap-unit-sm">
-                      <div className="relative flex items-center justify-center">
-                        <div className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline-sm text-headline-sm font-bold shadow-md shadow-primary/25 ring-4 ring-primary-fixed/60">
-                          2
-                        </div>
-                        <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-primary" />
-                        </span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="font-body-sm text-body-sm text-primary font-bold">Bước 2</span>
-                        <span className="font-body-md text-body-md text-primary font-bold">
-                          Xác thực OTP
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* ── 3. Main OTP Card (Balanced ~720px) ── */}
-              <div className="max-w-2xl mx-auto bg-surface-container-lowest rounded-2xl shadow-xl p-unit-lg md:p-unit-xl relative overflow-hidden">
-              {/* Subtle top brand accent line */}
-              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-primary via-secondary to-primary-container" />
-
-              {/* Header Visual & Heading */}
-              <div className="flex flex-col items-center text-center">
-                {/* Shield / SMS Key Icon with layered glow */}
-                <div className="relative mb-unit-md mt-unit-2xs flex items-center justify-center">
-                  <div className="w-20 h-20 rounded-2xl bg-surface-container-low flex items-center justify-center shadow-inner relative z-10">
-                    <div className="w-14 h-14 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-lg shadow-primary/30">
-                      <span className="material-symbols-outlined text-3xl leading-none">mail</span>
-                    </div>
-                  </div>
-                  {/* Layered badge */}
-                  <div className="absolute -bottom-2 -right-2 z-20 w-8 h-8 rounded-full bg-surface-container-lowest shadow-md flex items-center justify-center text-secondary">
-                    <span
-                      className="material-symbols-outlined text-lg leading-none"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                    >
-                      verified_user
-                    </span>
-                  </div>
-                  <div className="absolute inset-0 bg-primary/10 rounded-full blur-xl -z-0" />
-                </div>
-
-                <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight font-extrabold mb-unit-2xs">
-                  Xác thực địa chỉ Email
-                </h1>
-                <p className="font-body-md text-body-md text-on-surface-variant max-w-md leading-relaxed">
-                  Mã xác thực OTP gồm{' '}
-                  <strong className="text-on-surface font-semibold">6 chữ số</strong> đã được gửi đến
-                  hòm thư email của bạn
+                <h2 className="font-display text-2xl font-bold tracking-tight text-white leading-snug">
+                  Kích hoạt tài khoản an toàn
+                </h2>
+                <p className="text-sm text-brand-200 mt-2.5 leading-relaxed">
+                  Bước xác thực qua email giúp đảm bảo địa chỉ liên hệ chính chủ để nhận thông báo đơn hàng và khôi phục mật khẩu khi cần.
                 </p>
 
-                {/* Email / phone pill with quick change action */}
-                <div className="mt-unit-xs inline-flex items-center gap-unit-xs px-unit-md py-unit-2xs rounded-full bg-surface-container-low max-w-full">
-                  <span className="material-symbols-outlined text-primary text-base leading-none">
-                    mail
-                  </span>
-                  <span className="font-headline-sm text-body-md sm:text-headline-sm text-primary tracking-wide font-extrabold truncate max-w-[240px] sm:max-w-md">
-                    {displayTarget}
-                  </span>
-                  <span className="text-outline-variant font-light">|</span>
-                  <button
-                    className="text-primary hover:text-primary-container font-body-sm text-body-sm font-semibold flex items-center gap-unit-2xs transition-colors shrink-0"
-                    title="Đổi địa chỉ email nhận mã"
-                    type="button"
-                    onClick={() => navigate('/register')}
-                  >
-                    <span className="material-symbols-outlined text-sm leading-none">edit</span>
-                    <span>Đổi email</span>
-                  </button>
-                </div>
+                <ul className="mt-8 divide-y divide-white/10">
+                  {OTP_TIPS.map(({ icon: Icon, title, desc }) => (
+                    <li key={title} className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5">
+                      <div className="w-9 h-9 rounded-xl bg-brand-800 border border-brand-700/80 flex items-center justify-center shrink-0 text-brand-200">
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-semibold text-white leading-snug">
+                          {title}
+                        </p>
+                        <p className="text-xs text-brand-200/90 mt-1 leading-relaxed">{desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              {/* OTP Form Container */}
-              <form
-                className="mt-unit-xl flex flex-col items-center w-full"
-                id="otpForm"
-                onSubmit={handleVerifyOtp}
-              >
-                {/* 6 OTP INPUT BOXES */}
-                <div className="flex items-center justify-center gap-unit-xs sm:gap-unit-sm w-full max-w-md">
-                  {otpDigits.map((digit, index) => {
-                    const isFilled = digit !== '';
-                    return (
-                      <input
-                        key={index}
-                        ref={(el) => (otpInputRefs.current[index] = el)}
-                        className={`otp-digit w-12 h-14 sm:w-14 sm:h-16 text-center font-headline-md text-headline-md font-bold rounded-xl shadow-sm focus:outline-none transition-all select-all placeholder:text-outline-variant ${
-                          isFilled
-                            ? 'bg-surface-container-lowest text-primary ring-2 sm:ring-4 ring-primary-fixed'
-                            : 'bg-surface-container-low text-on-surface focus:bg-surface-container-lowest focus:ring-4 focus:ring-primary-fixed focus:text-primary'
-                        }`}
-                        data-index={index}
-                        inputMode="numeric"
-                        maxLength={1}
-                        type="text"
-                        value={digit}
-                        placeholder={isFilled ? '' : '•'}
-                        onChange={(e) => handleOtpChange(index, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                        onPaste={handleOtpPaste}
-                        onFocus={(e) => e.target.select()}
-                        autoComplete="one-time-code"
+              <div className="relative z-10 pt-6 mt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-200">
+                <span>SmartZone Việt Nam</span>
+                <span className="inline-flex items-center gap-1.5 text-white font-medium">
+                  <ShieldCheck className="w-4 h-4 text-brand-300" aria-hidden="true" />
+                  Xác thực 2 bước
+                </span>
+              </div>
+            </aside>
+
+            {/* ── CỘT PHẢI: Stepper + 6 ô OTP ── */}
+            <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+              <div>
+                {/* Compact Brand Header on Mobile */}
+                <div className="flex lg:hidden items-center gap-2.5 pb-5 mb-5 border-b border-line-subtle">
+                  <div className="w-8 h-8 rounded-lg bg-surface-subtle border border-line p-1 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
                       />
-                    );
-                  })}
+                    ) : (
+                      <Smartphone className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className="font-display text-base font-extrabold text-ink tracking-tight">
+                    Smart<span className="text-brand-700">Zone</span>
+                  </span>
                 </div>
 
-                {/* Error message */}
-                {otpError && (
-                  <div className="mt-unit-sm text-error text-body-sm font-medium flex items-center gap-unit-2xs">
-                    <span className="material-symbols-outlined text-base leading-none">error</span>
-                    <span>{otpError}</span>
-                  </div>
-                )}
-
-                {/* Timer & Resend Controls */}
-                <div className="mt-unit-lg flex flex-col items-center gap-unit-xs text-center">
-                  <div className="flex items-center gap-unit-2xs font-body-md text-body-md text-on-surface-variant">
-                    <span
-                      className={`material-symbols-outlined text-primary text-lg leading-none ${
-                        countdown > 0 ? 'animate-spin' : ''
-                      }`}
-                      style={{ animationDuration: '4s' }}
-                    >
-                      history
-                    </span>
-                    <span>Không nhận được mã? Gửi lại mã sau</span>
-                    <span
-                      className={`font-headline-sm text-body-md font-extrabold tracking-wide ${
-                        countdown > 0 ? 'text-tertiary-container' : 'text-error'
-                      }`}
-                      id="countdownTimer"
-                    >
-                      {countdown > 0 ? formatCountdown(countdown) : 'Hết hiệu lực'}
-                    </span>
-                  </div>
-
+                {/* 2-Step Progress Bar */}
+                <div className="flex items-center gap-3 pb-5 mb-6 border-b border-line-subtle">
                   <button
-                    className={`font-body-sm text-body-sm font-semibold flex items-center gap-unit-2xs transition-colors ${
-                      countdown > 240 || isResending
-                        ? 'text-outline cursor-not-allowed opacity-60'
-                        : 'text-primary hover:text-primary-container cursor-pointer'
-                    }`}
-                    id="resendBtn"
                     type="button"
-                    disabled={countdown > 240 || isResending}
-                    onClick={handleResendOtp}
+                    onClick={() => navigate('/register')}
+                    className="flex items-center gap-2.5 text-left cursor-pointer group focus:outline-none"
+                    title="Quay lại Bước 1: Thông tin tài khoản"
                   >
-                    {isResending ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                    ) : (
-                      <span className="material-symbols-outlined text-sm leading-none">refresh</span>
-                    )}
-                    <span>{isResending ? 'Đang gửi lại...' : 'Gửi lại mã OTP mới'}</span>
+                    <span className="w-7 h-7 rounded-full bg-status-success text-white flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-status-success-text group-hover:underline">
+                      Thông tin tài khoản
+                    </span>
                   </button>
 
-                  {/* Spam Folder Reminder */}
-                  <div className="pt-unit-xs">
-                    <div className="inline-flex items-center gap-unit-2xs text-on-surface-variant font-body-sm text-body-sm">
-                      <span className="material-symbols-outlined text-base leading-none text-secondary">
-                        info
-                      </span>
-                      <span>
-                        Không tìm thấy thư? Hãy kiểm tra thư mục{' '}
-                        <strong className="text-on-surface font-semibold">Spam / Hộp thư rác</strong>
-                      </span>
-                    </div>
+                  <div className="flex-1 h-0.5 rounded-full bg-brand-600" />
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-full bg-brand-700 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                      2
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-ink">
+                      Xác thực OTP
+                    </span>
                   </div>
                 </div>
 
-                {/* MAIN CTAs */}
-                <div className="mt-unit-xl w-full flex flex-col gap-unit-sm">
-                  {/* Primary Submit Button */}
+                {/* Title & Destination Email */}
+                <div className="mb-6">
+                  <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight leading-tight">
+                    Xác thực địa chỉ Email
+                  </h1>
+                  <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
+                    Nhập mã OTP gồm <strong className="text-ink font-semibold">6 chữ số</strong> đã được gửi đến hộp thư email của bạn. Bạn có thể dán trực tiếp cả mã.
+                  </p>
+
+                  {displayTarget && (
+                    <div className="mt-4 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-brand-50 border border-brand-200">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Mail className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                        <span className="text-sm font-bold text-brand-800 truncate">
+                          {displayTarget}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/register')}
+                        title="Đổi địa chỉ email nhận mã"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline shrink-0 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Đổi email</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* OTP Form */}
+                <form id="otpForm" onSubmit={handleVerifyOtp} className="space-y-5">
+                  {/* 6 Square OTP Inputs */}
+                  <div className="flex items-center justify-center gap-2 sm:gap-3">
+                    {otpDigits.map((digit, index) => {
+                      const isFilled = digit !== '';
+                      return (
+                        <input
+                          key={index}
+                          ref={(el) => (otpInputRefs.current[index] = el)}
+                          className={`otp-digit w-11 h-12 sm:w-14 sm:h-14 text-center font-mono text-xl sm:text-2xl font-bold tabular-nums rounded-xl border-2 outline-none transition-colors select-all placeholder:text-ink-subtle/40 disabled:opacity-60 disabled:cursor-not-allowed ${
+                            otpError
+                              ? 'border-status-danger bg-status-danger-bg/50 text-status-danger'
+                              : isFilled
+                                ? 'border-brand-600 bg-brand-50/50 text-brand-800'
+                                : 'border-line-strong bg-canvas text-ink focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20'
+                          }`}
+                          data-index={index}
+                          inputMode="numeric"
+                          maxLength={1}
+                          type="text"
+                          value={digit}
+                          placeholder={isFilled ? '' : '·'}
+                          disabled={isVerifying}
+                          onChange={(e) => handleOtpChange(index, e.target.value)}
+                          onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                          onPaste={handleOtpPaste}
+                          onFocus={(e) => e.target.select()}
+                          autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                          aria-label={`Chữ số OTP thứ ${index + 1}`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Error Message */}
+                  {otpError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm"
+                    >
+                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-status-danger" aria-hidden="true" />
+                      <span>{otpError}</span>
+                    </div>
+                  )}
+
+                  {/* Countdown & Resend Strip */}
+                  <div className="space-y-2.5 py-3.5 border-y border-line-subtle">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+                      <div className="inline-flex items-center gap-2 text-ink-secondary">
+                        <Clock
+                          className={`w-4 h-4 shrink-0 ${
+                            countdown === 0
+                              ? 'text-status-danger'
+                              : isUrgent
+                                ? 'text-status-warning'
+                                : 'text-brand-700'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>Thời gian hiệu lực:</span>
+                        <span
+                          id="countdownTimer"
+                          className={`font-mono font-bold tabular-nums ${
+                            countdown === 0
+                              ? 'text-status-danger'
+                              : isUrgent
+                                ? 'text-status-warning-text'
+                                : 'text-ink'
+                          }`}
+                        >
+                          {countdown > 0 ? formatCountdown(countdown) : 'Đã hết hạn'}
+                        </span>
+                      </div>
+
+                      <button
+                        id="resendBtn"
+                        type="button"
+                        disabled={countdown > 240 || isResending}
+                        onClick={handleResendOtp}
+                        className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                          countdown > 240 || isResending
+                            ? 'text-ink-subtle cursor-not-allowed'
+                            : 'text-brand-700 hover:text-brand-800 hover:underline cursor-pointer'
+                        }`}
+                      >
+                        {isResending ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-700" aria-hidden="true" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span className="tabular-nums">
+                          {isResending
+                            ? 'Đang gửi lại...'
+                            : resendWaitSeconds > 0
+                              ? `Gửi lại sau (${resendWaitSeconds}s)`
+                              : 'Gửi lại mã OTP mới'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Visual Remaining Time Progress Track */}
+                    <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          countdown === 0
+                            ? 'bg-status-danger'
+                            : isUrgent
+                              ? 'bg-status-warning'
+                              : 'bg-brand-600'
+                        }`}
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Primary Verify Button */}
                   <button
-                    className="w-full py-unit-md px-unit-lg bg-primary hover:bg-primary-container text-on-primary font-title-card text-title-card font-bold rounded-xl shadow-lg shadow-primary/25 hover:shadow-primary/40 active:scale-[0.99] transition-all flex items-center justify-center gap-unit-sm group cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+                    className="w-full h-11 px-5 bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white font-display text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     type="submit"
                     disabled={isVerifying}
                   >
                     {isVerifying ? (
                       <>
-                        <Loader2 className="w-5 h-5 animate-spin text-on-primary" />
-                        <span>ĐANG XÁC THỰC MÃ OTP...</span>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Đang xác thực mã OTP...</span>
                       </>
                     ) : (
                       <>
-                        <span>XÁC NHẬN &amp; HOÀN TẤT ĐĂNG KÝ</span>
-                        <span className="material-symbols-outlined text-xl leading-none group-hover:translate-x-1 transition-transform">
-                          arrow_forward
-                        </span>
+                        <span>Xác nhận &amp; hoàn tất đăng ký</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </>
                     )}
                   </button>
 
-                  {/* Back to Step 1 Button */}
-                  <div className="flex items-center justify-center gap-unit-md pt-unit-xs">
+                  {/* Secondary Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs sm:text-sm">
                     <button
                       type="button"
-                      className="font-body-md text-body-md text-on-surface-variant hover:text-primary font-semibold flex items-center gap-unit-2xs py-unit-xs px-unit-sm rounded-lg hover:bg-surface-container transition-colors"
                       onClick={() => navigate('/register')}
+                      className="inline-flex items-center gap-1.5 font-semibold text-ink-secondary hover:text-brand-700 transition-colors cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-base leading-none">
-                        arrow_back
-                      </span>
+                      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                       <span>Quay lại bước nhập thông tin</span>
                     </button>
-                    <span className="text-outline-variant font-thin">•</span>
                     <button
                       type="button"
-                      className="font-body-md text-body-md text-outline hover:text-on-surface font-medium transition-colors"
                       onClick={() => navigate('/')}
+                      className="font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
                     >
                       Hủy bỏ
                     </button>
                   </div>
-                </div>
-              </form>
-            </div>
+                </form>
+              </div>
 
-            {/* ── 4. SECURITY TRUST BADGES (Chỉ giữ lại 3 thẻ bảo mật theo yêu cầu) ── */}
-            <div className="max-w-2xl mx-auto mt-unit-lg mb-0 flex flex-col gap-unit-md">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-unit-md">
-                <div className="bg-surface-container-lowest rounded-xl p-unit-md shadow-sm flex items-center gap-unit-sm">
-                  <span className="material-symbols-outlined text-2xl leading-none text-primary">
-                    verified_user
-                  </span>
-                  <div className="flex flex-col text-left">
-                    <span className="font-title-card text-body-md font-bold text-on-surface">
-                      Chuẩn PCI-DSS
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      Bảo mật đạt chứng chỉ ngân hàng quốc tế
-                    </span>
-                  </div>
-                </div>
-
-                <div className="bg-surface-container-lowest rounded-xl p-unit-md shadow-sm flex items-center gap-unit-sm">
-                  <span className="material-symbols-outlined text-2xl leading-none text-secondary">
-                    shield_lock
-                  </span>
-                  <div className="flex flex-col text-left">
-                    <span className="font-title-card text-body-md font-bold text-on-surface">
-                      Không chia sẻ
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      Tuyệt đối không tiết lộ số cho bên thứ ba
-                    </span>
-                  </div>
-                </div>
-
-                <div className="bg-surface-container-lowest rounded-xl p-unit-md shadow-sm flex items-center gap-unit-sm">
-                  <span className="material-symbols-outlined text-2xl leading-none text-tertiary">
-                    timer
-                  </span>
-                  <div className="flex flex-col text-left">
-                    <span className="font-title-card text-body-md font-bold text-on-surface">
-                      Thời lượng 5 phút
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      Mã xác nhận hết hạn tự động để an toàn
-                    </span>
-                  </div>
-                </div>
+              {/* Spam Folder Tip */}
+              <div className="mt-7 pt-5 border-t border-line-subtle flex items-start gap-2 text-xs text-ink-muted">
+                <Info className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Chưa thấy email trong Hộp thư đến? Hãy kiểm tra thêm mục{' '}
+                  <strong className="text-ink font-semibold">Spam / Thư rác</strong> hoặc tab Quảng cáo.
+                </span>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </main>
+      </main>
 
-      {/* ── Global Footer (Tối ưu khoảng cách trên mỏng gọn) ── */}
-      <div className="[&>footer]:!mt-6 md:[&>footer]:!mt-8 [&>footer]:!pt-10 md:[&>footer]:!pt-12">
-        <Footer />
-      </div>
+      <Footer />
     </div>
   );
 };

@@ -5,22 +5,59 @@ import api from '../../services/api';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
 import {
-  Loader2, Mail, ShieldCheck, KeyRound, ArrowRight, ArrowLeft, RotateCcw,
-  AlertCircle, CheckCircle2, Eye, EyeOff, Lock
+  Loader2,
+  Mail,
+  ShieldCheck,
+  KeyRound,
+  ArrowRight,
+  ArrowLeft,
+  RotateCcw,
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Home,
+  ChevronRight,
+  Clock,
+  Check,
+  Pencil,
+  Smartphone,
 } from 'lucide-react';
 
 // ─── Hằng số thời gian & chính sách ─────────────────────────────────────────
-const OTP_TTL_SECONDS     = 300; // 5 phút hết hạn OTP
-const RESEND_COOLDOWN_SEC =  60; // Cooldown 60s nút "Gửi lại mã"
-const MAX_OTP_ATTEMPTS    =   5; // Tối đa 5 lần nhập sai OTP
-const EMAIL_REGEX         = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_TTL_SECONDS = 300; // 5 phút hết hạn OTP
+const RESEND_COOLDOWN_SEC = 60; // Cooldown 60s nút "Gửi lại mã"
+const MAX_OTP_ATTEMPTS = 5; // Tối đa 5 lần nhập sai OTP
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ─── Điều kiện mật khẩu chuẩn ─────────────────────────────────────────────
 const PW_RULES = [
-  { id: 'length',  label: 'Ít nhất 8 ký tự',           test: (v) => v.length >= 8 },
-  { id: 'upper',   label: 'Có ít nhất 1 chữ hoa (A-Z)', test: (v) => /[A-Z]/.test(v) },
-  { id: 'number',  label: 'Có ít nhất 1 chữ số (0-9)',  test: (v) => /[0-9]/.test(v) },
+  { id: 'length', label: 'Ít nhất 8 ký tự', test: (v) => v.length >= 8 },
+  { id: 'upper', label: 'Có ít nhất 1 chữ hoa (A-Z)', test: (v) => /[A-Z]/.test(v) },
+  { id: 'number', label: 'Có ít nhất 1 chữ số (0-9)', test: (v) => /[0-9]/.test(v) },
   { id: 'special', label: 'Có ít nhất 1 ký tự đặc biệt (!@#…)', test: (v) => /[^A-Za-z0-9]/.test(v) },
+];
+
+const RECOVERY_STEPS = [
+  {
+    id: 1,
+    shortLabel: 'Nhập email',
+    title: '1. Nhập email tài khoản',
+    desc: 'Hệ thống gửi mã xác thực OTP 6 chữ số đến địa chỉ email đã đăng ký.',
+  },
+  {
+    id: 2,
+    shortLabel: 'Xác thực OTP',
+    title: '2. Xác thực mã OTP',
+    desc: 'Nhập 6 chữ số trong thời hạn 5 phút để xác nhận yêu cầu đổi mật khẩu.',
+  },
+  {
+    id: 3,
+    shortLabel: 'Mật khẩu mới',
+    title: '3. Thiết lập mật khẩu mới',
+    desc: 'Tạo mật khẩu mới đạt chuẩn bảo mật và đăng nhập lại ngay lập tức.',
+  },
 ];
 
 /** Tính điểm độ mạnh mật khẩu: 0–4 */
@@ -28,7 +65,7 @@ const calcStrength = (value) => PW_RULES.reduce((acc, r) => acc + (r.test(value)
 
 /**
  * ForgotPasswordPage — Trang Độc Lập Quên Mật Khẩu SmartZone
- * Quy trình 3 bước chuẩn UX:
+ * Quy trình 3 bước:
  *   Bước 1: Nhập Email -> Gửi mã OTP
  *   Bước 2: Nhập 6 ô mã OTP -> Xác thực
  *   Bước 3: Đặt mật khẩu mới -> Hoàn tất & chuyển hướng Login
@@ -39,42 +76,43 @@ const ForgotPasswordPage = () => {
 
   // ── Bước hiện tại: 1 = Email, 2 = OTP, 3 = Mật khẩu mới ──
   const [step, setStep] = useState(1);
+  const [logoError, setLogoError] = useState(false);
 
   // ── Bước 1: Email ────────────────────────────────────────────────────────
-  const [email, setEmail]               = useState(location.state?.email || '');
+  const [email, setEmail] = useState(location.state?.email || '');
   const [emailTouched, setEmailTouched] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
-  const [emailError, setEmailError]     = useState('');
+  const [emailError, setEmailError] = useState('');
 
   // ── Bước 2: OTP ──────────────────────────────────────────────────────────
-  const [otpDigits, setOtpDigits]           = useState(['', '', '', '', '', '']);
-  const [otpError, setOtpError]             = useState('');
-  const [otpAttempts, setOtpAttempts]       = useState(0);
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpError, setOtpError] = useState('');
+  const [otpAttempts, setOtpAttempts] = useState(0);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
-  const [isResending, setIsResending]       = useState(false);
-  const [otpCountdown, setOtpCountdown]     = useState(OTP_TTL_SECONDS);
+  const [isResending, setIsResending] = useState(false);
+  const [otpCountdown, setOtpCountdown] = useState(OTP_TTL_SECONDS);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const isOtpLocked      = otpAttempts >= MAX_OTP_ATTEMPTS;
+  const isOtpLocked = otpAttempts >= MAX_OTP_ATTEMPTS;
   const countdownExpired = otpCountdown <= 0;
 
   // ── Bước 3: Mật khẩu mới ────────────────────────────────────────────────
-  const [resetToken, setResetToken]           = useState('');
-  const [newPassword, setNewPassword]         = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPw, setShowNewPw]             = useState(false);
-  const [showConfirmPw, setShowConfirmPw]     = useState(false);
-  const [isResettingPw, setIsResettingPw]     = useState(false);
-  const [resetPwError, setResetPwError]       = useState('');
-  const [pwTouched, setPwTouched]             = useState(false);
-  const [confirmTouched, setConfirmTouched]   = useState(false);
-  const pwStrength                            = calcStrength(newPassword);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [isResettingPw, setIsResettingPw] = useState(false);
+  const [resetPwError, setResetPwError] = useState('');
+  const [pwTouched, setPwTouched] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const pwStrength = calcStrength(newPassword);
 
   // ── Refs ─────────────────────────────────────────────────────────────────
-  const emailInputRef     = useRef(null);
-  const newPwInputRef     = useRef(null);
-  const otpInputRefs      = useRef([]);
-  const otpIntervalRef    = useRef(null);
+  const emailInputRef = useRef(null);
+  const newPwInputRef = useRef(null);
+  const otpInputRefs = useRef([]);
+  const otpIntervalRef = useRef(null);
   const resendIntervalRef = useRef(null);
 
   // ── Auto-focus các input tương ứng theo từng bước ────────────────────────
@@ -102,7 +140,9 @@ const ForgotPasswordPage = () => {
       setOtpCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(otpIntervalRef.current);
-          setOtpError('Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.');
+          setOtpError(
+            'Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.'
+          );
           return 0;
         }
         return prev - 1;
@@ -142,23 +182,31 @@ const ForgotPasswordPage = () => {
   };
 
   const isEmailValid = EMAIL_REGEX.test(email.trim());
-  const emailFieldError = emailTouched && !isEmailValid
-    ? (!email.trim() ? 'Vui lòng nhập địa chỉ email.' : 'Địa chỉ email không đúng định dạng.')
-    : '';
+  const emailFieldError =
+    emailTouched && !isEmailValid
+      ? !email.trim()
+        ? 'Vui lòng nhập địa chỉ email.'
+        : 'Địa chỉ email không đúng định dạng.'
+      : '';
 
   const allRulesPassed = PW_RULES.every((r) => r.test(newPassword));
   const passwordsMatch = newPassword === confirmPassword && confirmPassword !== '';
-  const confirmError = confirmTouched && confirmPassword && !passwordsMatch
-    ? 'Mật khẩu xác nhận không khớp.'
-    : '';
+  const confirmError =
+    confirmTouched && confirmPassword && !passwordsMatch
+      ? 'Mật khẩu xác nhận không khớp.'
+      : '';
   const canSubmitReset = allRulesPassed && passwordsMatch && !isResettingPw;
 
   const strengthMeta = (() => {
-    if (!newPassword) return { label: '', color: 'bg-slate-200', textColor: 'text-slate-400', bars: 0 };
-    if (pwStrength <= 1) return { label: 'Rất yếu',  color: 'bg-red-500',    textColor: 'text-red-500',    bars: 1 };
-    if (pwStrength === 2) return { label: 'Yếu',      color: 'bg-orange-400', textColor: 'text-orange-500', bars: 2 };
-    if (pwStrength === 3) return { label: 'Trung bình', color: 'bg-yellow-400', textColor: 'text-yellow-600', bars: 3 };
-    return                       { label: 'Mạnh',     color: 'bg-emerald-500', textColor: 'text-emerald-600', bars: 4 };
+    if (!newPassword)
+      return { label: '', color: 'bg-surface-subtle', textColor: 'text-ink-subtle', bars: 0 };
+    if (pwStrength <= 1)
+      return { label: 'Rất yếu', color: 'bg-status-danger', textColor: 'text-status-danger', bars: 1 };
+    if (pwStrength === 2)
+      return { label: 'Yếu', color: 'bg-accent-500', textColor: 'text-accent-600', bars: 2 };
+    if (pwStrength === 3)
+      return { label: 'Trung bình', color: 'bg-status-warning', textColor: 'text-status-warning-text', bars: 3 };
+    return { label: 'Mạnh', color: 'bg-status-success', textColor: 'text-status-success', bars: 4 };
   })();
 
   // ─── BƯỚC 1: Gửi OTP ─────────────────────────────────────────────────────
@@ -180,7 +228,9 @@ const ForgotPasswordPage = () => {
     try {
       let res;
       try {
-        res = await api.post('/auth/forgot-password/send-otp', { email: email.trim().toLowerCase() });
+        res = await api.post('/auth/forgot-password/send-otp', {
+          email: email.trim().toLowerCase(),
+        });
       } catch (err1) {
         if (err1.response?.status === 404) {
           try {
@@ -233,7 +283,9 @@ const ForgotPasswordPage = () => {
     try {
       let res;
       try {
-        res = await api.post('/auth/forgot-password/send-otp', { email: email.trim().toLowerCase() });
+        res = await api.post('/auth/forgot-password/send-otp', {
+          email: email.trim().toLowerCase(),
+        });
       } catch (err1) {
         if (err1.response?.status === 404) {
           try {
@@ -263,7 +315,9 @@ const ForgotPasswordPage = () => {
           setOtpCountdown((prev) => {
             if (prev <= 1) {
               clearInterval(otpIntervalRef.current);
-              setOtpError('Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.');
+              setOtpError(
+                'Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.'
+              );
               return 0;
             }
             return prev - 1;
@@ -354,7 +408,9 @@ const ForgotPasswordPage = () => {
     const digits = raw.replace(/\D/g, '').slice(0, 6).split('');
     if (!digits.length) return;
     const next = ['', '', '', '', '', ''];
-    digits.forEach((d, i) => { next[i] = d; });
+    digits.forEach((d, i) => {
+      next[i] = d;
+    });
     setOtpDigits(next);
     setOtpError('');
     const focus = Math.min(digits.length, 5);
@@ -374,7 +430,8 @@ const ForgotPasswordPage = () => {
     }
 
     if (countdownExpired || otpCountdown <= 0) {
-      const msg = 'Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.';
+      const msg =
+        'Mã OTP đã hết hiệu lực sau 5 phút. Vui lòng bấm "Gửi lại mã OTP" để nhận mã mới.';
       setOtpError(msg);
       toast.error(msg, { id: 'otp-expired-error' });
       return;
@@ -469,7 +526,6 @@ const ForgotPasswordPage = () => {
           resetToken,
           matKhauMoi: newPassword,
           xacNhanMatKhau: confirmPassword,
-          // Các alias tương thích ngược với backend cũ
           token: resetToken,
           newPassword,
           password: newPassword,
@@ -481,7 +537,6 @@ const ForgotPasswordPage = () => {
             resetToken,
             matKhauMoi: newPassword,
             xacNhanMatKhau: confirmPassword,
-            // Các alias tương thích ngược với backend cũ
             token: resetToken,
             newPassword,
             password: newPassword,
@@ -497,7 +552,6 @@ const ForgotPasswordPage = () => {
           res.data.message || 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập lại.',
           { id: 'reset-pw-success', duration: 5000 }
         );
-        // Điều hướng sang trang Login, tự động điền email và hiển thị banner thông báo
         navigate('/login', {
           replace: true,
           state: {
@@ -522,194 +576,233 @@ const ForgotPasswordPage = () => {
   };
 
   const countdownUrgent = otpCountdown <= 60 && otpCountdown > 0;
+  const otpProgressPercent = Math.round((otpCountdown / OTP_TTL_SECONDS) * 100);
 
   return (
-    <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col justify-between">
-      {/* ── Global Header / Navbar ── */}
+    <div className="min-h-screen bg-canvas font-sans text-ink antialiased flex flex-col">
       <Navbar />
 
-      {/* ── Main Section ── */}
-      <main className="w-full bg-surface flex-1">
-        <div className="flex flex-col w-full">
-          <div className="relative w-full overflow-hidden pt-unit-lg pb-unit-xl">
-            {/* Ambient geometric glow overlays */}
-            <div className="absolute -top-32 -left-24 w-96 h-96 bg-primary-fixed-dim/30 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -right-16 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl pointer-events-none" />
+      <main className="flex-1 w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center flex-wrap gap-1.5 text-xs text-ink-muted mb-6"
+          >
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 hover:text-brand-700 transition-colors"
+            >
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Trang chủ</span>
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <Link to="/login" className="hover:text-brand-700 transition-colors">
+              Đăng nhập
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <span className="font-semibold text-ink">Quên mật khẩu</span>
+          </nav>
 
-            <div className="max-w-container-max mx-auto px-gutter-desktop">
-              {/* Breadcrumb indicator đồng bộ toàn hệ thống */}
-              <div className="flex items-center gap-unit-xs mb-unit-lg text-on-surface-variant font-body-sm text-body-sm">
-                <Link
-                  className="hover:text-primary transition-colors flex items-center gap-unit-2xs"
-                  to="/"
-                >
-                  <span className="material-symbols-outlined text-sm leading-none">home</span>
-                  Trang chủ
-                </Link>
-                <span className="text-outline">/</span>
-                <Link
-                  className="hover:text-primary transition-colors"
-                  to="/login"
-                >
-                  Đăng nhập
-                </Link>
-                <span className="text-outline">/</span>
-                <span className="text-on-surface font-medium">Quên mật khẩu</span>
-              </div>
+          {/* Split-Screen Recovery Shell */}
+          <div className="w-full max-w-5xl mx-auto bg-surface-card rounded-2xl border border-line shadow-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* ── CỘT TRÁI (Desktop): Quy trình khôi phục 3 bước ── */}
+            <aside className="hidden lg:flex lg:col-span-5 bg-brand-900 text-white p-9 flex-col justify-between relative overflow-hidden">
+              <svg
+                aria-hidden="true"
+                className="absolute -bottom-24 -right-24 w-72 h-72 text-brand-700/40 pointer-events-none"
+                viewBox="0 0 240 240"
+                fill="none"
+              >
+                <circle cx="120" cy="120" r="110" stroke="currentColor" strokeWidth="1.25" />
+                <circle cx="120" cy="120" r="76" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
+                <circle cx="120" cy="120" r="42" stroke="currentColor" strokeWidth="1" />
+              </svg>
 
-              {/* ── Stepper 3 Bước (1. Nhập Email -> 2. Nhập OTP -> 3. Đổi mật khẩu) ── */}
-              <div className="max-w-xl mx-auto mb-unit-xl">
-                <div className="bg-surface-container-lowest rounded-2xl shadow-sm border border-slate-100 p-unit-md flex items-center justify-center">
-                  <div className="flex items-center justify-between w-full max-w-lg px-unit-xs sm:px-unit-sm">
-
-                    {/* Step 1: Nhập Email */}
-                    <div className="flex items-center gap-unit-xs">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                          step > 1
-                            ? 'bg-emerald-500 text-white'
-                            : 'bg-primary text-white shadow-sm ring-4 ring-primary-fixed/60'
-                        }`}
-                      >
-                        {step > 1 ? <CheckCircle2 className="w-4 h-4" /> : '1'}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-medium">Bước 1</span>
-                        <span
-                          className={`text-xs font-bold tracking-tight ${
-                            step === 1 ? 'text-primary' : step > 1 ? 'text-emerald-600' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          Nhập Email
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Divider 1 -> 2 */}
-                    <div className="flex-1 mx-unit-sm h-[2px] bg-slate-200 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-300 rounded-full ${
-                          step > 1 ? 'w-full bg-emerald-500' : 'w-0'
-                        }`}
+              <div className="relative z-10">
+                <Link to="/" className="inline-flex items-center gap-2.5 mb-8">
+                  <div className="w-9 h-9 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
                       />
-                    </div>
-
-                    {/* Step 2: Nhập OTP */}
-                    <div className="flex items-center gap-unit-xs">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                          step > 2
-                            ? 'bg-emerald-500 text-white'
-                            : step === 2
-                              ? 'bg-primary text-white shadow-sm ring-4 ring-primary-fixed/60'
-                              : 'bg-surface-container-low text-on-surface-variant'
-                        }`}
-                      >
-                        {step > 2 ? <CheckCircle2 className="w-4 h-4" /> : '2'}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-medium">Bước 2</span>
-                        <span
-                          className={`text-xs font-bold tracking-tight ${
-                            step === 2 ? 'text-primary' : step > 2 ? 'text-emerald-600' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          Nhập OTP
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Divider 2 -> 3 */}
-                    <div className="flex-1 mx-unit-sm h-[2px] bg-slate-200 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-300 rounded-full ${
-                          step > 2 ? 'w-full bg-emerald-500' : 'w-0'
-                        }`}
-                      />
-                    </div>
-
-                    {/* Step 3: Đổi mật khẩu */}
-                    <div className="flex items-center gap-unit-xs">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                          step === 3
-                            ? 'bg-primary text-white shadow-sm ring-4 ring-primary-fixed/60'
-                            : 'bg-surface-container-low text-on-surface-variant'
-                        }`}
-                      >
-                        <Lock className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] uppercase tracking-wider text-on-surface-variant font-medium">Bước 3</span>
-                        <span
-                          className={`text-xs font-bold tracking-tight ${
-                            step === 3 ? 'text-primary' : 'text-on-surface-variant'
-                          }`}
-                        >
-                          Đổi mật khẩu
-                        </span>
-                      </div>
-                    </div>
-
+                    ) : (
+                      <Smartphone className="w-5 h-5 text-brand-700" aria-hidden="true" />
+                    )}
                   </div>
-                </div>
+                  <span className="font-display text-lg font-extrabold tracking-tight text-white">
+                    SmartZone
+                  </span>
+                </Link>
+
+                <h2 className="font-display text-2xl font-bold tracking-tight text-white leading-snug">
+                  Khôi phục mật khẩu an toàn
+                </h2>
+                <p className="text-sm text-brand-200 mt-2.5 leading-relaxed">
+                  Hoàn tất 3 bước xác minh nhanh qua email để lấy lại quyền truy cập tài khoản SmartZone của bạn.
+                </p>
+
+                <ol className="mt-8 divide-y divide-white/10">
+                  {RECOVERY_STEPS.map((item) => {
+                    const isDone = step > item.id;
+                    const isActive = step === item.id;
+                    return (
+                      <li key={item.id} className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5">
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+                            isDone
+                              ? 'bg-status-success text-white'
+                              : isActive
+                                ? 'bg-white text-brand-900'
+                                : 'bg-brand-800 border border-brand-700 text-brand-300'
+                          }`}
+                        >
+                          {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                        </div>
+                        <div className="min-w-0">
+                          <p
+                            className={`font-display text-sm font-semibold leading-snug ${
+                              isActive || isDone ? 'text-white' : 'text-brand-200/80'
+                            }`}
+                          >
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-brand-200/85 mt-1 leading-relaxed">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
 
-              {/* ── Main Card Form Quên Mật Khẩu ── */}
-              <div className="max-w-xl mx-auto bg-surface-container-lowest rounded-2xl shadow-xl p-unit-lg sm:p-unit-xl relative overflow-hidden border border-slate-100">
-                {/* Accent gradient line trên cùng */}
-                <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-primary via-secondary to-primary-container" />
+              <div className="relative z-10 pt-6 mt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-200">
+                <span>SmartZone Việt Nam</span>
+                <span className="inline-flex items-center gap-1.5 text-white font-medium">
+                  <ShieldCheck className="w-4 h-4 text-brand-300" aria-hidden="true" />
+                  Bảo vệ phiên khôi phục
+                </span>
+              </div>
+            </aside>
+
+            {/* ── CỘT PHẢI: Thanh chỉ báo 3 bước + Form từng bước ── */}
+            <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+              <div>
+                {/* Compact Brand Header on Mobile */}
+                <div className="flex lg:hidden items-center gap-2.5 pb-5 mb-5 border-b border-line-subtle">
+                  <div className="w-8 h-8 rounded-lg bg-surface-subtle border border-line p-1 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
+                      />
+                    ) : (
+                      <Smartphone className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className="font-display text-base font-extrabold text-ink tracking-tight">
+                    Smart<span className="text-brand-700">Zone</span>
+                  </span>
+                </div>
+
+                {/* Horizontal 3-Step Indicator (Inline, no card-in-card) */}
+                <div
+                  aria-label="Tiến trình khôi phục mật khẩu"
+                  className="flex items-center gap-2 sm:gap-3 pb-5 mb-6 border-b border-line-subtle"
+                >
+                  {RECOVERY_STEPS.map((s, idx) => {
+                    const isDone = step > s.id;
+                    const isActive = step === s.id;
+                    return (
+                      <React.Fragment key={s.id}>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                              isDone
+                                ? 'bg-status-success text-white'
+                                : isActive
+                                  ? 'bg-brand-700 text-white'
+                                  : 'bg-surface-subtle text-ink-subtle border border-line'
+                            }`}
+                          >
+                            {isDone ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : s.id}
+                          </span>
+                          <span
+                            className={`text-xs font-semibold hidden sm:inline ${
+                              isActive
+                                ? 'text-ink'
+                                : isDone
+                                  ? 'text-status-success-text'
+                                  : 'text-ink-subtle'
+                            }`}
+                          >
+                            {s.shortLabel}
+                          </span>
+                        </div>
+                        {idx < RECOVERY_STEPS.length - 1 && (
+                          <div className="flex-1 h-0.5 bg-line rounded-full overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                step > s.id ? 'w-full bg-status-success' : 'w-0'
+                              }`}
+                            />
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
 
                 {/* ══════════════════════════════════════════════
                     BƯỚC 1: NHẬP EMAIL
                 ══════════════════════════════════════════════ */}
                 {step === 1 && (
-                  <div className="flex flex-col gap-6">
-                    {/* Header */}
-                    <div className="flex flex-col items-center text-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center shadow-inner shadow-primary/10">
-                        <Mail className="w-8 h-8 text-primary" />
-                      </div>
-                      <div>
-                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                          Quên mật khẩu?
-                        </h1>
-                        <p className="text-sm text-slate-500 mt-1 leading-relaxed max-w-sm mx-auto">
-                          Nhập email tài khoản SmartZone của bạn — chúng tôi sẽ gửi mã xác thực OTP 6 số ngay lập tức.
-                        </p>
-                      </div>
+                  <div className="space-y-5">
+                    <div>
+                      <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight leading-tight">
+                        Quên mật khẩu?
+                      </h1>
+                      <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
+                        Nhập địa chỉ email tài khoản SmartZone của bạn. Chúng tôi sẽ gửi mã xác thực OTP 6 chữ số để đặt lại mật khẩu.
+                      </p>
                     </div>
 
-                    {/* Form Email */}
-                    <form onSubmit={handleSendOtp} noValidate className="flex flex-col gap-5">
-                      {/* Lỗi API nếu có */}
+                    <form onSubmit={handleSendOtp} noValidate className="space-y-4">
                       {emailError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm"
+                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm"
                         >
-                          <AlertCircle className="w-5 h-5 mt-0.5 shrink-0 text-red-500" />
+                          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-status-danger" aria-hidden="true" />
                           <span>{emailError}</span>
                         </div>
                       )}
 
-                      {/* Ô nhập Email */}
-                      <div className="flex flex-col gap-1.5">
+                      <div>
                         <label
                           htmlFor="forgot-email"
-                          className="text-sm font-semibold text-slate-700"
+                          className="block text-sm font-semibold text-ink mb-1.5"
                         >
-                          Địa chỉ Email <span className="text-red-500">*</span>
+                          Địa chỉ Email <span className="text-status-danger">*</span>
                         </label>
                         <div className="relative flex items-center">
-                          <Mail className="absolute left-3.5 w-4 h-4 text-slate-400 pointer-events-none" />
+                          <Mail
+                            className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none"
+                            aria-hidden="true"
+                          />
                           <input
                             ref={emailInputRef}
                             id="forgot-email"
                             type="email"
                             name="email"
                             autoComplete="email"
-                            placeholder="Nhập địa chỉ email của bạn (ví dụ: user@example.com)"
+                            placeholder="nhapemail@example.com"
                             value={email}
                             onChange={(e) => {
                               setEmail(e.target.value);
@@ -717,62 +810,38 @@ const ForgotPasswordPage = () => {
                             }}
                             onBlur={() => setEmailTouched(true)}
                             disabled={isSendingOtp}
-                            className={`w-full pl-10 pr-4 py-3 rounded-xl text-sm font-medium text-slate-800
-                                       bg-slate-50 border transition-all outline-none
-                                       placeholder:text-slate-400
-                                       focus:bg-white focus:ring-2 focus:ring-primary/30
-                                       disabled:opacity-60 disabled:cursor-not-allowed
-                                       ${
-                                         emailFieldError || emailError
-                                           ? 'border-red-400 focus:ring-red-200'
-                                           : 'border-slate-200 focus:border-primary'
-                                       }`}
+                            className={`w-full h-11 pl-10 pr-4 bg-canvas border rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                              emailFieldError || emailError
+                                ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                                : 'border-line-strong focus:border-brand-600 focus:ring-brand-500/20'
+                            }`}
                           />
                         </div>
                         {emailFieldError && (
-                          <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-0.5">
-                            <AlertCircle className="w-3.5 h-3.5" />
-                            {emailFieldError}
+                          <p className="mt-1.5 text-xs font-medium text-status-danger flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{emailFieldError}</span>
                           </p>
                         )}
                       </div>
 
-                      {/* Nút Gửi mã OTP */}
                       <button
                         type="submit"
                         disabled={isSendingOtp}
-                        className="w-full py-3.5 px-6 rounded-xl font-bold text-sm text-white
-                                   bg-gradient-to-r from-primary to-primary-container
-                                   shadow-lg shadow-primary/25
-                                   hover:shadow-primary/40 hover:scale-[1.008]
-                                   active:scale-[0.985] transition-all
-                                   flex items-center justify-center gap-2
-                                   disabled:opacity-70 disabled:cursor-not-allowed
-                                   disabled:hover:scale-100 disabled:hover:shadow-primary/25"
+                        className="w-full h-11 px-5 bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white font-display text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {isSendingOtp ? (
                           <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                             <span>Đang gửi mã OTP...</span>
                           </>
                         ) : (
                           <>
                             <span>Gửi mã xác thực OTP</span>
-                            <ArrowRight className="w-4 h-4" />
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
                           </>
                         )}
                       </button>
-
-                      {/* Link Quay lại Đăng nhập */}
-                      <div className="pt-2 text-center border-t border-slate-100">
-                        <Link
-                          to="/login"
-                          className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline hover:text-primary-container transition-colors"
-                        >
-                          <ArrowLeft className="w-4 h-4" />
-                          <span>Quay lại đăng nhập</span>
-                        </Link>
-                      </div>
                     </form>
                   </div>
                 )}
@@ -781,85 +850,38 @@ const ForgotPasswordPage = () => {
                     BƯỚC 2: NHẬP MÃ OTP
                 ══════════════════════════════════════════════ */}
                 {step === 2 && (
-                  <div className="flex flex-col gap-6">
-                    {/* Header */}
-                    <div className="flex flex-col items-center text-center gap-3">
-                      <div className="relative">
-                        <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center shadow-inner shadow-primary/10">
-                          <ShieldCheck className="w-8 h-8 text-primary" />
-                        </div>
-                        <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                          <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-primary" />
-                        </span>
-                      </div>
+                  <div className="space-y-5">
+                    <div>
+                      <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight leading-tight">
+                        Nhập mã xác thực OTP
+                      </h1>
+                      <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
+                        Nhập 6 chữ số đã được gửi tới email của bạn. Bạn có thể dán trực tiếp mã từ hộp thư.
+                      </p>
 
-                      <div>
-                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                          Nhập mã xác thực OTP
-                        </h1>
-                        <p className="text-sm text-slate-500 mt-1 leading-relaxed">
-                          Mã gồm <strong className="text-slate-700 font-semibold">6 chữ số</strong> đã được gửi đến email
-                        </p>
-                        {/* Email badge + Nút Đổi email */}
-                        <div className="mt-2.5 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/20 max-w-full">
-                          <Mail className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="text-sm font-bold text-primary truncate max-w-[240px]">
-                            {email}
-                          </span>
-                          <span className="text-slate-300 font-light">|</span>
-                          <button
-                            type="button"
-                            onClick={() => { setStep(1); setOtpError(''); }}
-                            className="text-xs font-semibold text-primary hover:text-primary/70 transition-colors shrink-0"
-                            title="Đổi địa chỉ email khác"
-                          >
-                            Đổi email
-                          </button>
+                      <div className="mt-4 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-brand-50 border border-brand-200">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Mail className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                          <span className="text-sm font-bold text-brand-800 truncate">{email}</span>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Đồng hồ đếm ngược 5 phút */}
-                    <div className="flex items-center justify-center gap-2">
-                      <div
-                        className={`flex items-center gap-1.5 px-4 py-2 rounded-full font-mono font-bold text-sm sm:text-base border transition-all ${
-                          countdownExpired
-                            ? 'bg-red-50 border-red-200 text-red-600'
-                            : countdownUrgent
-                              ? 'bg-amber-50 border-amber-200 text-amber-600 animate-pulse'
-                              : 'bg-slate-50 border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        <svg
-                          className={`w-4 h-4 ${
-                            countdownExpired ? 'text-red-500' : countdownUrgent ? 'text-amber-500' : 'text-slate-500'
-                          }`}
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep(1);
+                            setOtpError('');
+                          }}
+                          title="Đổi địa chỉ email khác"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline shrink-0 cursor-pointer"
                         >
-                          <circle cx="12" cy="12" r="10" />
-                          <polyline points="12 6 12 12 16 14" />
-                        </svg>
-                        {countdownExpired ? (
-                          <span className="text-xs sm:text-sm font-semibold">Mã OTP đã hết hạn</span>
-                        ) : (
-                          <span>{formatTime(otpCountdown)}</span>
-                        )}
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Đổi email</span>
+                        </button>
                       </div>
-                      {!countdownExpired && (
-                        <span className="text-xs text-slate-400">còn lại</span>
-                      )}
                     </div>
 
-                    {/* Form OTP */}
-                    <form onSubmit={handleVerifyOtp} className="flex flex-col items-center gap-5">
-                      {/* Dãy 6 ô OTP */}
-                      <div className="flex items-center justify-center gap-2 sm:gap-3 w-full">
+                    <form onSubmit={handleVerifyOtp} className="space-y-5">
+                      {/* Dãy 6 ô vuông nhập OTP */}
+                      <div className="flex items-center justify-center gap-2 sm:gap-3">
                         {otpDigits.map((digit, index) => {
                           const isFilled = digit !== '';
                           return (
@@ -870,47 +892,42 @@ const ForgotPasswordPage = () => {
                               inputMode="numeric"
                               maxLength={1}
                               value={digit}
-                              placeholder="·"
+                              placeholder={isFilled ? '' : '·'}
                               autoComplete={index === 0 ? 'one-time-code' : 'off'}
                               disabled={isVerifyingOtp || isOtpLocked || countdownExpired}
                               onChange={(e) => handleOtpChange(index, e.target.value)}
                               onKeyDown={(e) => handleOtpKeyDown(index, e)}
                               onPaste={handleOtpPaste}
                               onFocus={(e) => e.target.select()}
-                              className={`
-                                w-11 h-14 sm:w-12 sm:h-16 text-center text-2xl font-extrabold rounded-xl
-                                border-2 outline-none transition-all select-all
-                                placeholder:text-slate-300
-                                disabled:opacity-60 disabled:cursor-not-allowed
-                                ${
-                                  isOtpLocked
-                                    ? 'border-red-300 bg-red-50 text-slate-400 cursor-not-allowed'
-                                    : countdownExpired
-                                      ? 'border-amber-200 bg-amber-50 text-slate-400 cursor-not-allowed'
-                                      : otpError
-                                        ? 'border-red-400 bg-red-50 text-red-600'
-                                        : isFilled
-                                          ? 'border-primary bg-primary/5 text-primary ring-2 ring-primary/20'
-                                          : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-300 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20'
-                                }
-                              `}
+                              aria-label={`Chữ số OTP thứ ${index + 1}`}
+                              className={`w-11 h-12 sm:w-14 sm:h-14 text-center font-mono text-xl sm:text-2xl font-bold tabular-nums rounded-xl border-2 outline-none transition-colors select-all placeholder:text-ink-subtle/40 disabled:opacity-60 disabled:cursor-not-allowed ${
+                                isOtpLocked
+                                  ? 'border-status-danger-border bg-status-danger-bg text-ink-subtle'
+                                  : countdownExpired
+                                    ? 'border-status-warning-border bg-status-warning-bg text-ink-subtle'
+                                    : otpError
+                                      ? 'border-status-danger bg-status-danger-bg/50 text-status-danger'
+                                      : isFilled
+                                        ? 'border-brand-600 bg-brand-50/50 text-brand-800'
+                                        : 'border-line-strong bg-canvas text-ink focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20'
+                              }`}
                             />
                           );
                         })}
                       </div>
 
-                      {/* Banners thông báo trạng thái & Lỗi */}
+                      {/* Alert Banners */}
                       {isOtpLocked && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm w-full"
+                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-xs sm:text-sm"
                         >
-                          <AlertCircle className="w-5 h-5 shrink-0 text-red-500 mt-0.5" />
-                          <div className="flex-1">
-                            <p className="font-bold text-red-900">Đã nhập sai OTP 5 lần!</p>
-                            <p className="mt-0.5 text-red-700 text-xs leading-relaxed">
-                              Ô nhập mã đã bị vô hiệu hóa vì lý do bảo mật. Bắt buộc bấm{' '}
-                              <strong className="underline font-bold">"Gửi lại mã OTP"</strong> bên dưới để nhận mã mới.
+                          <AlertCircle className="w-4 h-4 shrink-0 text-status-danger mt-0.5" aria-hidden="true" />
+                          <div>
+                            <p className="font-bold">Đã nhập sai OTP 5 lần</p>
+                            <p className="mt-0.5 text-xs leading-relaxed">
+                              Ô nhập mã đã tạm khóa để bảo vệ tài khoản. Vui lòng bấm{' '}
+                              <strong className="font-bold">Gửi lại mã OTP mới</strong> bên dưới.
                             </p>
                           </div>
                         </div>
@@ -919,14 +936,13 @@ const ForgotPasswordPage = () => {
                       {countdownExpired && !isOtpLocked && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm w-full"
+                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning-text text-xs sm:text-sm"
                         >
-                          <AlertCircle className="w-5 h-5 shrink-0 text-amber-500 mt-0.5" />
-                          <div className="flex-1">
-                            <p className="font-bold text-amber-900">Mã OTP đã hết hiệu lực</p>
-                            <p className="mt-0.5 text-amber-700 text-xs leading-relaxed">
-                              Thời hạn 5 phút của mã OTP đã kết thúc. Vui lòng bấm{' '}
-                              <strong>"Gửi lại mã OTP mới"</strong> để lấy mã khác.
+                          <AlertCircle className="w-4 h-4 shrink-0 text-status-warning mt-0.5" aria-hidden="true" />
+                          <div>
+                            <p className="font-bold">Mã OTP đã hết hiệu lực</p>
+                            <p className="mt-0.5 text-xs leading-relaxed">
+                              Thời hạn 5 phút đã kết thúc. Bấm <strong className="font-bold">Gửi lại mã OTP mới</strong> để tiếp tục.
                             </p>
                           </div>
                         </div>
@@ -935,107 +951,130 @@ const ForgotPasswordPage = () => {
                       {otpError && !isOtpLocked && !countdownExpired && (
                         <div
                           role="alert"
-                          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm w-full"
+                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm"
                         >
-                          <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                          <AlertCircle className="w-4 h-4 shrink-0 text-status-danger mt-0.5" aria-hidden="true" />
                           <span>{otpError}</span>
                         </div>
                       )}
 
-                      {/* Gửi lại mã OTP */}
-                      <div className="flex flex-col items-center gap-1.5 w-full text-center">
-                        <p className="text-sm text-slate-500">
-                          {isOtpLocked ? 'Cần mã mới để tiếp tục:' : 'Không nhận được mã?'}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleResendOtp}
-                          disabled={resendCooldown > 0 || isResending}
-                          className={`
-                            flex items-center gap-1.5 text-sm font-semibold transition-all
-                            rounded-xl px-4 py-2
-                            ${
-                              isOtpLocked
-                                ? 'bg-red-50 text-red-700 hover:bg-red-100 ring-2 ring-red-400 font-bold shadow-sm'
+                      {/* Countdown & Resend Strip */}
+                      <div className="space-y-2.5 py-3.5 border-y border-line-subtle">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+                          <div className="inline-flex items-center gap-2 text-ink-secondary">
+                            <Clock
+                              className={`w-4 h-4 shrink-0 ${
+                                countdownExpired
+                                  ? 'text-status-danger'
+                                  : countdownUrgent
+                                    ? 'text-status-warning'
+                                    : 'text-brand-700'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>Hiệu lực còn lại:</span>
+                            <span
+                              className={`font-mono font-bold tabular-nums ${
+                                countdownExpired
+                                  ? 'text-status-danger'
+                                  : countdownUrgent
+                                    ? 'text-status-warning-text'
+                                    : 'text-ink'
+                              }`}
+                            >
+                              {countdownExpired ? 'Hết hạn' : formatTime(otpCountdown)}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleResendOtp}
+                            disabled={resendCooldown > 0 || isResending}
+                            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                              isOtpLocked && resendCooldown === 0
+                                ? 'text-status-danger hover:underline font-bold cursor-pointer'
                                 : resendCooldown > 0 || isResending
-                                  ? 'text-slate-400 cursor-not-allowed'
-                                  : 'text-primary hover:text-primary/80 hover:bg-primary/5 cursor-pointer'
-                            }
-                          `}
-                        >
-                          {isResending ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Đang gửi lại...</span>
-                            </>
-                          ) : resendCooldown > 0 ? (
-                            <>
-                              <RotateCcw className="w-4 h-4" />
-                              <span>
-                                Gửi lại mã{' '}
-                                <span className="font-mono font-bold text-slate-500">
-                                  ({resendCooldown}s)
-                                </span>
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <RotateCcw className="w-4 h-4" />
-                              <span>{isOtpLocked ? 'Bấm vào đây để nhận mã OTP mới' : 'Gửi lại mã OTP mới'}</span>
-                            </>
-                          )}
-                        </button>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          Đừng quên kiểm tra cả thư mục <strong className="text-slate-500 font-medium">Spam / Thư rác</strong>
-                        </p>
+                                  ? 'text-ink-subtle cursor-not-allowed'
+                                  : 'text-brand-700 hover:text-brand-800 hover:underline cursor-pointer'
+                            }`}
+                          >
+                            {isResending ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span className="tabular-nums">
+                              {isResending
+                                ? 'Đang gửi lại...'
+                                : resendCooldown > 0
+                                  ? `Gửi lại sau (${resendCooldown}s)`
+                                  : 'Gửi lại mã OTP mới'}
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              countdownExpired
+                                ? 'bg-status-danger'
+                                : countdownUrgent
+                                  ? 'bg-status-warning'
+                                  : 'bg-brand-600'
+                            }`}
+                            style={{ width: `${otpProgressPercent}%` }}
+                          />
+                        </div>
                       </div>
 
-                      {/* Nút Xác nhận OTP */}
+                      {/* Verify Submit */}
                       <button
                         type="submit"
-                        disabled={isVerifyingOtp || countdownExpired || isOtpLocked || otpDigits.join('').trim().length < 6}
-                        className="w-full py-3.5 px-6 rounded-xl font-bold text-sm text-white
-                                   bg-gradient-to-r from-primary to-primary-container
-                                   shadow-lg shadow-primary/25
-                                   hover:shadow-primary/40 hover:scale-[1.008]
-                                   active:scale-[0.985] transition-all
-                                   flex items-center justify-center gap-2
-                                   disabled:opacity-50 disabled:cursor-not-allowed
-                                   disabled:hover:scale-100 disabled:shadow-none"
+                        disabled={
+                          isVerifyingOtp ||
+                          countdownExpired ||
+                          isOtpLocked ||
+                          otpDigits.join('').trim().length < 6
+                        }
+                        className="w-full h-11 px-5 bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white font-display text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isVerifyingOtp ? (
                           <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                             <span>Đang xác thực OTP...</span>
                           </>
                         ) : isOtpLocked ? (
                           <>
-                            <AlertCircle className="w-4 h-4" />
+                            <AlertCircle className="w-4 h-4" aria-hidden="true" />
                             <span>Đã khóa (Nhập sai 5 lần)</span>
                           </>
                         ) : countdownExpired ? (
                           <>
-                            <AlertCircle className="w-4 h-4" />
+                            <AlertCircle className="w-4 h-4" aria-hidden="true" />
                             <span>Mã OTP đã hết hạn</span>
                           </>
                         ) : (
                           <>
-                            <KeyRound className="w-4 h-4" />
+                            <KeyRound className="w-4 h-4" aria-hidden="true" />
                             <span>Xác nhận mã OTP</span>
-                            <ArrowRight className="w-4 h-4" />
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
                           </>
                         )}
                       </button>
 
-                      {/* Quay lại bước 1 */}
-                      <button
-                        type="button"
-                        onClick={() => { setStep(1); setOtpError(''); }}
-                        className="text-sm text-slate-500 hover:text-slate-700 font-medium flex items-center gap-1 transition-colors"
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                        Quay lại nhập email
-                      </button>
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep(1);
+                            setOtpError('');
+                          }}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-muted hover:text-brand-700 transition-colors cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                          <span>Quay lại nhập email</span>
+                        </button>
+                      </div>
                     </form>
                   </div>
                 )}
@@ -1044,42 +1083,41 @@ const ForgotPasswordPage = () => {
                     BƯỚC 3: ĐẶT MẬT KHẨU MỚI
                 ══════════════════════════════════════════════ */}
                 {step === 3 && (
-                  <div className="flex flex-col gap-6">
-                    {/* Header */}
-                    <div className="flex flex-col items-center text-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center shadow-inner shadow-emerald-500/10">
-                        <Lock className="w-8 h-8 text-emerald-600" />
-                      </div>
-                      <div>
-                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                          Đặt mật khẩu mới
-                        </h1>
-                        <p className="text-sm text-slate-500 mt-1 leading-relaxed max-w-sm mx-auto">
-                          Tạo mật khẩu mạnh để bảo vệ tài khoản <strong className="text-slate-700">{email}</strong>
-                        </p>
-                      </div>
+                  <div className="space-y-5">
+                    <div>
+                      <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight leading-tight">
+                        Đặt mật khẩu mới
+                      </h1>
+                      <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
+                        Tạo mật khẩu mới mạnh hơn cho tài khoản{' '}
+                        <strong className="text-ink font-semibold">{email}</strong>.
+                      </p>
                     </div>
 
-                    {/* Form Đặt mật khẩu mới */}
-                    <form onSubmit={handleResetPassword} noValidate className="flex flex-col gap-5">
-                      {/* Lỗi tổng */}
+                    <form onSubmit={handleResetPassword} noValidate className="space-y-4">
                       {resetPwError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm"
+                          className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm"
                         >
-                          <AlertCircle className="w-5 h-5 mt-0.5 shrink-0 text-red-500" />
+                          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-status-danger" aria-hidden="true" />
                           <span>{resetPwError}</span>
                         </div>
                       )}
 
                       {/* Mật khẩu mới */}
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="new-password" className="text-sm font-semibold text-slate-700">
-                          Mật khẩu mới <span className="text-red-500">*</span>
+                      <div>
+                        <label
+                          htmlFor="new-password"
+                          className="block text-sm font-semibold text-ink mb-1.5"
+                        >
+                          Mật khẩu mới <span className="text-status-danger">*</span>
                         </label>
                         <div className="relative flex items-center">
-                          <Lock className="absolute left-3.5 w-4 h-4 text-slate-400 pointer-events-none" />
+                          <Lock
+                            className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none"
+                            aria-hidden="true"
+                          />
                           <input
                             ref={newPwInputRef}
                             id="new-password"
@@ -1093,57 +1131,66 @@ const ForgotPasswordPage = () => {
                             }}
                             onBlur={() => setPwTouched(true)}
                             disabled={isResettingPw}
-                            className={`w-full pl-10 pr-12 py-3 rounded-xl text-sm font-medium text-slate-800
-                                       bg-slate-50 border transition-all outline-none
-                                       placeholder:text-slate-400
-                                       focus:bg-white focus:ring-2 focus:ring-primary/30
-                                       disabled:opacity-60 disabled:cursor-not-allowed
-                                       ${
-                                         pwTouched && !allRulesPassed
-                                           ? 'border-red-400 focus:ring-red-200'
-                                           : pwTouched && allRulesPassed
-                                             ? 'border-emerald-400 focus:ring-emerald-200'
-                                             : 'border-slate-200 focus:border-primary'
-                                       }`}
+                            className={`w-full h-11 pl-10 pr-11 bg-canvas border rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                              pwTouched && !allRulesPassed
+                                ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                                : pwTouched && allRulesPassed
+                                  ? 'border-status-success focus:border-status-success focus:ring-status-success/20'
+                                  : 'border-line-strong focus:border-brand-600 focus:ring-brand-500/20'
+                            }`}
                           />
                           <button
                             type="button"
                             tabIndex={-1}
                             onClick={() => setShowNewPw((v) => !v)}
-                            className="absolute right-3.5 text-slate-400 hover:text-slate-600 transition-colors"
+                            className="absolute right-2.5 w-8 h-8 flex items-center justify-center rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                             aria-label={showNewPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                           >
-                            {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {showNewPw ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
                           </button>
                         </div>
 
-                        {/* Thanh đo độ mạnh mật khẩu */}
                         {newPassword && (
-                          <div className="mt-2 flex flex-col gap-1.5">
-                            <div className="flex gap-1.5">
+                          <div className="mt-2 space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-ink-subtle">Độ mạnh mật khẩu</span>
+                              <span className={`font-semibold ${strengthMeta.textColor}`}>
+                                {strengthMeta.label}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-4 gap-1.5">
                               {[1, 2, 3, 4].map((bar) => (
                                 <div
                                   key={bar}
-                                  className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
-                                    bar <= strengthMeta.bars ? strengthMeta.color : 'bg-slate-200'
+                                  className={`h-1.5 rounded-full transition-colors ${
+                                    bar <= strengthMeta.bars
+                                      ? strengthMeta.color
+                                      : 'bg-surface-subtle'
                                   }`}
                                 />
                               ))}
                             </div>
-                            <p className={`text-xs font-semibold ${strengthMeta.textColor}`}>
-                              Độ mạnh: {strengthMeta.label}
-                            </p>
                           </div>
                         )}
                       </div>
 
                       {/* Xác nhận mật khẩu */}
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="confirm-password" className="text-sm font-semibold text-slate-700">
-                          Xác nhận mật khẩu <span className="text-red-500">*</span>
+                      <div>
+                        <label
+                          htmlFor="confirm-password"
+                          className="block text-sm font-semibold text-ink mb-1.5"
+                        >
+                          Xác nhận mật khẩu mới <span className="text-status-danger">*</span>
                         </label>
                         <div className="relative flex items-center">
-                          <Lock className="absolute left-3.5 w-4 h-4 text-slate-400 pointer-events-none" />
+                          <ShieldCheck
+                            className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none"
+                            aria-hidden="true"
+                          />
                           <input
                             id="confirm-password"
                             type={showConfirmPw ? 'text' : 'password'}
@@ -1156,126 +1203,134 @@ const ForgotPasswordPage = () => {
                             }}
                             onBlur={() => setConfirmTouched(true)}
                             disabled={isResettingPw}
-                            className={`w-full pl-10 pr-12 py-3 rounded-xl text-sm font-medium text-slate-800
-                                       bg-slate-50 border transition-all outline-none
-                                       placeholder:text-slate-400
-                                       focus:bg-white focus:ring-2 focus:ring-primary/30
-                                       disabled:opacity-60 disabled:cursor-not-allowed
-                                       ${
-                                         confirmError
-                                           ? 'border-red-400 focus:ring-red-200'
-                                           : confirmTouched && passwordsMatch
-                                             ? 'border-emerald-400 focus:ring-emerald-200'
-                                             : 'border-slate-200 focus:border-primary'
-                                       }`}
+                            className={`w-full h-11 pl-10 pr-11 bg-canvas border rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                              confirmError
+                                ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                                : confirmTouched && passwordsMatch
+                                  ? 'border-status-success focus:border-status-success focus:ring-status-success/20'
+                                  : 'border-line-strong focus:border-brand-600 focus:ring-brand-500/20'
+                            }`}
                           />
                           <button
                             type="button"
                             tabIndex={-1}
                             onClick={() => setShowConfirmPw((v) => !v)}
-                            className="absolute right-3.5 text-slate-400 hover:text-slate-600 transition-colors"
+                            className="absolute right-2.5 w-8 h-8 flex items-center justify-center rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                             aria-label={showConfirmPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                           >
-                            {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {showConfirmPw ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
                           </button>
                         </div>
                         {confirmError && (
-                          <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-0.5">
-                            <AlertCircle className="w-3.5 h-3.5" />
-                            {confirmError}
+                          <p className="mt-1.5 text-xs font-medium text-status-danger flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{confirmError}</span>
                           </p>
                         )}
                         {confirmTouched && passwordsMatch && (
-                          <p className="text-xs text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Mật khẩu khớp!
+                          <p className="mt-1.5 text-xs font-medium text-status-success flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Mật khẩu xác nhận trùng khớp</span>
                           </p>
                         )}
                       </div>
 
-                      {/* Danh sách điều kiện */}
-                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col gap-2">
-                        <p className="text-xs font-bold text-slate-600 uppercase tracking-wide mb-1">
-                          Yêu cầu mật khẩu
+                      {/* Danh sách điều kiện mật khẩu (inline tonal strip, no nested card border) */}
+                      <div className="bg-surface-subtle rounded-xl p-4 space-y-2">
+                        <p className="text-xs font-bold text-ink-secondary">
+                          Tiêu chuẩn mật khẩu bảo mật
                         </p>
-                        {PW_RULES.map((rule) => {
-                          const passed = rule.test(newPassword);
-                          return (
-                            <div key={rule.id} className="flex items-center gap-2">
-                              <span
-                                className={`flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center transition-all duration-200 ${
-                                  passed ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-400'
-                                }`}
-                              >
-                                {passed ? (
-                                  <CheckCircle2 className="w-3 h-3" />
-                                ) : (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 block" />
-                                )}
-                              </span>
-                              <span
-                                className={`text-xs font-medium transition-colors duration-200 ${
-                                  passed ? 'text-emerald-700' : 'text-slate-500'
-                                }`}
-                              >
-                                {rule.label}
-                              </span>
-                            </div>
-                          );
-                        })}
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                          {PW_RULES.map((rule) => {
+                            const passed = rule.test(newPassword);
+                            return (
+                              <li key={rule.id} className="flex items-center gap-2 text-xs">
+                                <span
+                                  className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                    passed
+                                      ? 'bg-status-success text-white'
+                                      : 'bg-line text-ink-subtle'
+                                  }`}
+                                >
+                                  {passed ? (
+                                    <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                  ) : (
+                                    <span className="w-1 h-1 rounded-full bg-ink-subtle" />
+                                  )}
+                                </span>
+                                <span
+                                  className={
+                                    passed ? 'text-status-success-text font-medium' : 'text-ink-muted'
+                                  }
+                                >
+                                  {rule.label}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
                       </div>
 
-                      {/* Nút Hoàn tất */}
+                      {/* Submit Button */}
                       <button
                         type="submit"
                         disabled={!canSubmitReset}
-                        className="w-full py-3.5 px-6 rounded-xl font-bold text-sm text-white
-                                   bg-gradient-to-r from-emerald-500 to-teal-500
-                                   shadow-lg shadow-emerald-500/25
-                                   hover:shadow-emerald-500/40 hover:scale-[1.008]
-                                   active:scale-[0.985] transition-all
-                                   flex items-center justify-center gap-2
-                                   disabled:opacity-50 disabled:cursor-not-allowed
-                                   disabled:hover:scale-100 disabled:hover:shadow-emerald-500/25"
+                        className="w-full h-11 px-5 bg-status-success hover:bg-status-success-strong text-white font-display text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isResettingPw ? (
                           <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                             <span>Đang đặt lại mật khẩu...</span>
                           </>
                         ) : (
                           <>
-                            <CheckCircle2 className="w-5 h-5" />
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                             <span>Hoàn tất đổi mật khẩu</span>
                           </>
                         )}
                       </button>
 
-                      {/* Nút quay lại Bước 2 */}
-                      <button
-                        type="button"
-                        onClick={() => { setStep(2); setResetPwError(''); }}
-                        className="text-sm text-slate-500 hover:text-slate-700 font-medium flex items-center justify-center gap-1 transition-colors"
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                        Quay lại nhập OTP
-                      </button>
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep(2);
+                            setResetPwError('');
+                          }}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-muted hover:text-brand-700 transition-colors cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                          <span>Quay lại nhập OTP</span>
+                        </button>
+                      </div>
                     </form>
                   </div>
                 )}
+              </div>
+
+              {/* Footer Back to Login */}
+              <div className="mt-7 pt-5 border-t border-line-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                <span className="text-ink-muted">Đã nhớ lại mật khẩu của bạn?</span>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-1 font-bold text-brand-700 hover:text-brand-800 hover:underline transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                  <span>Quay lại đăng nhập</span>
+                </Link>
               </div>
             </div>
           </div>
         </div>
       </main>
 
-      {/* ── Footer ── */}
-      <div className="[&>footer]:!mt-6 md:[&>footer]:!mt-8 [&>footer]:!pt-10 md:[&>footer]:!pt-12">
-        <Footer />
-      </div>
+      <Footer />
     </div>
   );
 };
 
 export default ForgotPasswordPage;
-

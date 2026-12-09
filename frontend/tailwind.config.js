@@ -140,6 +140,7 @@ export default {
         "2xs": "0 1px 1px 0 rgb(15 23 42 / 0.04)",
         "xs": "0 1px 2px 0 rgb(15 23 42 / 0.05)",
         "card": "0 1px 3px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04)",
+        "card-hover": "0 14px 30px -12px rgb(15 23 42 / 0.12), 0 4px 12px -4px rgb(15 23 42 / 0.05)",
         "popover": "0 12px 32px -8px rgb(15 23 42 / 0.14), 0 4px 10px -4px rgb(15 23 42 / 0.06)",
         "modal": "0 24px 48px -12px rgb(15 23 42 / 0.22), 0 8px 16px -6px rgb(15 23 42 / 0.08)",
         "sticky-bar": "0 -6px 20px -6px rgb(15 23 42 / 0.10)",
@@ -192,6 +193,9 @@ export default {
         "body-md": ["14px", { lineHeight: "20px", letterSpacing: "0em", fontWeight: "400" }],
         "price-regular": ["20px", { lineHeight: "26px", letterSpacing: "-0.01em", fontWeight: "700" }],
       },
+      transitionTimingFunction: {
+        smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
       keyframes: {
         shake: {
           '0%, 100%': { transform: 'translateX(0)' },
@@ -210,14 +214,34 @@ export default {
           '100%': { transform: 'scale(1)' },
         },
         'sheet-up': {
-          '0%': { opacity: '0', transform: 'translateY(16px)' },
+          '0%': { opacity: '0', transform: 'translateY(24px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'drawer-right': {
+          '0%': { transform: 'translateX(100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
+        'modal-in': {
+          '0%': { opacity: '0', transform: 'scale(0.96) translateY(8px)' },
+          '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+        },
+        'backdrop-in': {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        'page-enter': {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
       },
       animation: {
         shake: 'shake 0.5s ease-in-out',
-        'tiktok-heart': 'tiktok-heart 0.36s cubic-bezier(0.16, 1, 0.3, 1)',
-        'sheet-up': 'sheet-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'tiktok-heart': 'tiktok-heart 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
+        'sheet-up': 'sheet-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'drawer-right': 'drawer-right 0.36s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'modal-in': 'modal-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'backdrop-in': 'backdrop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'page-enter': 'page-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

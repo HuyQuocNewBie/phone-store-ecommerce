@@ -6,110 +6,73 @@ import AccountSidebar from './AccountSidebar';
 import ChatbotWidget from './ChatbotWidget';
 import { useAuth } from '../../context/AuthContext';
 
-/* ─── Breadcrumb Map ────────────────────────────────────────────────────────── */
 const PAGE_TITLES = {
-  '/user/orders':    'Lịch sử đơn hàng',
-  '/user/wishlist':  'Sản phẩm yêu thích',
-  '/user/profile':   'Hồ sơ cá nhân',
+  '/user/orders': 'Lịch sử đơn hàng',
+  '/user/wishlist': 'Sản phẩm yêu thích',
+  '/user/profile': 'Hồ sơ cá nhân',
   '/user/addresses': 'Sổ địa chỉ',
 };
 
-/* ─── Breadcrumb Component ──────────────────────────────────────────────────── */
 const Breadcrumb = ({ currentTitle }) => (
-  <nav aria-label="breadcrumb">
-    <ol className="flex items-center gap-1.5 text-sm">
+  <nav aria-label="Breadcrumb">
+    <ol className="flex items-center gap-1.5 text-xs text-ink-muted">
       <li>
         <Link
           to="/"
-          className="flex items-center gap-1 text-on-surface-variant hover:text-primary transition-colors duration-150 font-medium"
+          className="inline-flex items-center gap-1 hover:text-brand-700 transition-colors font-medium"
         >
-          <Home size={14} strokeWidth={2} />
+          <Home className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Trang chủ</span>
         </Link>
       </li>
 
-      <li className="flex items-center text-outline">
-        <ChevronRight size={14} strokeWidth={2} />
+      <li className="flex items-center text-ink-subtle" aria-hidden="true">
+        <ChevronRight className="w-3.5 h-3.5" />
       </li>
 
-      <li
-        className="text-on-surface font-semibold truncate"
-        aria-current="page"
-      >
+      <li className="text-ink font-semibold truncate" aria-current="page">
         {currentTitle || 'Trang cá nhân'}
       </li>
     </ol>
   </nav>
 );
 
-/* ─── AccountLayout — Parent Layout Route ───────────────────────────────────── */
-/**
- * AccountLayout
- * Khung layout chung cho toàn bộ phân hệ Trang cá nhân người dùng (/user/*).
- *
- * Cấu trúc:
- *  ┌─────────────────────────────────────────────────────────┐
- *  │  <Navbar />                                             │
- *  ├─────────────────────────────────────────────────────────┤
- *  │  Breadcrumb                                             │
- *  │  ┌───────────────┐  ┌──────────────────────────────────┐│
- *  │  │ AccountSidebar│  │  <Outlet /> (child page)         ││
- *  │  │  (3 cols)     │  │  (9 cols)                        ││
- *  │  └───────────────┘  └──────────────────────────────────┘│
- *  ├─────────────────────────────────────────────────────────┤
- *  │  <Footer />                                             │
- *  └─────────────────────────────────────────────────────────┘
- */
 const AccountLayout = () => {
   const { pathname } = useLocation();
   const { user, token } = useAuth();
 
-  // Resolve tên trang từ pathname hiện tại
-  // Hỗ trợ khớp chính xác lẫn các sub-path (vd: /user/orders/123)
   const currentTitle =
     PAGE_TITLES[pathname] ||
     Object.entries(PAGE_TITLES).find(([key]) => pathname.startsWith(key))?.[1] ||
     'Trang cá nhân';
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* ── Top Navigation ─────────────────────────────────────────────── */}
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
       <Navbar />
 
-      {/* ── Page Body ──────────────────────────────────────────────────── */}
       <main className="flex-1">
-        <div className="max-w-[80rem] mx-auto px-[1.5rem] py-6">
-
-          {/* Breadcrumb Row */}
-          <div className="mb-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-14">
+          <div className="mb-5">
             <Breadcrumb currentTitle={currentTitle} />
           </div>
 
-          {/* 2-Column Grid: Sidebar (3 cols) + Content (9 cols) */}
           <div className="grid grid-cols-12 gap-6 items-start">
-
-            {/* ── Left: Sidebar ─────────────────────────────────────────── */}
-            <div className="col-span-12 lg:col-span-3">
+            <div className="col-span-12 lg:col-span-3 lg:sticky lg:top-24">
               <AccountSidebar />
             </div>
 
-            {/* ── Right: Page Content (Outlet) ──────────────────────────── */}
-            <div className="col-span-12 lg:col-span-9">
+            <div key={pathname} className="col-span-12 lg:col-span-9 min-w-0 animate-page-enter">
               <Outlet />
             </div>
-
           </div>
         </div>
       </main>
 
-      {/* ── Footer ─────────────────────────────────────────────────────── */}
       <Footer />
 
-      {/* ── Floating Chatbot Widget ──────────────────────────────────────── */}
       <ChatbotWidget user={user} token={token} />
     </div>
   );
 };
 
 export default AccountLayout;
-

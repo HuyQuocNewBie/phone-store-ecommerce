@@ -8,9 +8,27 @@ import toast from 'react-hot-toast';
 import api from '../../services/api';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
-import { Loader2, Lock, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Loader2,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  Mail,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Home,
+  ChevronRight,
+  ShieldCheck,
+  Sparkles,
+  Ticket,
+  CreditCard,
+  Truck,
+  Smartphone,
+} from 'lucide-react';
 
-const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6LcWRQkuAAAAAHATGbDWPmg2432V6GA8uFLpatuu';
+const RECAPTCHA_SITE_KEY =
+  import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6LcWRQkuAAAAAHATGbDWPmg2432V6GA8uFLpatuu';
 
 /**
  * Giải mã payload JWT Token (UTF-8 safe) để đọc MaVaiTro.
@@ -74,15 +92,48 @@ const getRedirectPathByRole = (userData, jwtToken) => {
   return '/';
 };
 
+const MEMBER_PERKS = [
+  {
+    icon: Sparkles,
+    title: 'So sánh & Tư vấn AI trực tiếp',
+    desc: 'Tra cứu thông số chi tiết, đặt cạnh cấu hình và nhận gợi ý máy phù hợp ngay khi chọn mua.',
+  },
+  {
+    icon: Ticket,
+    title: 'Áp dụng đồng thời đa Voucher',
+    desc: 'Kết hợp cùng lúc 01 mã giảm giá đơn hàng và 01 mã Freeship trên cùng một lần thanh toán.',
+  },
+  {
+    icon: CreditCard,
+    title: 'Thanh toán nội địa linh hoạt',
+    desc: 'Hỗ trợ thanh toán khi nhận hàng (COD), cổng VNPay và ví điện tử ZaloPay.',
+  },
+  {
+    icon: Truck,
+    title: 'Theo dõi đơn hàng minh bạch',
+    desc: 'Cập nhật rõ ràng từng chặng từ xác nhận, đóng gói tại kho đến giao hàng tận tay.',
+  },
+];
+
 /**
  * LoginPageContent – SmartZone Ecommerce
- * Refactored từ Stitch AI HTML Design System:
- * - Cột trái: VIP Member Privileges, công nghệ flagship, danh sách 4 đặc quyền thành viên
- * - Cột phải: Form đăng nhập chuẩn UX, SSO (Google + Zalo), bảo mật SSL 256-bit + 2FA
+ * Bố cục Split-screen trên Desktop (cột đặc quyền thành viên SmartZone + form đăng nhập),
+ * thu gọn thành card trung tâm cân đối trên Mobile.
  */
 const LoginPageContent = () => {
   // ── 1. Context & Navigation Hooks ──────────────────────────────────────────
-  const { login, loginWithGoogle, loginWithZalo, setToken, setUser, loading, error, isAuthenticated, user, token } = useAuth();
+  const {
+    login,
+    loginWithGoogle,
+    loginWithZalo,
+    setToken,
+    setUser,
+    loading,
+    error,
+    isAuthenticated,
+    user,
+    token,
+  } = useAuth();
   const { fetchCart } = useCart();
   const googleReCaptcha = useGoogleReCaptcha();
   const executeRecaptcha = googleReCaptcha?.executeRecaptcha;
@@ -91,7 +142,6 @@ const LoginPageContent = () => {
   const isHandlingAuthRef = useRef(false);
 
   // ── 2. State Hooks ──────────────────────────────────────────────────────────
-  // Form State
   const [form, setForm] = useState({ TaiKhoan: '', MatKhau: '', rememberMe: false });
   const [showPassword, setShowPassword] = useState(false);
   const [localErr, setLocalErr] = useState(null);
@@ -99,6 +149,7 @@ const LoginPageContent = () => {
   const [touched, setTouched] = useState({ TaiKhoan: false, MatKhau: false });
   const [shake, setShake] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   // Rate Limiting State (Khóa sau 5 lần sai liên tiếp, đếm ngược 60s)
   const [isLocked, setIsLocked] = useState(false);
@@ -107,12 +158,10 @@ const LoginPageContent = () => {
   const [isZaloLoading, setIsZaloLoading] = useState(false);
 
   // ── 3. Third-party Auth Hooks ───────────────────────────────────────────────
-  // Hoàn tất đồng bộ giỏ hàng và điều hướng sau khi đăng nhập thành công
   const completePostLoginNavigation = async (
     { user: authUser, token: authToken, pendingCart },
     defaultSuccessMessage
   ) => {
-    // Luôn đồng bộ lại CartContext từ DB TRƯỚC KHI rời trang Login để badge Header cập nhật ngay lập tức
     await fetchCart(authToken);
 
     const dest = getRedirectPathByRole(authUser, authToken);
@@ -202,8 +251,7 @@ const LoginPageContent = () => {
     },
   });
 
-  // ── 4. Effect Hooks (Tất cả useEffect tập trung tại đây) ───────────────────
-  // Điền sẵn email và mật khẩu khi điều hướng từ trang Đăng ký / Xác thực OTP thành công
+  // ── 4. Effect Hooks ─────────────────────────────────────────────────────────
   useEffect(() => {
     const autofillEmail = location.state?.email || location.state?.registeredAccount || '';
     const autofillPassword = location.state?.password || location.state?.registeredPassword || '';
@@ -212,7 +260,7 @@ const LoginPageContent = () => {
       setForm((prev) => ({
         ...prev,
         ...(autofillEmail ? { TaiKhoan: autofillEmail } : {}),
-        ...(autofillPassword ? { MatKhau: autofillPassword } : {})
+        ...(autofillPassword ? { MatKhau: autofillPassword } : {}),
       }));
     }
 
@@ -221,7 +269,6 @@ const LoginPageContent = () => {
     }
   }, [location.state]);
 
-  // Kiểm tra thời gian khóa tạm thời
   useEffect(() => {
     const checkLockout = () => {
       const storedUntil = localStorage.getItem('login_lockout_until');
@@ -248,7 +295,6 @@ const LoginPageContent = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Zalo SDK & OAuth Initialization
   useEffect(() => {
     if (!window.Zalo) {
       const script = document.createElement('script');
@@ -271,8 +317,7 @@ const LoginPageContent = () => {
     }
   }, []);
 
-  // ── 5. Early Return (Đảm bảo đặt SAU TOÀN BỘ khai báo Hook) ────────────────
-  // Không redirect sớm khi đang trong luồng xử lý login + đồng bộ smartzone_pending_cart + fetchCart()
+  // ── 5. Early Return ─────────────────────────────────────────────────────────
   if (
     isAuthenticated &&
     !isSubmitting &&
@@ -284,7 +329,7 @@ const LoginPageContent = () => {
     return <Navigate to={dest} replace />;
   }
 
-  // ── 6. Handlers ────────────────────────────────────────────────────────────
+  // ── 6. Handlers ─────────────────────────────────────────────────────────────
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setForm((prev) => ({
@@ -333,7 +378,6 @@ const LoginPageContent = () => {
     setIsSubmitting(true);
 
     try {
-      // Kích hoạt executeRecaptcha('login') để lấy recaptchaToken
       let recaptchaToken = '';
       if (typeof executeRecaptcha === 'function') {
         try {
@@ -391,7 +435,6 @@ const LoginPageContent = () => {
     }
   };
 
-  // Helper sinh mã code_verifier và code_challenge cho chuẩn bảo mật PKCE
   const generatePKCE = async () => {
     const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
     const array = new Uint8Array(43);
@@ -410,7 +453,6 @@ const LoginPageContent = () => {
     return { verifier, challenge };
   };
 
-  // Mở Popup hoặc chuyển hướng đăng nhập qua Zalo OAuth
   const handleZaloLogin = async () => {
     setIsZaloLoading(true);
     try {
@@ -426,7 +468,6 @@ const LoginPageContent = () => {
         redirectUri
       )}&code_challenge=${challenge}&state=${state}`;
 
-      // Kích thước chuẩn cho popup mạng xã hội
       const width = 500;
       const height = 650;
       const left = window.screenX + Math.max(0, (window.outerWidth - width) / 2);
@@ -438,13 +479,11 @@ const LoginPageContent = () => {
         `width=${width},height=${height},top=${top},left=${left},toolbar=no,menubar=no,status=no,resizable=yes,scrollbars=yes`
       );
 
-      // Nếu trình duyệt chặn popup hoặc đang ở môi trường di động
       if (!popup || popup.closed || typeof popup.closed === 'undefined') {
         window.location.href = zaloAuthUrl;
         return;
       }
 
-      // Lắng nghe kết quả từ ZaloCallbackPage gửi về qua postMessage
       const handlePopupMessage = async (event) => {
         if (event.origin !== window.location.origin) return;
 
@@ -502,7 +541,6 @@ const LoginPageContent = () => {
 
       window.addEventListener('message', handlePopupMessage);
 
-      // Tự động giải phóng loading nếu người dùng đóng cửa sổ popup
       const checkPopupClosed = setInterval(() => {
         if (popup.closed) {
           clearInterval(checkPopupClosed);
@@ -531,450 +569,419 @@ const LoginPageContent = () => {
   const displayError = localErr || error;
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const taiKhoanEmpty = touched.TaiKhoan && !form.TaiKhoan.trim();
-  const taiKhoanInvalid = touched.TaiKhoan && form.TaiKhoan.trim() && !emailRegex.test(form.TaiKhoan.trim());
+  const taiKhoanInvalid =
+    touched.TaiKhoan && form.TaiKhoan.trim() && !emailRegex.test(form.TaiKhoan.trim());
   const taiKhoanBad = taiKhoanEmpty || taiKhoanInvalid;
-  const matKhauBad  = touched.MatKhau  && !form.MatKhau.trim();
+  const matKhauBad = touched.MatKhau && !form.MatKhau.trim();
 
   return (
-    <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col justify-between">
+    <div className="min-h-screen bg-canvas font-sans text-ink antialiased flex flex-col">
       <Navbar />
 
-      <main className="w-full bg-surface flex-grow">
-        <div className="flex flex-col w-full">
-          <div className="relative w-full overflow-hidden py-unit-lg lg:py-unit-2xl">
-            {/* Ambient geometric glow overlays */}
-            <div className="absolute -top-32 -left-24 w-96 h-96 bg-primary-fixed-dim/30 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -right-16 w-80 h-80 bg-secondary-fixed/40 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="max-w-container-max mx-auto px-gutter-desktop">
-            {/* Breadcrumb indicator */}
-            <div className="flex items-center gap-unit-xs mb-unit-lg text-on-surface-variant font-body-sm text-body-sm">
-              <Link
-                className="hover:text-primary transition-colors flex items-center gap-unit-2xs"
-                to="/"
-              >
-                <span className="material-symbols-outlined text-sm leading-none">home</span>
-                Trang chủ
-              </Link>
-              <span className="text-outline">/</span>
-              <span className="text-on-surface font-medium">Đăng nhập tài khoản</span>
-            </div>
-
-            {/* Main Login Container Card */}
-            <div
-              className={`w-full max-w-5xl mx-auto bg-surface-container-lowest rounded-2xl shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-transform ${
-                shake ? 'animate-[shake_0.5s_ease-in-out]' : ''
-              }`}
+      <main className="flex-1 w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+          {/* Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-xs text-ink-muted mb-6"
+          >
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 hover:text-brand-700 transition-colors"
             >
-              {/* ── Cột Trái: SmartZone VIP Member Privileges & Showcase ── */}
-              <div className="relative lg:col-span-5 bg-gradient-to-br from-primary via-primary-container to-secondary p-unit-xl lg:p-unit-2xl flex flex-col justify-between text-on-primary overflow-hidden">
-                {/* Ambient geometric glow overlays */}
-                <div className="absolute top-0 right-0 -mr-16 -mt-16 w-56 h-56 bg-surface-container-lowest/10 rounded-full blur-2xl pointer-events-none" />
-                <div className="absolute bottom-10 -left-12 w-48 h-48 bg-secondary-container/20 rounded-full blur-xl pointer-events-none" />
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Trang chủ</span>
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <span className="font-semibold text-ink">Đăng nhập tài khoản</span>
+          </nav>
 
-                {/* Brand & Tagline */}
-                <div className="relative z-10">
-                  <div className="inline-flex items-center gap-unit-xs px-unit-sm py-unit-2xs rounded-full bg-surface-container-lowest/15 backdrop-blur-md mb-unit-lg">
-                    <span className="material-symbols-outlined text-secondary-fixed text-sm">stars</span>
-                    <span className="font-label-spec text-label-spec uppercase tracking-wider text-secondary-fixed">
-                      Hệ Sinh Thái SmartZone ID
-                    </span>
+          {/* Split-Screen Auth Shell */}
+          <div
+            className={`w-full max-w-5xl mx-auto bg-surface-card rounded-2xl border border-line shadow-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
+              shake ? 'animate-[shake_0.5s_ease-in-out]' : ''
+            }`}
+          >
+            {/* ── CỘT TRÁI (Desktop): Đặc quyền thành viên SmartZone ── */}
+            <aside className="hidden lg:flex lg:col-span-5 bg-brand-900 text-white p-9 flex-col justify-between relative overflow-hidden">
+              {/* Crisp geometric accent ring (subtle architectural linework) */}
+              <svg
+                aria-hidden="true"
+                className="absolute -bottom-24 -right-24 w-72 h-72 text-brand-700/40 pointer-events-none"
+                viewBox="0 0 240 240"
+                fill="none"
+              >
+                <circle cx="120" cy="120" r="110" stroke="currentColor" strokeWidth="1.25" />
+                <circle cx="120" cy="120" r="76" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
+                <circle cx="120" cy="120" r="42" stroke="currentColor" strokeWidth="1" />
+              </svg>
+
+              <div className="relative z-10">
+                {/* SmartZone Logo */}
+                <Link to="/" className="inline-flex items-center gap-2.5 mb-8">
+                  <div className="w-9 h-9 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
+                      />
+                    ) : (
+                      <Smartphone className="w-5 h-5 text-brand-700" aria-hidden="true" />
+                    )}
                   </div>
-                  <h2 className="font-headline-md text-headline-md font-bold tracking-tight text-on-primary mb-unit-xs">
-                    Đặc Quyền Thành Viên
-                  </h2>
-                  <p className="font-body-md text-body-md text-on-primary-container leading-relaxed">
-                    Trải nghiệm mua sắm công nghệ chuẩn quốc tế cùng hệ tiện ích VIP dành riêng cho bạn.
+                  <span className="font-display text-lg font-extrabold tracking-tight text-white">
+                    SmartZone
+                  </span>
+                </Link>
+
+                <h2 className="font-display text-2xl font-bold tracking-tight text-white leading-snug">
+                  Đặc quyền tài khoản SmartZone
+                </h2>
+                <p className="text-sm text-brand-200 mt-2.5 leading-relaxed">
+                  Đăng nhập để đồng bộ giỏ hàng, lưu mã ưu đãi và theo dõi trọn vẹn hành trình đơn hàng thiết bị di động của bạn.
+                </p>
+
+                {/* Danh sách 4 đặc quyền thực tế (không card lồng card) */}
+                <ul className="mt-8 divide-y divide-white/10">
+                  {MEMBER_PERKS.map(({ icon: Icon, title, desc }) => (
+                    <li key={title} className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5">
+                      <div className="w-9 h-9 rounded-xl bg-brand-800 border border-brand-700/80 flex items-center justify-center shrink-0 text-brand-200">
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-semibold text-white leading-snug">
+                          {title}
+                        </p>
+                        <p className="text-xs text-brand-200/90 mt-1 leading-relaxed">{desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="relative z-10 pt-6 mt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-200">
+                <span>SmartZone Việt Nam</span>
+                <span className="inline-flex items-center gap-1.5 text-white font-medium">
+                  <ShieldCheck className="w-4 h-4 text-brand-300" aria-hidden="true" />
+                  Xác thực an toàn
+                </span>
+              </div>
+            </aside>
+
+            {/* ── CỘT PHẢI: Form Đăng nhập ── */}
+            <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+              <div>
+                {/* Compact Brand Header on Mobile */}
+                <div className="flex lg:hidden items-center gap-2.5 pb-5 mb-5 border-b border-line-subtle">
+                  <div className="w-8 h-8 rounded-lg bg-surface-subtle border border-line p-1 flex items-center justify-center shrink-0">
+                    {!logoError ? (
+                      <img
+                        src="/assets/logo.png"
+                        alt="SmartZone"
+                        className="w-full h-full object-contain"
+                        onError={() => setLogoError(true)}
+                      />
+                    ) : (
+                      <Smartphone className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className="font-display text-base font-extrabold text-ink tracking-tight">
+                    Smart<span className="text-brand-700">Zone</span>
+                  </span>
+                </div>
+
+                {/* Form Title */}
+                <div className="mb-6">
+                  <h1 className="font-display text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight leading-tight">
+                    Đăng nhập tài khoản
+                  </h1>
+                  <p className="text-sm text-ink-muted mt-1.5">
+                    Nhập email và mật khẩu để tiếp tục mua sắm hoặc truy cập cổng làm việc SmartZone.
                   </p>
                 </div>
 
-                {/* Technology Showcase Imagery */}
-                <div className="relative z-10 my-unit-xl">
-                  <div className="relative rounded-xl overflow-hidden shadow-2xl bg-surface-container-highest/20 p-unit-xs backdrop-blur-sm">
-                    <img
-                      className="w-full h-44 object-cover rounded-lg"
-                      alt="Editorial close-up of modern flagship titanium smartphones hovering gracefully over dark brushed steel"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuA34pEm5SqPGVE108aeZTY8Njoz-y7_9JCjVdcM7UwVUoYMS7e5yZSjAs-8EeRTvlGRqVQoDEX50DspTokY4JbGPh6PwctX-2XysKkVXdY6dF8yAvKIgk719GyZIbps-zDtKIhlzeTTMYdecqM1V1FMofCsQ14N472uB2BthLWic7ilGMHY53Tgzgj-NjHl63iegRYbvWs8otGh11XtmviYavW4-fnAdDsxfhyvQIxM9Gs20gvFUIMF"
-                    />
-                    <div className="absolute bottom-unit-sm left-unit-sm right-unit-sm bg-inverse-surface/85 backdrop-blur-md px-unit-sm py-unit-2xs rounded-lg flex items-center justify-between text-inverse-on-surface">
-                      <div className="flex items-center gap-unit-2xs">
-                        <span className="material-symbols-outlined text-secondary-container text-base">verified_user</span>
-                        <span className="font-label-spec text-label-spec uppercase tracking-wider">
-                          Bảo hành chính hãng 100%
-                        </span>
-                      </div>
-                      <span className="font-body-sm text-body-sm text-secondary-fixed font-bold">VN/A Direct</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Benefits List (4 ưu đãi thành viên) */}
-                <div className="relative z-10 flex flex-col gap-unit-sm">
-                  <div className="flex items-start gap-unit-sm">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container-lowest/15 flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-secondary-fixed text-base leading-none">
-                        account_balance_wallet
-                      </span>
-                    </div>
-                    <div>
-                      <p className="font-body-md text-body-md font-semibold text-on-primary">
-                        Tích lũy 2% giá trị mỗi đơn
-                      </p>
-                      <p className="font-body-sm text-body-sm text-on-primary-container">
-                        Quy đổi ngay tiền mặt cho mọi giao dịch kế tiếp
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-unit-sm">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container-lowest/15 flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-secondary-fixed text-base leading-none">
-                        published_with_changes
-                      </span>
-                    </div>
-                    <div>
-                      <p className="font-body-md text-body-md font-semibold text-on-primary">
-                        Thu cũ đổi mới trợ giá 2.000.000đ
-                      </p>
-                      <p className="font-body-sm text-body-sm text-on-primary-container">
-                        Định giá online 3 phút, thủ tục đơn giản tận nhà
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-unit-sm">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container-lowest/15 flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-secondary-fixed text-base leading-none">
-                        credit_score
-                      </span>
-                    </div>
-                    <div>
-                      <p className="font-body-md text-body-md font-semibold text-on-primary">
-                        Trả góp 0% duyệt 5 phút
-                      </p>
-                      <p className="font-body-sm text-body-sm text-on-primary-container">
-                        Kỳ hạn linh hoạt qua 28 ngân hàng &amp; công ty tài chính
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-unit-sm">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container-lowest/15 flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-secondary-fixed text-base leading-none">
-                        shield_with_heart
-                      </span>
-                    </div>
-                    <div>
-                      <p className="font-body-md text-body-md font-semibold text-on-primary">
-                        Bảo hành VIP 1 đổi 1 trong 24 tháng
-                      </p>
-                      <p className="font-body-sm text-body-sm text-on-primary-container">
-                        Đặc quyền cấp máy dùng thử khi chờ bảo hành
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom subtle note */}
-                <div className="relative z-10 pt-unit-lg text-on-primary-container font-body-sm text-body-sm flex items-center justify-between">
-                  <span>Áp dụng toàn quốc</span>
-                  <span className="font-semibold text-on-primary">45+ Showroom</span>
-                </div>
-              </div>
-
-              {/* ── Cột Phải: Interactive Login Form ── */}
-              <div className="lg:col-span-7 p-unit-xl lg:p-unit-2xl flex flex-col justify-between">
-                <div>
-                  {/* Form Header (Đã xóa bỏ nhãn SmartZone Single Sign-On) */}
-                  <div className="mb-unit-xl">
-                    <h1 className="font-headline-md text-headline-md text-on-surface font-extrabold tracking-tight">
-                      Đăng nhập tài khoản SmartZone
-                    </h1>
-                    <p className="font-body-md text-body-md text-on-surface-variant mt-unit-2xs">
-                      Chào mừng bạn quay trở lại với thế giới công nghệ chính hãng hàng đầu.
-                    </p>
-                  </div>
-
-                  {/* Success Banner */}
-                  {successBanner && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-unit-xs px-unit-sm py-unit-xs mb-unit-lg rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-body-sm text-body-sm"
-                    >
-                      <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-                      <span>{successBanner}</span>
-                    </div>
-                  )}
-
-                  {/* Error Banner */}
-                  {displayError && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-unit-xs px-unit-sm py-unit-xs mb-unit-lg rounded-xl bg-red-50 border border-red-200 text-red-600 font-body-sm text-body-sm"
-                    >
-                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-500" />
-                      <span>{displayError}</span>
-                    </div>
-                  )}
-
-                  {/* Form Đăng nhập */}
-                  <form
-                    className="flex flex-col gap-unit-lg"
-                    id="smartzone-login-form"
-                    onSubmit={handleSubmit}
-                    noValidate
+                {/* Success Banner */}
+                {successBanner && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 px-4 py-3 mb-5 rounded-xl bg-status-success-bg border border-status-success-border text-status-success-text text-sm"
                   >
-                    {/* Ô nhập Email */}
-                    <div className="flex flex-col gap-unit-2xs">
-                      <label
-                        className="font-body-sm text-body-sm font-semibold text-on-surface"
-                        htmlFor="identifier"
-                      >
-                        Email <span className="text-red-500">*</span>
-                      </label>
-                      <div className="relative flex items-center">
-                        <span className="material-symbols-outlined absolute left-3 text-outline leading-none pointer-events-none">
-                          mail
-                        </span>
-                        <input
-                          className={`w-full pl-11 pr-unit-md py-unit-sm bg-surface-container-low rounded-xl text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:bg-surface-container-lowest focus:ring-2 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                            taiKhoanBad
-                              ? 'border border-red-500 focus:ring-red-200'
-                              : 'focus:ring-primary'
-                          }`}
-                          id="identifier"
-                          name="TaiKhoan"
-                          placeholder="Nhập địa chỉ email của bạn"
-                          type="email"
-                          autoComplete="email"
-                          autoFocus
-                          value={form.TaiKhoan}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          disabled={loading || isSubmitting || isLocked}
-                          required
-                        />
-                      </div>
-                      {taiKhoanBad && (
-                        <p className="text-xs text-red-500 font-medium mt-1">
-                          {taiKhoanEmpty ? 'Vui lòng nhập email' : 'Địa chỉ email không đúng định dạng'}
-                        </p>
-                      )}
-                    </div>
+                    <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-status-success" aria-hidden="true" />
+                    <span>{successBanner}</span>
+                  </div>
+                )}
 
-                    {/* Ô nhập Mật khẩu + Nút ẩn/hiện mật khẩu */}
-                    <div className="flex flex-col gap-unit-2xs">
-                      <label
-                        className="font-body-sm text-body-sm font-semibold text-on-surface"
-                        htmlFor="password"
-                      >
-                        Mật khẩu <span className="text-red-500">*</span>
-                      </label>
-                      <div className="relative flex items-center">
-                        <span className="material-symbols-outlined absolute left-3 text-outline leading-none pointer-events-none">
-                          lock
-                        </span>
-                        <input
-                          className={`w-full pl-11 pr-12 py-unit-sm bg-surface-container-low rounded-xl text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:bg-surface-container-lowest focus:ring-2 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                            matKhauBad
-                              ? 'border border-red-500 focus:ring-red-200'
-                              : 'focus:ring-primary'
-                          }`}
-                          id="password"
-                          name="MatKhau"
-                          placeholder="Nhập mật khẩu của bạn"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="current-password"
-                          value={form.MatKhau}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          disabled={loading || isSubmitting || isLocked}
-                          required
-                        />
-                        <button
-                          aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                          className="absolute right-3 p-1 text-outline hover:text-on-surface transition-colors flex items-center justify-center rounded-lg disabled:opacity-50"
-                          id="toggle-password-btn"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          type="button"
-                          tabIndex={-1}
-                          disabled={loading || isSubmitting || isLocked}
-                        >
-                          <span className="material-symbols-outlined text-xl leading-none" id="password-toggle-icon">
-                            {showPassword ? 'visibility_off' : 'visibility'}
-                          </span>
-                        </button>
-                      </div>
-                      {matKhauBad && (
-                        <p className="text-xs text-red-500 font-medium mt-1">
-                          Vui lòng nhập mật khẩu
-                        </p>
-                      )}
-                    </div>
+                {/* Error Banner */}
+                {displayError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 px-4 py-3 mb-5 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm"
+                  >
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-status-danger" aria-hidden="true" />
+                    <span>{displayError}</span>
+                  </div>
+                )}
 
-                    {/* Checkbox Ghi nhớ & Quên mật khẩu */}
-                    <div className="flex items-center justify-between font-body-sm text-body-sm">
-                      <label className="flex items-center gap-unit-xs cursor-pointer select-none group">
-                        <input
-                          className="w-4 h-4 rounded text-primary focus:ring-primary accent-primary cursor-pointer"
-                          id="remember-device"
-                          name="rememberMe"
-                          type="checkbox"
-                          checked={form.rememberMe}
-                          onChange={handleChange}
-                          disabled={loading || isSubmitting || isLocked}
-                        />
-                        <span className="text-on-surface-variant group-hover:text-on-surface transition-colors">
-                          Ghi nhớ đăng nhập trên thiết bị này
+                {/* Login Form */}
+                <form
+                  className="space-y-4"
+                  id="smartzone-login-form"
+                  onSubmit={handleSubmit}
+                  noValidate
+                >
+                  {/* Email */}
+                  <div>
+                    <label
+                      className="block text-sm font-semibold text-ink mb-1.5"
+                      htmlFor="identifier"
+                    >
+                      Địa chỉ Email <span className="text-status-danger">*</span>
+                    </label>
+                    <div className="relative flex items-center">
+                      <Mail
+                        className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        className={`w-full h-11 pl-10 pr-4 bg-canvas border rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
+                          taiKhoanBad
+                            ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                            : 'border-line-strong focus:border-brand-600 focus:ring-brand-500/20'
+                        }`}
+                        id="identifier"
+                        name="TaiKhoan"
+                        placeholder="nhapemail@example.com"
+                        type="email"
+                        autoComplete="email"
+                        autoFocus
+                        value={form.TaiKhoan}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        disabled={loading || isSubmitting || isLocked}
+                        required
+                      />
+                    </div>
+                    {taiKhoanBad && (
+                      <p className="mt-1.5 text-xs font-medium text-status-danger flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {taiKhoanEmpty
+                            ? 'Vui lòng nhập địa chỉ email.'
+                            : 'Địa chỉ email không đúng định dạng.'}
                         </span>
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Password */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-sm font-semibold text-ink" htmlFor="password">
+                        Mật khẩu <span className="text-status-danger">*</span>
                       </label>
                       <Link
                         to="/forgot-password"
                         state={{ email: form.TaiKhoan }}
-                        className="font-semibold text-primary hover:underline hover:text-primary-container transition-colors bg-transparent border-none cursor-pointer p-0"
+                        className="text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline transition-colors"
                       >
                         Quên mật khẩu?
                       </Link>
                     </div>
-
-                    {/* Nút Đăng nhập "ĐĂNG NHẬP NGAY" */}
-                    <button
-                      className={`w-full py-unit-sm px-unit-lg rounded-xl font-headline-sm text-headline-sm font-bold tracking-tight shadow-lg transition-all flex items-center justify-center gap-unit-xs text-center ${
-                        isLocked
-                          ? 'bg-slate-200 text-red-500 cursor-not-allowed shadow-none'
-                          : 'bg-gradient-to-r from-primary to-primary-container text-on-primary hover:shadow-primary/30 hover:scale-[1.008] active:scale-[0.985]'
-                      } disabled:opacity-75 disabled:cursor-not-allowed`}
-                      id="submit-login-btn"
-                      type="submit"
-                      disabled={loading || isSubmitting || isLocked}
-                    >
-                      {isLocked ? (
-                        <>
-                          <Lock className="w-5 h-5" />
-                          <span>Nút đã bị khóa ({formatLockTime(lockoutRemaining)})</span>
-                        </>
-                      ) : loading || isSubmitting ? (
-                        <>
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                          <span>Đang xác thực bảo mật...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>ĐĂNG NHẬP NGAY</span>
-                          <span className="material-symbols-outlined text-xl leading-none">arrow_forward</span>
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  {/* Social SSO Logins Divider */}
-                  <div className="relative my-unit-xl flex items-center justify-center">
-                    <div className="w-full h-px bg-surface-container-high" />
-                    <span className="absolute px-unit-md bg-surface-container-lowest font-body-sm text-body-sm text-on-surface-variant uppercase tracking-wider font-semibold">
-                      Hoặc đăng nhập nhanh bằng
-                    </span>
+                    <div className="relative flex items-center">
+                      <Lock
+                        className="w-4 h-4 text-ink-subtle absolute left-3.5 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        className={`w-full h-11 pl-10 pr-11 bg-canvas border rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
+                          matKhauBad
+                            ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                            : 'border-line-strong focus:border-brand-600 focus:ring-brand-500/20'
+                        }`}
+                        id="password"
+                        name="MatKhau"
+                        placeholder="Nhập mật khẩu của bạn"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={form.MatKhau}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        disabled={loading || isSubmitting || isLocked}
+                        required
+                      />
+                      <button
+                        aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        className="absolute right-2.5 w-8 h-8 flex items-center justify-center rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50"
+                        id="toggle-password-btn"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        type="button"
+                        tabIndex={-1}
+                        disabled={loading || isSubmitting || isLocked}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                    {matKhauBad && (
+                      <p className="mt-1.5 text-xs font-medium text-status-danger flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Vui lòng nhập mật khẩu.</span>
+                      </p>
+                    )}
                   </div>
 
-                  {/* Social SSO Buttons Grid (Ngang) */}
-                  <div className="grid grid-cols-2 gap-unit-sm">
-                    {/* Google SSO */}
-                    <button
-                      id="google-login-btn"
-                      aria-label="Đăng nhập với Google"
-                      title="Đăng nhập với Google"
-                      className="flex items-center justify-center gap-unit-xs py-unit-xs px-unit-sm bg-white hover:bg-slate-50 text-slate-700 font-body-md text-body-md font-semibold rounded-xl border border-slate-300 shadow-sm transition-all hover:shadow hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed text-center"
-                      onClick={() => handleGoogleLogin()}
-                      disabled={isGoogleLoading || isZaloLoading || isSubmitting || loading}
-                      type="button"
-                    >
-                      {isGoogleLoading ? (
-                        <Loader2 className="w-5 h-5 animate-spin text-primary shrink-0" />
-                      ) : (
-                        <svg aria-hidden="true" className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                          <path
-                            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                            fill="#4285F4"
-                          />
-                          <path
-                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
-                            fill="#34A853"
-                          />
-                          <path
-                            d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                            fill="#FBBC05"
-                          />
-                          <path
-                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                            fill="#EA4335"
-                          />
-                        </svg>
-                      )}
-                      <span>{isGoogleLoading ? 'Đang kết nối...' : 'Google'}</span>
-                    </button>
+                  {/* Remember Me */}
+                  <div className="flex items-center justify-between pt-0.5">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none group">
+                      <input
+                        className="w-4 h-4 rounded border-line-strong text-brand-700 focus:ring-brand-500 accent-brand-700 cursor-pointer"
+                        id="remember-device"
+                        name="rememberMe"
+                        type="checkbox"
+                        checked={form.rememberMe}
+                        onChange={handleChange}
+                        disabled={loading || isSubmitting || isLocked}
+                      />
+                      <span className="text-xs sm:text-sm text-ink-secondary group-hover:text-ink transition-colors">
+                        Ghi nhớ đăng nhập trên thiết bị này
+                      </span>
+                    </label>
+                  </div>
 
-                    {/* Zalo SSO */}
-                    <button
-                      id="zalo-login-btn"
-                      aria-label="Đăng nhập với Zalo"
-                      title="Đăng nhập với Zalo"
-                      className="flex items-center justify-center gap-unit-xs py-unit-xs px-unit-sm bg-[#0068FF] hover:bg-[#0058e0] active:bg-[#004ec9] text-white font-body-md text-body-md font-semibold rounded-xl border border-transparent shadow-sm transition-all hover:shadow hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed text-center"
-                      onClick={handleZaloLogin}
-                      disabled={isZaloLoading || isGoogleLoading || isSubmitting || loading}
-                      type="button"
-                    >
-                      {isZaloLoading ? (
-                        <Loader2 className="w-5 h-5 animate-spin text-white shrink-0" />
-                      ) : (
-                        <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center p-0.5 shrink-0 shadow-sm">
-                          <svg
-                            role="img"
-                            viewBox="0 0 24 24"
-                            className="w-3.5 h-3.5 fill-[#0068FF]"
-                            xmlns="http://www.w3.org/2000/svg"
-                          >
-                            <path d="M12.49 10.2722v-.4496h1.3467v6.3218h-.7704a.576.576 0 01-.5763-.5729l-.0006.0005a3.273 3.273 0 01-1.9372.6321c-1.8138 0-3.2844-1.4697-3.2844-3.2823 0-1.8125 1.4706-3.2822 3.2844-3.2822a3.273 3.273 0 011.9372.6321l.0006.0005zM6.9188 7.7896v.205c0 .3823-.051.6944-.2995 1.0605l-.03.0343c-.0542.0615-.1815.206-.2421.2843L2.024 14.8h4.8948v.7682a.5764.5764 0 01-.5767.5761H0v-.3622c0-.4436.1102-.6414.2495-.8476L4.8582 9.23H.1922V7.7896h6.7266zm8.5513 8.3548a.4805.4805 0 01-.4803-.4798v-7.875h1.4416v8.3548H15.47zM20.6934 9.6C22.52 9.6 24 11.0807 24 12.9044c0 1.8252-1.4801 3.306-3.3066 3.306-1.8264 0-3.3066-1.4808-3.3066-3.306 0-1.8237 1.4802-3.3044 3.3066-3.3044zm-10.1412 5.253c1.0675 0 1.9324-.8645 1.9324-1.9312 0-1.065-.865-1.9295-1.9324-1.9295s-1.9324.8644-1.9324 1.9295c0 1.0667.865 1.9312 1.9324 1.9312zm10.1412-.0033c1.0737 0 1.945-.8707 1.945-1.9453 0-1.073-.8713-1.9436-1.945-1.9436-1.0753 0-1.945.8706-1.945 1.9453 0 1.0746.8697 1.9453 1.945 1.9453z" />
-                          </svg>
+                  {/* Primary Submit Button */}
+                  <button
+                    className={`w-full h-11 px-5 rounded-xl font-display text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed ${
+                      isLocked
+                        ? 'bg-surface-subtle text-status-danger border border-status-danger-border'
+                        : 'bg-brand-700 hover:bg-brand-800 active:bg-brand-900 text-white disabled:opacity-65'
+                    }`}
+                    id="submit-login-btn"
+                    type="submit"
+                    disabled={loading || isSubmitting || isLocked}
+                  >
+                    {isLocked ? (
+                      <>
+                        <Lock className="w-4 h-4" aria-hidden="true" />
+                        <span className="tabular-nums">
+                          Tạm khóa ({formatLockTime(lockoutRemaining)})
                         </span>
-                      )}
-                      <span>{isZaloLoading ? 'Đang kết nối...' : 'Zalo'}</span>
-                    </button>
-                  </div>
+                      </>
+                    ) : loading || isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Đang xác thực...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Đăng nhập</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Divider */}
+                <div className="relative my-6 flex items-center justify-center">
+                  <div className="w-full border-t border-line" />
+                  <span className="px-3 bg-surface-card text-xs font-medium text-ink-subtle whitespace-nowrap">
+                    Hoặc tiếp tục với
+                  </span>
+                  <div className="w-full border-t border-line" />
                 </div>
 
-                {/* ── Bottom Meta & Security Badges ── */}
-                <div className="pt-unit-xl mt-unit-lg flex flex-col gap-unit-md">
-                  {/* Thẻ gợi ý đăng ký tài khoản mới (Đã loại bỏ cụm từ "nhận 200.000đ") */}
-                  <div className="p-unit-sm rounded-xl bg-surface-container-low flex flex-col sm:flex-row items-center justify-between gap-unit-xs text-center sm:text-left">
-                    <div className="flex items-center gap-unit-xs">
-                      <span className="material-symbols-outlined text-tertiary-container text-2xl">
-                        redeem
-                      </span>
-                      <span className="font-body-md text-body-md text-on-surface">
-                        Chưa có tài khoản SmartZone?
-                      </span>
-                    </div>
-                    <Link
-                      className="inline-flex items-center gap-unit-2xs font-body-md text-body-md font-bold text-primary hover:text-primary-container hover:underline transition-colors shrink-0"
-                      to="/register"
-                    >
-                      <span>Đăng ký ngay</span>
-                      <span className="material-symbols-outlined text-base">arrow_forward</span>
-                    </Link>
-                  </div>
+                {/* Social SSO Buttons */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Google SSO */}
+                  <button
+                    id="google-login-btn"
+                    aria-label="Đăng nhập bằng Google"
+                    title="Đăng nhập bằng Google"
+                    className="h-11 px-4 flex items-center justify-center gap-2.5 bg-surface-card hover:bg-surface-subtle text-ink text-sm font-semibold rounded-xl border border-line-strong transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    onClick={() => handleGoogleLogin()}
+                    disabled={isGoogleLoading || isZaloLoading || isSubmitting || loading}
+                    type="button"
+                  >
+                    {isGoogleLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-700 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <svg aria-hidden="true" className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                        <path
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                          fill="#4285F4"
+                        />
+                        <path
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
+                          fill="#34A853"
+                        />
+                        <path
+                          d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                          fill="#FBBC05"
+                        />
+                        <path
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                          fill="#EA4335"
+                        />
+                      </svg>
+                    )}
+                    <span>{isGoogleLoading ? 'Đang kết nối...' : 'Đăng nhập bằng Google'}</span>
+                  </button>
 
-                  {/* Badge Bảo Mật: SSL 256-bit & Chứng thực 2 lớp (2FA) */}
-                  <div className="flex items-center justify-center sm:justify-start gap-unit-2xs text-on-surface-variant font-body-sm text-body-sm">
-                    <span className="material-symbols-outlined text-sm text-secondary">verified_user</span>
-                    <span>Bảo mật tài khoản chuẩn SSL 256-bit &amp; Chứng thực 2 lớp (2FA)</span>
-                  </div>
+                  {/* Zalo SSO */}
+                  <button
+                    id="zalo-login-btn"
+                    aria-label="Đăng nhập bằng Zalo"
+                    title="Đăng nhập bằng Zalo"
+                    className="h-11 px-4 flex items-center justify-center gap-2.5 bg-[#0068FF] hover:bg-[#0058E0] active:bg-[#004EC9] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    onClick={handleZaloLogin}
+                    disabled={isZaloLoading || isGoogleLoading || isSubmitting || loading}
+                    type="button"
+                  >
+                    {isZaloLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-white shrink-0" aria-hidden="true" />
+                    ) : (
+                      <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center p-0.5 shrink-0">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          className="w-3.5 h-3.5 fill-[#0068FF]"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path d="M12.49 10.2722v-.4496h1.3467v6.3218h-.7704a.576.576 0 01-.5763-.5729l-.0006.0005a3.273 3.273 0 01-1.9372.6321c-1.8138 0-3.2844-1.4697-3.2844-3.2823 0-1.8125 1.4706-3.2822 3.2844-3.2822a3.273 3.273 0 011.9372.6321l.0006.0005zM6.9188 7.7896v.205c0 .3823-.051.6944-.2995 1.0605l-.03.0343c-.0542.0615-.1815.206-.2421.2843L2.024 14.8h4.8948v.7682a.5764.5764 0 01-.5767.5761H0v-.3622c0-.4436.1102-.6414.2495-.8476L4.8582 9.23H.1922V7.7896h6.7266zm8.5513 8.3548a.4805.4805 0 01-.4803-.4798v-7.875h1.4416v8.3548H15.47zM20.6934 9.6C22.52 9.6 24 11.0807 24 12.9044c0 1.8252-1.4801 3.306-3.3066 3.306-1.8264 0-3.3066-1.4808-3.3066-3.306 0-1.8237 1.4802-3.3044 3.3066-3.3044zm-10.1412 5.253c1.0675 0 1.9324-.8645 1.9324-1.9312 0-1.065-.865-1.9295-1.9324-1.9295s-1.9324.8644-1.9324 1.9295c0 1.0667.865 1.9312 1.9324 1.9312zm10.1412-.0033c1.0737 0 1.945-.8707 1.945-1.9453 0-1.073-.8713-1.9436-1.945-1.9436-1.0753 0-1.945.8706-1.945 1.9453 0 1.0746.8697 1.9453 1.945 1.9453z" />
+                        </svg>
+                      </span>
+                    )}
+                    <span>{isZaloLoading ? 'Đang kết nối...' : 'Zalo'}</span>
+                  </button>
                 </div>
               </div>
+
+              {/* Footer Prompt + Security Note (Hairline separated, no card-in-card) */}
+              <div className="mt-7 pt-5 border-t border-line-subtle space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                  <span className="text-ink-muted">Chưa có tài khoản SmartZone?</span>
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center gap-1 font-bold text-brand-700 hover:text-brand-800 hover:underline transition-colors"
+                  >
+                    <span>Đăng ký tài khoản mới</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                <p className="text-xs text-ink-subtle flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-status-success shrink-0" aria-hidden="true" />
+                  <span>Được bảo vệ bởi Google reCAPTCHA v3 và xác thực phiên đăng nhập an toàn.</span>
+                </p>
+              </div>
             </div>
-            {/* 4 Thẻ Quick Trust Indicators đã được XÓA HOÀN TOÀN theo yêu cầu */}
           </div>
         </div>
-      </div>
-    </main>
+      </main>
 
       <Footer />
     </div>

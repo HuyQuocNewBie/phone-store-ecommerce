@@ -1,6 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import {
+  ShieldCheck,
+  Truck,
+  RefreshCw,
+  CreditCard,
+  ArrowRight,
+  ChevronRight,
+  Smartphone,
+  Laptop,
+  Tablet,
+  Cpu,
+  Wifi,
+  Zap,
+  Gamepad2,
+  PackageX,
+} from 'lucide-react';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
 import HeroBanner from '../../components/user/HeroBanner';
@@ -8,6 +24,78 @@ import ProductCard from '../../components/user/ProductCard';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+
+const SERVICE_POLICIES = [
+  {
+    id: 'authentic',
+    icon: ShieldCheck,
+    iconBg: 'bg-brand-50 text-brand-700',
+    title: '100% Chính hãng',
+    desc: 'Bảo hành 12 – 24 tháng chính ngạch',
+  },
+  {
+    id: 'shipping',
+    icon: Truck,
+    iconBg: 'bg-status-success-bg text-status-success-strong',
+    title: 'Giao hàng nhanh',
+    desc: 'Vận chuyển an toàn, kiểm tra trước khi nhận',
+  },
+  {
+    id: 'exchange',
+    icon: RefreshCw,
+    iconBg: 'bg-brand-50 text-brand-700',
+    title: '30 ngày 1 đổi 1',
+    desc: 'Hỗ trợ đổi mới khi có lỗi phần cứng',
+  },
+  {
+    id: 'installment',
+    icon: CreditCard,
+    iconBg: 'bg-accent-50 text-accent-700',
+    title: 'Thanh toán linh hoạt',
+    desc: 'Hỗ trợ COD, VNPay, ZaloPay & đa voucher',
+  },
+];
+
+const BRAND_ICONS = [Laptop, Smartphone, Tablet, Cpu, Wifi, Zap, Gamepad2];
+
+const TECH_POSTS = [
+  {
+    id: 'post-1',
+    tag: 'Đánh giá',
+    tagClass: 'bg-brand-50 text-brand-700 border-brand-200',
+    date: '24/10/2025',
+    readTime: '5 phút đọc',
+    title: 'Đánh giá chi tiết nút Camera Control trên iPhone 16 Pro: Trải nghiệm chụp ảnh mới',
+    excerpt:
+      'Trải nghiệm thực tế phím bấm điện dung mới của Apple sau 2 tuần: Nhanh hơn, chính xác hơn và thuận tiện khi quay chụp.',
+    image:
+      'https://lh3.googleusercontent.com/aida-public/AB6AXuDF5PuI_MKuVe1Yb9W5GZ6D3hVzzmujhVESqDytJlq-YQFbj64kkMB93lVa4FvBzj_y7jREDiAB1xFmyCz7Sl9N1pywAcmjL3ZMkVVzwmfchdKoIFKChd6NlMEK4aRtss50BjN7PcRVMpmxfEfWXSZm3I8nw7QOxTkcw4BotIB8FJJbMriTLev9vavklvy_-fWkJhER8D-q727ONJsBWtYuvB7qNfdpks0c8bhudT1erDGMXPefzFL8',
+  },
+  {
+    id: 'post-2',
+    tag: 'Mẹo & Thủ thuật',
+    tagClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
+    date: '22/10/2025',
+    readTime: '4 phút đọc',
+    title: 'Top 5 tính năng Galaxy AI hữu ích nhất cho công việc hằng ngày',
+    excerpt:
+      'Khoanh tròn để tìm kiếm, tóm tắt ghi chú cuộc họp tức thì và phiên dịch trực tiếp ngay trên điện thoại.',
+    image:
+      'https://lh3.googleusercontent.com/aida-public/AB6AXuBBhogMxY9PMDq8PKbHOpyQAB1nbX3wD8nEwHRiWTfWCYMskCRwub-i7Ce-ZgxByBFQgu-YkCtoeUrCUqhVjh2-YqRJf4rZTeM0Dcd1IrHPmk3eHwGIuSy3Zn6JI_tH39Exq7OcKlhzcGR9mGHqFw3kzmwC3Lreemknb4IkgMHd-kJgA517VhZLTt_mE8JaTli6dUoXYanG-9LNf96JIduP4WVSBJfUxWlsa4p46zUv2B35kPHFogB-',
+  },
+  {
+    id: 'post-3',
+    tag: 'So sánh',
+    tagClass: 'bg-accent-50 text-accent-700 border-accent-200',
+    date: '19/10/2025',
+    readTime: '6 phút đọc',
+    title: 'So sánh chất ảnh Leica trên Xiaomi 14T Series và Smart HDR trên iPhone 15',
+    excerpt:
+      'Điểm khác biệt rõ rệt về tương phản ánh sáng, màu da chân dung và tốc độ xử lý ảnh giữa hai phong cách nhiếp ảnh.',
+    image:
+      'https://lh3.googleusercontent.com/aida-public/AB6AXuBi2SScxqW3aL9Mgq9wHdEhHt0fDTNIL05KDVBB7bELLwUFXHqcYVbJ_-VQgdMsUigXNbz6-liCcILv06nKrQ1GA4S43a3E6LpFiV5qmM_LMQMztbgSCqBHclJ4Z58mw1Mj4K8iZMAnIQN7RtV5vGLwNk32SBG2KA5CSkX_lx1Q9KSSf0YZmt4QNQPdWa2049GAFuWnIbg3igqYX32ZOx6zmfyyUkeSg9yWmzXaC9HeWa2g-aKBcoFk',
+  },
+];
 
 const HomePage = () => {
   const navigate = useNavigate();
@@ -52,7 +140,6 @@ const HomePage = () => {
         }
       })
       .catch(() => {
-        // Dự phòng endpoint /products/categories nếu backend có cấu trúc cũ
         api
           .get('/products/categories')
           .then((res) => {
@@ -129,7 +216,9 @@ const HomePage = () => {
         toast.error(result.message || 'Không thể thêm vào giỏ hàng.', { id: 'cart-error' });
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể thêm vào giỏ hàng.', { id: 'cart-error' });
+      toast.error(err.response?.data?.message || 'Không thể thêm vào giỏ hàng.', {
+        id: 'cart-error',
+      });
     }
   };
 
@@ -151,342 +240,269 @@ const HomePage = () => {
         toast.error(result.message || 'Không thể thêm vào giỏ hàng.', { id: 'cart-error' });
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể thêm vào giỏ hàng.', { id: 'cart-error' });
+      toast.error(err.response?.data?.message || 'Không thể thêm vào giỏ hàng.', {
+        id: 'cart-error',
+      });
     }
   };
 
   return (
-    <div className="min-h-screen bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col">
+    <div className="min-h-screen bg-canvas font-sans text-ink antialiased flex flex-col">
       <Navbar />
 
-      <main className="w-full bg-surface min-h-screen">
-        <div className="flex flex-col w-full">
-          <div className="max-w-container-max mx-auto px-gutter-desktop w-full pb-unit-3xl">
-            {/* 1. Hero Showcase Area — Bố cục 2 cột (Banner chính 8/12 + Banner phụ 4/12) */}
-            <HeroBanner banners={banners} loading={loadingBanners} />
+      <main className="flex-1 w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 space-y-12">
+          {/* 1. Hero Showcase Area — Bố cục 2 cột (Banner chính 8/12 + 2 Banner phụ xếp dọc 4/12) */}
+          <HeroBanner banners={banners} loading={loadingBanners} />
 
-            {/* 2. Khối cam kết dịch vụ / Ưu đãi độc quyền */}
-            <section
-              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-unit-md pb-unit-2xl ${
-                !loadingBanners && banners.length === 0 ? 'pt-unit-md' : ''
-              }`}
-            >
-              <div className="p-unit-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center gap-unit-sm">
-                <div className="w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center text-primary shrink-0">
-                  <span className="material-symbols-outlined text-2xl">verified_user</span>
-                </div>
-                <div>
-                  <h3 className="font-title-card text-title-card text-on-surface font-semibold">100% Chính Hãng</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">Bảo hành 12 - 24 tháng chính ngạch</p>
-                </div>
-              </div>
-
-              <div className="p-unit-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center gap-unit-sm">
-                <div className="w-12 h-12 rounded-xl bg-secondary-fixed flex items-center justify-center text-secondary shrink-0">
-                  <span className="material-symbols-outlined text-2xl">rocket_launch</span>
-                </div>
-                <div>
-                  <h3 className="font-title-card text-title-card text-on-surface font-semibold">Giao Siêu Tốc 2H</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">Miễn phí giao hàng nội thành</p>
-                </div>
-              </div>
-
-              <div className="p-unit-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center gap-unit-sm">
-                <div className="w-12 h-12 rounded-xl bg-surface-container-high flex items-center justify-center text-primary shrink-0">
-                  <span className="material-symbols-outlined text-2xl">published_with_changes</span>
-                </div>
-                <div>
-                  <h3 className="font-title-card text-title-card text-on-surface font-semibold">30 Ngày 1 Đổi 1</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">Lỗi phần cứng từ nhà sản xuất</p>
-                </div>
-              </div>
-
-              <div className="p-unit-md bg-surface-container-lowest rounded-xl shadow-sm flex items-center gap-unit-sm">
-                <div className="w-12 h-12 rounded-xl bg-tertiary-fixed flex items-center justify-center text-tertiary shrink-0">
-                  <span className="material-symbols-outlined text-2xl">credit_card_clock</span>
-                </div>
-                <div>
-                  <h3 className="font-title-card text-title-card text-on-surface font-semibold">Trả Góp 0% Lãi Suất</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">Duyệt nhanh hồ sơ online trong 5 phút</p>
-                </div>
-              </div>
-            </section>
-
-            {/* 3. Khối Điện Thoại Nổi Bật (Thay cho khối Điện thoại mới ra mắt & Bán chạy) */}
-            <section className="mb-unit-3xl">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-unit-md mb-unit-lg">
-                <div>
-                  <span className="font-label-spec text-label-spec text-primary font-bold uppercase tracking-wider">
-                    TUYỂN CHỌN HÀNG ĐẦU
-                  </span>
-                  <h2 className="font-headline-lg text-headline-lg text-on-surface">
-                    Điện Thoại Nổi Bật
-                  </h2>
-                </div>
-
-                {/* Filter Tabs */}
-                <div className="flex items-center gap-unit-2xs overflow-x-auto py-unit-2xs">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/products')}
-                    className="px-unit-md py-unit-xs rounded-full bg-primary text-on-primary font-body-md text-body-md font-semibold whitespace-nowrap shadow-sm hover:bg-primary-container transition-colors"
+          {/* 2. Thanh cam kết chính sách dịch vụ (Single-strip segmented bar) */}
+          <section
+            aria-label="Chính sách cam kết SmartZone"
+            className={`bg-surface-card border border-line rounded-2xl overflow-hidden ${
+              !loadingBanners && banners.length === 0 ? 'mt-5' : ''
+            }`}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-line-subtle">
+              {SERVICE_POLICIES.map((policy) => {
+                const PolicyIcon = policy.icon;
+                return (
+                  <div
+                    key={policy.id}
+                    className="bg-surface-card p-4 sm:p-5 flex items-center gap-3.5"
                   >
-                    Tất cả
-                  </button>
-                  {categories.map((cat) => (
-                    <button
-                      key={cat.MaLoaiSanPham}
-                      type="button"
-                      onClick={() =>
-                        navigate(`/products?brand=${encodeURIComponent(cat.TenLoaiSanPham)}`)
-                      }
-                      className="px-unit-md py-unit-xs rounded-full bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container hover:text-primary font-body-md text-body-md whitespace-nowrap transition-colors cursor-pointer"
-                    >
-                      {cat.TenLoaiSanPham}
-                    </button>
-                  ))}
-
-                </div>
-              </div>
-
-              {/* Lưới sản phẩm */}
-              {loadingProducts ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-unit-md">
-                  {[...Array(8)].map((_, i) => (
                     <div
-                      key={i}
-                      className="bg-surface-container-lowest rounded-xl p-unit-md shadow-sm space-y-3 animate-pulse"
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${policy.iconBg}`}
                     >
-                      <div className="w-full h-48 bg-surface-container-low rounded-lg" />
-                      <div className="h-5 bg-surface-container-low rounded w-3/4" />
-                      <div className="h-6 bg-surface-container-low rounded w-1/2" />
-                      <div className="grid grid-cols-2 gap-unit-xs pt-2">
-                        <div className="h-8 bg-surface-container-low rounded" />
-                        <div className="h-8 bg-surface-container-low rounded" />
-                      </div>
+                      <PolicyIcon className="w-5 h-5" aria-hidden="true" />
                     </div>
-                  ))}
-                </div>
-              ) : products.length === 0 ? (
-                <div className="py-16 text-center text-outline">
-                  <span className="material-symbols-outlined text-5xl mb-2 text-outline">devices_off</span>
-                  <p className="font-body-md text-body-md">Chưa có sản phẩm nào để hiển thị</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-unit-md">
-                  {products.map((product) => (
-                    <ProductCard
-                      key={product.MaSanPham}
-                      product={product}
-                      onAddToCart={handleAddToCart}
-                      onBuyNow={handleBuyNow}
-                    />
-                  ))}
-                </div>
-              )}
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-bold text-ink leading-snug">
+                        {policy.title}
+                      </h3>
+                      <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">{policy.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
-              <div className="mt-unit-xl flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => navigate('/products')}
-                  className="px-unit-xl py-unit-sm bg-surface-container-high text-primary font-title-card text-title-card rounded-xl hover:bg-primary hover:text-on-primary transition-colors flex items-center gap-unit-xs shadow-sm"
+          {/* 3. Khối Điện Thoại Nổi Bật */}
+          <section aria-labelledby="featured-products-heading">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+              <div>
+                <h2
+                  id="featured-products-heading"
+                  className="font-display text-2xl sm:text-[28px] font-extrabold text-ink tracking-tight leading-tight"
                 >
-                  <span>Xem Thêm Điện Thoại Khác</span>
-                  <span className="material-symbols-outlined text-sm">expand_more</span>
-                </button>
-              </div>
-            </section>
-
-            {/* 4. Khối Đối Tác Chiến Lược (Thương hiệu) */}
-            <section className="mb-unit-3xl bg-surface-container-lowest rounded-xl p-unit-lg shadow-sm">
-              <div className="flex flex-col items-center text-center mb-unit-lg">
-                <span className="font-label-spec text-label-spec text-primary font-bold uppercase tracking-wider mb-unit-2xs">
-                  ĐỐI TÁC CHIẾN LƯỢC
-                </span>
-                <h3 className="font-headline-sm text-headline-sm text-on-surface">
-                  Đại Lý Ủy Quyền Chính Thức Tại Việt Nam
-                </h3>
-                <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">
-                  Mọi thiết bị bán ra tại SmartZone đều có hóa đơn VAT điện tử, đầy đủ tem niêm phong và bảo hành điện tử chính hãng từ hãng sản xuất.
+                  Điện thoại nổi bật
+                </h2>
+                <p className="text-sm text-ink-muted mt-1">
+                  Sản phẩm chính hãng, giá minh bạch cùng đánh giá thực tế từ khách hàng.
                 </p>
               </div>
 
-              {loadingManufacturers ? (
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-unit-sm items-center">
-                  {[...Array(7)].map((_, i) => (
-                    <div key={i} className="p-unit-sm bg-surface-container-low rounded-xl h-20 animate-pulse" />
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-unit-sm items-center">
-                  {manufacturers.map((brand, idx) => {
-                    const brandIcons = [
-                      'laptop_mac',
-                      'smartphone',
-                      'devices',
-                      'phone_android',
-                      'cell_wifi',
-                      'bolt',
-                      'sports_esports',
-                    ];
-                    const iconName = brandIcons[idx % brandIcons.length];
-                    return (
-                      <div
-                        key={brand.MaNhaSanXuat}
-                        onClick={() => navigate(`/products?manufacturer=${brand.MaNhaSanXuat}`)}
-                        className="p-unit-sm bg-surface-container-low rounded-xl flex flex-col items-center justify-center gap-unit-2xs text-center hover:bg-surface-container-high transition-colors cursor-pointer group min-h-[80px]"
-                      >
-                        <span className="material-symbols-outlined text-3xl text-primary group-hover:scale-110 transition-transform">
-                          {iconName}
-                        </span>
-                        <span className="font-body-sm text-body-sm font-bold text-on-surface group-hover:text-primary transition-colors">
-                          {brand.TenNhaSanXuat}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* 5. Khối Tin Tức & Đánh Giá Công Nghệ (SMARTZONE BLOG) */}
-            <section className="mb-unit-xl">
-              <div className="flex items-center justify-between mb-unit-lg">
-                <div>
-                  <span className="font-label-spec text-label-spec text-primary font-bold uppercase tracking-wider">
-                    SMARTZONE BLOG
-                  </span>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                    Tin Tức &amp; Đánh Giá Công Nghệ Mới Nhất
-                  </h2>
-                </div>
+              {/* Filter Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 <button
                   type="button"
                   onClick={() => navigate('/products')}
-                  className="font-body-md text-body-md text-primary font-semibold hover:underline flex items-center gap-unit-2xs"
+                  className="px-4 h-9 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold whitespace-nowrap transition-all duration-300 ease-smooth cursor-pointer shrink-0"
                 >
-                  <span>Xem tất cả bài viết</span>
-                  <span className="material-symbols-outlined text-sm leading-none">arrow_forward</span>
+                  Tất cả
                 </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.MaLoaiSanPham}
+                    type="button"
+                    onClick={() =>
+                      navigate(`/products?brand=${encodeURIComponent(cat.TenLoaiSanPham)}`)
+                    }
+                    className="px-4 h-9 rounded-xl bg-surface-card border border-line text-ink-secondary hover:border-brand-300 hover:text-brand-700 hover:bg-brand-50/50 text-xs font-semibold whitespace-nowrap transition-all duration-300 ease-smooth cursor-pointer shrink-0"
+                  >
+                    {cat.TenLoaiSanPham}
+                  </button>
+                ))}
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-unit-lg">
-                {/* Post 1 */}
-                <article
-                  onClick={() => navigate('/products')}
-                  className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer border border-surface-container/60"
-                >
-                  <div>
-                    <div className="w-full h-48 overflow-hidden relative">
-                      <img
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        alt="Đánh giá chi tiết nút Camera Control trên iPhone 16 Pro"
-                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuDF5PuI_MKuVe1Yb9W5GZ6D3hVzzmujhVESqDytJlq-YQFbj64kkMB93lVa4FvBzj_y7jREDiAB1xFmyCz7Sl9N1pywAcmjL3ZMkVVzwmfchdKoIFKChd6NlMEK4aRtss50BjN7PcRVMpmxfEfWXSZm3I8nw7QOxTkcw4BotIB8FJJbMriTLev9vavklvy_-fWkJhER8D-q727ONJsBWtYuvB7qNfdpks0c8bhudT1erDGMXPefzFL8"
-                      />
-                      <span className="absolute top-unit-xs left-unit-xs px-unit-xs py-unit-2xs bg-surface-container-lowest/90 backdrop-blur rounded text-primary font-label-spec text-label-spec uppercase font-bold shadow-sm">
-                        Đánh giá
-                      </span>
-                    </div>
-                    <div className="p-unit-md">
-                      <div className="flex items-center gap-unit-xs font-body-sm text-body-sm text-outline mb-unit-xs">
-                        <span>24/10/2025</span>
-                        <span>•</span>
-                        <span>5 phút đọc</span>
-                      </div>
-                      <h3 className="font-title-card text-title-card text-on-surface mb-unit-xs group-hover:text-primary transition-colors leading-snug">
-                        Đánh giá chi tiết nút Camera Control trên iPhone 16 Pro: Cuộc cách mạng chụp ảnh di động?
-                      </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant line-clamp-2">
-                        Trải nghiệm thực tế phím bấm điện dung mới của Apple sau 2 tuần: Nhanh hơn, chính xác hơn và mở ra cách quay phim hoàn toàn mới.
-                      </p>
-                    </div>
+            {/* Lưới sản phẩm */}
+            {loadingProducts ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {[...Array(8)].map((_, i) => (
+                  <div
+                    key={i}
+                    className="bg-surface-card border border-line rounded-2xl p-3 sm:p-4 space-y-3 animate-pulse"
+                  >
+                    <div className="w-full aspect-square bg-surface-subtle rounded-xl" />
+                    <div className="h-4 bg-surface-subtle rounded w-4/5" />
+                    <div className="h-4 bg-surface-subtle rounded w-1/2" />
+                    <div className="h-6 bg-surface-subtle rounded w-3/5 pt-2" />
                   </div>
-                  <div className="px-unit-md pb-unit-md">
-                    <span className="font-body-md text-body-md text-primary font-semibold hover:underline flex items-center gap-unit-2xs">
-                      <span>Đọc tiếp</span>
-                      <span className="material-symbols-outlined text-xs leading-none">arrow_forward</span>
-                    </span>
-                  </div>
-                </article>
-
-                {/* Post 2 */}
-                <article
-                  onClick={() => navigate('/products')}
-                  className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer border border-surface-container/60"
-                >
-                  <div>
-                    <div className="w-full h-48 overflow-hidden relative">
-                      <img
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        alt="Top 5 tính năng Galaxy AI hữu ích nhất cho người đi làm"
-                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBhogMxY9PMDq8PKbHOpyQAB1nbX3wD8nEwHRiWTfWCYMskCRwub-i7Ce-ZgxByBFQgu-YkCtoeUrCUqhVjh2-YqRJf4rZTeM0Dcd1IrHPmk3eHwGIuSy3Zn6JI_tH39Exq7OcKlhzcGR9mGHqFw3kzmwC3Lreemknb4IkgMHd-kJgA517VhZLTt_mE8JaTli6dUoXYanG-9LNf96JIduP4WVSBJfUxWlsa4p46zUv2B35kPHFogB-"
-                      />
-                      <span className="absolute top-unit-xs left-unit-xs px-unit-xs py-unit-2xs bg-surface-container-lowest/90 backdrop-blur rounded text-secondary font-label-spec text-label-spec uppercase font-bold shadow-sm">
-                        Mẹo &amp; Thủ thuật
-                      </span>
-                    </div>
-                    <div className="p-unit-md">
-                      <div className="flex items-center gap-unit-xs font-body-sm text-body-sm text-outline mb-unit-xs">
-                        <span>22/10/2025</span>
-                        <span>•</span>
-                        <span>4 phút đọc</span>
-                      </div>
-                      <h3 className="font-title-card text-title-card text-on-surface mb-unit-xs group-hover:text-primary transition-colors leading-snug">
-                        Top 5 tính năng Galaxy AI hữu ích nhất cho người đi làm bạn không nên bỏ lỡ
-                      </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant line-clamp-2">
-                        Khoanh tròn tìm kiếm, tóm tắt ghi chú cuộc họp tức thì và dịch cuộc gọi song phương trực tiếp không cần mạng Internet.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-unit-md pb-unit-md">
-                    <span className="font-body-md text-body-md text-primary font-semibold hover:underline flex items-center gap-unit-2xs">
-                      <span>Đọc tiếp</span>
-                      <span className="material-symbols-outlined text-xs leading-none">arrow_forward</span>
-                    </span>
-                  </div>
-                </article>
-
-                {/* Post 3 */}
-                <article
-                  onClick={() => navigate('/products')}
-                  className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer border border-surface-container/60"
-                >
-                  <div>
-                    <div className="w-full h-48 overflow-hidden relative">
-                      <img
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        alt="So sánh chất ảnh Leica trên Xiaomi 14T Series và hệ thống xử lý màu trên iPhone 15"
-                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuBi2SScxqW3aL9Mgq9wHdEhHt0fDTNIL05KDVBB7bELLwUFXHqcYVbJ_-VQgdMsUigXNbz6-liCcILv06nKrQ1GA4S43a3E6LpFiV5qmM_LMQMztbgSCqBHclJ4Z58mw1Mj4K8iZMAnIQN7RtV5vGLwNk32SBG2KA5CSkX_lx1Q9KSSf0YZmt4QNQPdWa2049GAFuWnIbg3igqYX32ZOx6zmfyyUkeSg9yWmzXaC9HeWa2g-aKBcoFk"
-                      />
-                      <span className="absolute top-unit-xs left-unit-xs px-unit-xs py-unit-2xs bg-surface-container-lowest/90 backdrop-blur rounded text-tertiary-container font-label-spec text-label-spec uppercase font-bold shadow-sm">
-                        So sánh
-                      </span>
-                    </div>
-                    <div className="p-unit-md">
-                      <div className="flex items-center gap-unit-xs font-body-sm text-body-sm text-outline mb-unit-xs">
-                        <span>19/10/2025</span>
-                        <span>•</span>
-                        <span>6 phút đọc</span>
-                      </div>
-                      <h3 className="font-title-card text-title-card text-on-surface mb-unit-xs group-hover:text-primary transition-colors leading-snug">
-                        So sánh chất ảnh Leica trên Xiaomi 14T Series và hệ thống xử lý màu trên iPhone 15
-                      </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant line-clamp-2">
-                        Khi Leica Authentic đối đầu với Smart HDR 5 của Apple: Điểm khác biệt rõ rệt trong nhiếp ảnh chân dung và tương phản ánh sáng.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-unit-md pb-unit-md">
-                    <span className="font-body-md text-body-md text-primary font-semibold hover:underline flex items-center gap-unit-2xs">
-                      <span>Đọc tiếp</span>
-                      <span className="material-symbols-outlined text-xs leading-none">arrow_forward</span>
-                    </span>
-                  </div>
-                </article>
+                ))}
               </div>
-            </section>
-          </div>
+            ) : products.length === 0 ? (
+              <div className="bg-surface-card border border-line rounded-2xl py-16 px-4 text-center">
+                <PackageX className="w-10 h-10 text-line-strong mx-auto mb-3" aria-hidden="true" />
+                <p className="text-sm font-semibold text-ink-secondary">
+                  Chưa có sản phẩm nào để hiển thị
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {products.map((product) => (
+                  <ProductCard
+                    key={product.MaSanPham}
+                    product={product}
+                    onAddToCart={handleAddToCart}
+                    onBuyNow={handleBuyNow}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="mt-7 flex justify-center">
+              <button
+                type="button"
+                onClick={() => navigate('/products')}
+                className="inline-flex items-center gap-2 px-6 h-11 rounded-xl bg-surface-card hover:bg-brand-700 text-brand-700 hover:text-white border border-brand-200 hover:border-brand-700 text-sm font-semibold transition-all duration-300 ease-smooth cursor-pointer"
+              >
+                <span>Xem thêm điện thoại khác</span>
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
+          {/* 4. Khối Thương Hiệu Phân Phối */}
+          <section
+            aria-labelledby="brands-heading"
+            className="bg-surface-card border border-line rounded-2xl p-5 sm:p-7"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+              <div>
+                <h2
+                  id="brands-heading"
+                  className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight"
+                >
+                  Thương hiệu phân phối chính hãng
+                </h2>
+                <p className="text-sm text-ink-muted mt-1 max-w-2xl">
+                  Chọn nhanh theo nhà sản xuất để xem danh sách thiết bị và so sánh cấu hình.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/products')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline self-start sm:self-auto cursor-pointer"
+              >
+                <span>Khám phá danh mục</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {loadingManufacturers ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {[...Array(7)].map((_, i) => (
+                  <div key={i} className="bg-surface-subtle rounded-xl h-20 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {manufacturers.map((brand, idx) => {
+                  const BrandIcon = BRAND_ICONS[idx % BRAND_ICONS.length];
+                  return (
+                    <button
+                      key={brand.MaNhaSanXuat}
+                      type="button"
+                      onClick={() => navigate(`/products?manufacturer=${brand.MaNhaSanXuat}`)}
+                      className="p-3.5 bg-canvas hover:bg-brand-50 border border-transparent hover:border-brand-200 hover:-translate-y-0.5 hover:shadow-card rounded-xl flex flex-col items-center justify-center gap-2 text-center transition-all duration-300 ease-smooth cursor-pointer group min-h-[84px]"
+                    >
+                      <BrandIcon
+                        className="w-6 h-6 text-brand-700 group-hover:scale-110 transition-transform"
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-bold text-ink group-hover:text-brand-700 transition-colors truncate max-w-full">
+                        {brand.TenNhaSanXuat}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 5. Khối Tin Tức & Đánh Giá Công Nghệ */}
+          <section aria-labelledby="tech-news-heading">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+              <div>
+                <h2
+                  id="tech-news-heading"
+                  className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight"
+                >
+                  Tin tức &amp; Đánh giá công nghệ
+                </h2>
+                <p className="text-sm text-ink-muted mt-1">
+                  Góc nhìn thực tế giúp bạn chọn đúng smartphone phù hợp nhu cầu sử dụng.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/products')}
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800 hover:underline self-start sm:self-auto cursor-pointer"
+              >
+                <span>Khám phá sản phẩm</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {TECH_POSTS.map((post) => (
+                <article
+                  key={post.id}
+                  onClick={() => navigate('/products')}
+                  className="bg-surface-card border border-line hover:border-brand-300 rounded-2xl overflow-hidden transition-colors flex flex-col justify-between group cursor-pointer"
+                >
+                  <div>
+                    <div className="w-full aspect-[16/10] overflow-hidden relative bg-surface-subtle">
+                      <img
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                        alt={post.title}
+                        loading="lazy"
+                        src={post.image}
+                      />
+                      <span
+                        className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-surface-card/95 ${post.tagClass}`}
+                      >
+                        {post.tag}
+                      </span>
+                    </div>
+                    <div className="p-5">
+                      <div className="flex items-center gap-2 text-xs text-ink-subtle mb-2 tabular-nums">
+                        <span>{post.date}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{post.readTime}</span>
+                      </div>
+                      <h3 className="font-display text-base font-bold text-ink group-hover:text-brand-700 transition-colors leading-snug line-clamp-2">
+                        {post.title}
+                      </h3>
+                      <p className="text-sm text-ink-muted mt-2 line-clamp-2 leading-relaxed">
+                        {post.excerpt}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-5 pb-5">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 group-hover:underline">
+                      <span>Xem thiết bị liên quan</span>
+                      <ArrowRight
+                        className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
         </div>
       </main>
 

@@ -1,150 +1,184 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  MapPin,
+  Phone,
+  Mail,
+  FileText,
+  CheckCircle2,
+  Banknote,
+  CreditCard,
+  Wallet,
+  ShieldCheck,
+  Smartphone,
+  ArrowRight,
+} from 'lucide-react';
 
 const Footer = () => {
+  const [logoError, setLogoError] = useState(false);
+
   return (
-    <footer className="w-full bg-surface-container-low mt-20 md:mt-28 pt-16 md:pt-24 pb-14 md:pb-16 border-t border-slate-200/80 shadow-[0_-4px_24px_rgba(0,0,0,0.02)]">
-      <div className="max-w-container-max mx-auto px-gutter-desktop">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-unit-xl pb-unit-2xl">
-          {/* Cột 1: Thông tin công ty */}
-          <div className="flex flex-col gap-unit-sm">
-            <div className="flex items-center gap-unit-xs">
-              <span className="font-headline-sm text-headline-sm text-primary font-bold">
-                Smart<span className="text-tertiary-container">Zone</span>
+    <footer className="w-full bg-surface-card border-t border-line mt-16 md:mt-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 pb-10">
+          {/* Cột 1: Thông tin thương hiệu */}
+          <div className="space-y-4">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-surface-subtle border border-line flex items-center justify-center overflow-hidden p-1 shrink-0">
+                {!logoError ? (
+                  <img
+                    src="/assets/logo.png"
+                    alt="SmartZone"
+                    onError={() => setLogoError(true)}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <Smartphone className="w-5 h-5 text-brand-700" aria-hidden="true" />
+                )}
+              </div>
+              <span className="font-display text-lg font-extrabold text-ink tracking-tight">
+                Smart<span className="text-brand-700">Zone</span>
               </span>
-            </div>
-            <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">
-              Hệ thống bán lẻ điện thoại thông minh, máy tính bảng và phụ kiện công nghệ chính hãng hàng đầu Việt Nam.
+            </Link>
+
+            <p className="text-sm text-ink-muted leading-relaxed">
+              Nền tảng bán lẻ điện thoại thông minh, máy tính bảng và phụ kiện công nghệ chính hãng
+              tại Việt Nam.
             </p>
-            <div className="flex flex-col gap-unit-2xs font-body-md text-body-md text-on-surface-variant">
-              <div className="flex items-start gap-unit-xs">
-                <span className="material-symbols-outlined text-primary leading-tight">location_on</span>
-                <span>Trụ sở chính: Tầng 8, Tòa nhà Smart Tower, 128 Nguyễn Trãi, Thanh Xuân, Hà Nội.</span>
-              </div>
-              <div className="flex items-center gap-unit-xs">
-                <span className="material-symbols-outlined text-primary leading-none">call</span>
-                <span>Tổng đài: <strong className="text-on-surface">1900 6868</strong> (Miễn phí)</span>
-              </div>
-              <div className="flex items-center gap-unit-xs">
-                <span className="material-symbols-outlined text-primary leading-none">mail</span>
+
+            <ul className="space-y-2 text-xs text-ink-muted">
+              <li className="flex items-start gap-2">
+                <MapPin className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Tầng 8, Tòa nhà Smart Tower, 128 Nguyễn Trãi, Thanh Xuân, Hà Nội</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                <span>
+                  Tổng đài: <strong className="text-ink tabular-nums">1900 6868</strong> (Miễn phí)
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
                 <span>cskh@smartzone.vn</span>
-              </div>
-              <div className="flex items-center gap-unit-xs">
-                <span className="material-symbols-outlined text-primary leading-none">description</span>
-                <span>GPĐKKD số: 0108962341 do Sở KH&amp;ĐT TP. Hà Nội cấp.</span>
-              </div>
-            </div>
+              </li>
+              <li className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                <span>GPĐKKD: 0108962341 (Dữ liệu minh họa)</span>
+              </li>
+            </ul>
           </div>
 
           {/* Cột 2: Chính sách & Hỗ trợ */}
-          <div className="flex flex-col gap-unit-sm">
-            <h4 className="font-title-card text-title-card text-on-surface font-semibold">Chính sách &amp; Hỗ trợ</h4>
-            <ul className="flex flex-col gap-unit-xs font-body-md text-body-md text-on-surface-variant">
+          <div className="space-y-4">
+            <h4 className="font-display text-sm font-bold text-ink">Chính sách &amp; Hỗ trợ</h4>
+            <ul className="space-y-2.5 text-sm text-ink-muted">
               <li>
-                <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
-                  <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Sản phẩm chính hãng 100%
+                <Link
+                  to="/products"
+                  className="hover:text-brand-700 transition-colors inline-flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>Sản phẩm chính hãng 100%</span>
                 </Link>
               </li>
               <li>
-                <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
-                  <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Giao hàng &amp; Thanh toán tận nơi
+                <Link
+                  to="/products"
+                  className="hover:text-brand-700 transition-colors inline-flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>Giao hàng &amp; Thanh toán tận nơi</span>
                 </Link>
               </li>
               <li>
-                <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
-                  <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Chính sách hủy đơn &amp; Hoàn tiền Online
+                <Link
+                  to="/user/orders"
+                  className="hover:text-brand-700 transition-colors inline-flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>Theo dõi, hủy đơn &amp; Hoàn tiền</span>
                 </Link>
               </li>
               <li>
-                <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
-                  <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Chính sách bảo mật thông tin
+                <Link
+                  to="/vouchers"
+                  className="hover:text-brand-700 transition-colors inline-flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                  <span>Kho mã giảm giá &amp; Ưu đãi</span>
                 </Link>
               </li>
             </ul>
           </div>
 
           {/* Cột 3: Phương thức thanh toán */}
-          <div className="flex flex-col gap-unit-sm">
-            <h4 className="font-title-card text-title-card text-on-surface font-semibold">Phương thức thanh toán</h4>
-            <p className="font-body-md text-body-md text-on-surface-variant">Đa dạng cổng thanh toán an toàn và bảo mật tiêu chuẩn quốc tế:</p>
-            <div className="flex flex-col gap-unit-xs font-body-md text-body-md text-on-surface">
-              <div className="px-unit-sm py-unit-xs bg-surface-container-lowest rounded-xl flex items-center gap-unit-xs shadow-[0_1px_3px_rgba(15,23,42,0.04)] border border-surface-container/60">
-                <span className="material-symbols-outlined text-primary leading-none">payments</span>
-                <span>Tiền mặt (COD)</span>
+          <div className="space-y-4">
+            <h4 className="font-display text-sm font-bold text-ink">Phương thức thanh toán</h4>
+            <p className="text-sm text-ink-muted leading-relaxed">
+              Hỗ trợ thanh toán linh hoạt, minh bạch qua các cổng thanh toán nội địa phổ biến:
+            </p>
+            <div className="space-y-2 text-xs font-semibold text-ink-secondary">
+              <div className="px-3 py-2.5 bg-canvas rounded-xl border border-line flex items-center gap-2.5">
+                <Banknote className="w-4 h-4 text-status-success-strong shrink-0" aria-hidden="true" />
+                <span>Tiền mặt khi nhận hàng (COD)</span>
               </div>
-              <div className="px-unit-sm py-unit-xs bg-surface-container-lowest rounded-xl flex items-center gap-unit-xs shadow-[0_1px_3px_rgba(15,23,42,0.04)] border border-surface-container/60">
-                <span className="material-symbols-outlined text-blue-600 leading-none">credit_card</span>
-                <span>Cổng VNPay</span>
+              <div className="px-3 py-2.5 bg-canvas rounded-xl border border-line flex items-center gap-2.5">
+                <CreditCard className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                <span>Cổng thanh toán VNPay</span>
               </div>
-              <div className="px-unit-sm py-unit-xs bg-surface-container-lowest rounded-xl flex items-center gap-unit-xs shadow-[0_1px_3px_rgba(15,23,42,0.04)] border border-surface-container/60">
-                <span className="material-symbols-outlined text-primary leading-none">account_balance_wallet</span>
-                <span>Cổng ZaloPay</span>
-              </div>
-            </div>
-            <div className="pt-unit-xs">
-              <span className="font-body-sm text-body-sm text-on-surface-variant block mb-unit-2xs">Chứng nhận an toàn giao dịch</span>
-              <div className="inline-flex items-center gap-unit-2xs px-unit-sm py-unit-2xs bg-surface-container-high rounded-full text-primary font-body-sm text-body-sm font-semibold">
-                <span className="material-symbols-outlined text-sm leading-none">lock</span>
-                Bảo mật SSL 256-bit Certified
+              <div className="px-3 py-2.5 bg-canvas rounded-xl border border-line flex items-center gap-2.5">
+                <Wallet className="w-4 h-4 text-brand-600 shrink-0" aria-hidden="true" />
+                <span>Ví điện tử ZaloPay</span>
               </div>
             </div>
           </div>
 
-          {/* Cột 4: Đăng ký nhận khuyến mãi */}
-          <div className="flex flex-col gap-unit-sm">
-            <h4 className="font-title-card text-title-card text-on-surface font-semibold">Đăng ký nhận khuyến mãi</h4>
-            <p className="font-body-md text-body-md text-on-surface-variant">Nhận voucher 200.000đ và cập nhật siêu phẩm công nghệ mới nhất.</p>
-            <form onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-unit-xs">
-              <div className="relative flex items-center">
+          {/* Cột 4: Đăng ký nhận thông tin */}
+          <div className="space-y-4">
+            <h4 className="font-display text-sm font-bold text-ink">Nhận tin khuyến mãi</h4>
+            <p className="text-sm text-ink-muted leading-relaxed">
+              Đăng ký email để cập nhật nhanh sản phẩm mới ra mắt và mã giảm giá từ SmartZone.
+            </p>
+            <form onSubmit={(e) => e.preventDefault()} className="space-y-2.5">
+              <div className="flex items-center gap-2">
                 <input
-                  className="w-full px-unit-sm py-unit-xs bg-surface-container-lowest rounded-xl text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary border border-surface-container/60"
+                  className="flex-1 min-w-0 h-10 px-3 bg-canvas border border-line-strong rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-colors"
                   placeholder="Nhập email của bạn..."
+                  aria-label="Email nhận tin khuyến mãi"
                   type="email"
                 />
                 <button
-                  className="absolute right-1 px-unit-sm py-unit-2xs bg-tertiary-container text-on-tertiary font-body-sm text-body-sm rounded-lg font-bold hover:bg-tertiary transition-colors"
-                  type="button"
+                  className="h-10 px-4 bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold rounded-xl transition-colors shrink-0 inline-flex items-center gap-1 cursor-pointer"
+                  type="submit"
                 >
-                  Đăng ký
+                  <span>Đăng ký</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
             </form>
-            <div className="pt-unit-2xs">
-              <span className="font-body-sm text-body-sm text-on-surface-variant block mb-unit-xs">Kết nối với SmartZone qua mạng xã hội:</span>
-              <div className="flex items-center gap-unit-xs">
-                <a className="w-9 h-9 rounded-xl bg-surface-container-lowest hover:bg-primary hover:text-on-primary text-on-surface flex items-center justify-center shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all border border-surface-container/60" href="#">
-                  <span className="material-symbols-outlined text-base leading-none">public</span>
-                </a>
-                <a className="w-9 h-9 rounded-xl bg-surface-container-lowest hover:bg-primary hover:text-on-primary text-on-surface flex items-center justify-center shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all border border-surface-container/60" href="#">
-                  <span className="material-symbols-outlined text-base leading-none">smart_display</span>
-                </a>
-                <a className="w-9 h-9 rounded-xl bg-surface-container-lowest hover:bg-primary hover:text-on-primary text-on-surface flex items-center justify-center shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all border border-surface-container/60" href="#">
-                  <span className="material-symbols-outlined text-base leading-none">videocam</span>
-                </a>
-                <a className="w-9 h-9 rounded-xl bg-surface-container-lowest hover:bg-primary hover:text-on-primary text-on-surface flex items-center justify-center shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all border border-surface-container/60" href="#">
-                  <span className="material-symbols-outlined text-base leading-none">chat</span>
-                </a>
-              </div>
+
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-brand-50 border border-brand-200 rounded-xl text-xs font-semibold text-brand-700">
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Giao dịch bảo mật &amp; minh bạch</span>
             </div>
           </div>
         </div>
 
-        {/* Bản quyền dưới chân */}
-        <div className="pt-unit-xl border-t border-surface-container flex flex-col md:flex-row items-center justify-between gap-unit-md">
-          <div className="font-body-sm text-body-sm text-on-surface-variant text-center md:text-left">
-            <span>© 2025 SmartZone Vietnam. Tất cả quyền được bảo lưu. Đối tác ủy quyền cao cấp của Apple, Samsung, Xiaomi tại Việt Nam.</span>
-          </div>
-          <div className="flex items-center gap-unit-md">
-            <span className="font-label-spec text-label-spec uppercase tracking-wider text-secondary px-unit-xs py-unit-2xs bg-secondary-fixed rounded">
-              Đã thông báo Bộ Công Thương
-            </span>
-            <span className="font-label-spec text-label-spec uppercase tracking-wider text-primary px-unit-xs py-unit-2xs bg-primary-fixed rounded">
-              DMCA Protected
-            </span>
+        {/* Bottom Copyright */}
+        <div className="pt-6 border-t border-line-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-subtle">
+          <p className="text-center sm:text-left">
+            © 2025 SmartZone. Nền tảng thương mại điện tử &amp; vận hành bán lẻ thiết bị di động.
+          </p>
+          <div className="flex items-center gap-4">
+            <Link to="/products" className="hover:text-brand-700 transition-colors">
+              Sản phẩm
+            </Link>
+            <Link to="/compare" className="hover:text-brand-700 transition-colors">
+              So sánh thiết bị
+            </Link>
+            <Link to="/vouchers" className="hover:text-brand-700 transition-colors">
+              Kho Voucher
+            </Link>
           </div>
         </div>
       </div>

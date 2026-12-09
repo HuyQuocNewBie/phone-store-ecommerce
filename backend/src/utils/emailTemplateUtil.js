@@ -41,9 +41,17 @@ const getTransporter = () => {
   return transporter;
 };
 
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 /**
- * Sinh chuỗi HTML email OTP SmartZone sang trọng, responsive
- * @param {string|number} otp - Mã OTP 6 chữ số
+ * Sinh chuỗi HTML email OTP SmartZone chuẩn Email Client (nested table + inline CSS + @media responsive)
+ * @param {string|number} otp - Mã OTP xác thực
  * @param {object} [options] - Các tùy chọn bổ sung
  * @param {string} [options.title='Yêu cầu khôi phục mật khẩu'] - Tiêu đề nội dung
  * @param {string} [options.recipientName='Quý khách'] - Tên người nhận
@@ -60,143 +68,161 @@ const generateOtpEmailTemplate = (otp, options = {}) => {
   } = options;
 
   const rawOtp = String(otp || '').trim();
-  // Tách từng chữ số để hiển thị vào từng ô sang trọng
-  const digits = rawOtp.padEnd(6, '-').slice(0, 6).split('');
-
-  // Sinh các ô ký tự OTP dạng bảng HTML tương thích tuyệt đối mọi email client (Gmail, Outlook, iOS Mail)
-  const digitCells = digits
-    .map(
-      (d) => `
-        <td style="padding: 0 4px; text-align: center;">
-          <div style="width: 46px; height: 58px; line-height: 58px; background: #ffffff; border: 2px solid #2563eb; border-radius: 10px; font-size: 28px; font-weight: 800; color: #1e3a8a; font-family: 'SF Pro Display', Consolas, Monaco, monospace; text-align: center; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.12);">
-            ${d}
-          </div>
-        </td>
-      `
-    )
-    .join('');
+  const safeOtp = escapeHtml(rawOtp);
+  const safeTitle = escapeHtml(title);
+  const safeRecipient = escapeHtml(recipientName);
+  const safePurpose = escapeHtml(purpose);
+  const currentYear = new Date().getFullYear();
 
   return `
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>${title} - SmartZone</title>
+  <meta name="x-apple-disable-message-reformatting">
+  <title>${safeTitle} - SmartZone</title>
+  <style type="text/css">
+    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { -ms-interpolation-mode: bicubic; border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: #F6F8FB; }
+    @media only screen and (max-width: 600px) {
+      .email-outer { padding: 16px 10px !important; }
+      .email-container { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .email-header { padding: 20px 16px !important; }
+      .email-body { padding: 22px 16px !important; }
+      .email-footer { padding: 20px 16px !important; }
+      .header-brand { font-size: 19px !important; }
+      .header-badge { font-size: 11px !important; letter-spacing: 0.2px !important; }
+      .otp-code-box { padding: 16px 12px !important; }
+      .otp-code-value { font-size: 28px !important; letter-spacing: 6px !important; }
+      .email-title { font-size: 20px !important; line-height: 28px !important; }
+    }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #334155;">
-  
-  <!-- Outer Table Wrapper -->
-  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f1f5f9; padding: 40px 10px;">
+<body style="margin: 0; padding: 0; background-color: #F6F8FB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
+
+  <!-- Preheader -->
+  <div style="display: none; font-size: 1px; color: #F6F8FB; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
+    Mã xác thực OTP SmartZone của bạn là ${safeOtp}. Mã có hiệu lực trong ${expiresInMinutes} phút.
+  </div>
+
+  <!-- Outer Wrapper -->
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F6F8FB;">
     <tr>
-      <td align="center">
-        
-        <!-- Main Container Card -->
-        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04); border: 1px solid #e2e8f0;">
-          
-          <!-- Header Banner -->
+      <td align="center" class="email-outer" style="padding: 32px 16px;">
+
+        <!-- Main Card Container (max-width: 600px) -->
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" class="email-container" style="max-width: 600px; background-color: #FFFFFF; border-radius: 14px; border: 1px solid #E2E8F0; overflow: hidden;">
+
+          <!-- Brand Header -->
           <tr>
-            <td style="background: linear-gradient(135deg, #090d16 0%, #1e293b 100%); padding: 32px 24px; text-align: center; border-bottom: 3px solid #2563eb;">
+            <td class="email-header" style="background-color: #1D4ED8; padding: 28px 32px; text-align: left; border-bottom: 4px solid #1E3A8A;">
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
-                  <td align="center">
-                    <div style="font-size: 24px; font-weight: 900; letter-spacing: 2px; color: #ffffff; text-transform: uppercase;">
-                      SMART<span style="color: #3b82f6;">ZONE</span>
-                    </div>
-                    <div style="font-size: 11px; letter-spacing: 1.5px; color: #94a3b8; text-transform: uppercase; margin-top: 4px; font-weight: 600;">
-                      Hệ Thống Thiết Bị Công Nghệ Chính Hãng
-                    </div>
+                  <td class="header-brand" style="font-size: 22px; font-weight: 800; letter-spacing: -0.3px; color: #FFFFFF; line-height: 28px; white-space: nowrap; padding-right: 12px;">
+                    SmartZone
+                  </td>
+                  <td class="header-badge" align="right" style="font-size: 12px; font-weight: 600; color: #DBEAFE; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;">
+                    Xác thực tài khoản
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding-top: 10px; font-size: 15px; line-height: 22px; color: #EFF6FF; font-weight: 500;">
+                    ${safeTitle}
                   </td>
                 </tr>
               </table>
-              <div style="display: inline-block; margin-top: 16px; padding: 4px 14px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 999px; font-size: 12px; font-weight: 600; color: #60a5fa; letter-spacing: 0.5px;">
-                🔒 XÁC THỰC BẢO MẬT 2 LỚP
-              </div>
             </td>
           </tr>
 
-          <!-- Body Content -->
+          <!-- Main Body -->
           <tr>
-            <td style="padding: 36px 32px 28px 32px;">
-              <h2 style="margin: 0 0 12px 0; font-size: 20px; font-weight: 700; color: #0f172a; text-align: center;">
-                ${title}
-              </h2>
-              <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 24px; color: #475569; text-align: center;">
-                Xin chào <strong>${recipientName}</strong>, chúng tôi đã nhận được yêu cầu ${purpose} tại <strong>SmartZone</strong>. Vui lòng sử dụng mã xác thực bên dưới để tiếp tục:
+            <td class="email-body" style="padding: 32px 32px 28px 32px;">
+              <h1 class="email-title" style="margin: 0 0 12px 0; font-size: 22px; line-height: 30px; font-weight: 700; color: #0F172A;">
+                Xin chào ${safeRecipient},
+              </h1>
+              <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 24px; color: #475569;">
+                Hệ thống <strong style="color: #0F172A;">SmartZone</strong> đã nhận được yêu cầu ${safePurpose}. Vui lòng nhập mã xác thực bên dưới để hoàn tất bước xác minh:
               </p>
 
-              <!-- Prominent 6-Digit OTP Box -->
-              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 28px 0; background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px 16px;">
+              <!-- Dedicated OTP Code Box (Large & Easy to Copy) -->
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 24px 0;">
                 <tr>
-                  <td align="center">
-                    <div style="font-size: 12px; font-weight: 700; color: #64748b; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;">
-                      MÃ XÁC THỰC MỘT LẦN (OTP)
+                  <td align="center" class="otp-code-box" style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 12px; padding: 24px 20px;">
+                    <div style="font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px;">
+                      Mã xác thực OTP
                     </div>
-
-                    <!-- 6 Digits Container -->
-                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin: 0 auto;">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center">
                       <tr>
-                        ${digitCells}
+                        <td align="center" style="background-color: #FFFFFF; border: 2px solid #1D4ED8; border-radius: 10px; padding: 14px 28px;">
+                          <span class="otp-code-value" style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace; font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: 8px; color: #1E3A8A; display: inline-block; padding-left: 8px;">${safeOtp}</span>
+                        </td>
                       </tr>
                     </table>
-
-                    <!-- Fallback / Easy-to-Copy line -->
-                    <div style="margin-top: 14px; font-size: 13px; color: #64748b;">
-                      Hoặc sao chép mã: <span style="font-family: Consolas, Monaco, monospace; font-size: 15px; font-weight: 700; color: #1e40af; background: #e0e7ff; padding: 2px 8px; border-radius: 4px; letter-spacing: 2px;">${rawOtp}</span>
+                    <div style="margin-top: 12px; font-size: 13px; line-height: 20px; color: #64748B;">
+                      Chạm giữ hoặc chọn trực tiếp dãy số trên để sao chép nhanh
                     </div>
                   </td>
                 </tr>
               </table>
 
-              <!-- Expiry & Timing Info Badges -->
-              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 24px;">
+              <!-- Expiry Notice -->
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 16px 0;">
                 <tr>
-                  <td style="padding: 12px 16px; background-color: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 6px;">
-                    <p style="margin: 0; font-size: 13px; line-height: 20px; color: #1e40af;">
-                      ⏱️ <strong>Thời hạn hiệu lực:</strong> Mã có giá trị trong vòng <strong>${expiresInMinutes} phút</strong> (300 giây).<br>
-                      🔄 <strong>Lưu ý:</strong> Quý khách có thể yêu cầu gửi lại mã sau <strong>60 giây</strong> kể từ lần yêu cầu trước.
+                  <td style="background-color: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 14px 16px;">
+                    <p style="margin: 0; font-size: 13px; line-height: 21px; color: #1E3A8A;">
+                      <strong>Thời hạn hiệu lực:</strong> Mã OTP có hiệu lực trong vòng <strong>${expiresInMinutes} phút</strong>. Bạn có thể yêu cầu gửi lại mã mới sau 60 giây nếu chưa nhận được.
                     </p>
                   </td>
                 </tr>
               </table>
 
-              <!-- Security Warning Box -->
-              <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 14px 16px; margin-bottom: 24px;">
-                <div style="font-size: 13px; font-weight: 700; color: #92400e; margin-bottom: 6px; display: flex; align-items: center;">
-                  🛡️ CẢNH BÁO BẢO MẬT QUAN TRỌNG:
-                </div>
-                <ul style="margin: 0; padding-left: 18px; font-size: 12px; line-height: 18px; color: #78350f;">
-                  <li style="margin-bottom: 4px;">Tuyệt đối <strong>KHÔNG</strong> chia sẻ mã OTP này cho bất kỳ ai, kể cả nhân viên chăm sóc khách hàng của SmartZone.</li>
-                  <li>Nếu Quý khách <strong>không thực hiện</strong> yêu cầu này, vui lòng bỏ qua email hoặc liên hệ ngay bộ phận CSKH để bảo vệ tài khoản kịp thời.</li>
-                </ul>
-              </div>
+              <!-- Security Reminder -->
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 24px 0;">
+                <tr>
+                  <td style="background-color: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 14px 16px;">
+                    <p style="margin: 0 0 6px 0; font-size: 13px; font-weight: 700; color: #92400E;">
+                      Lưu ý bảo mật tài khoản
+                    </p>
+                    <p style="margin: 0; font-size: 13px; line-height: 20px; color: #78350F;">
+                      Không chia sẻ mã xác thực này với bất kỳ ai, kể cả nhân viên hỗ trợ. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email để giữ an toàn cho tài khoản.
+                    </p>
+                  </td>
+                </tr>
+              </table>
 
-              <p style="margin: 0; font-size: 14px; line-height: 22px; color: #64748b; text-align: center;">
-                Cảm ơn Quý khách đã tin tưởng và đồng hành cùng SmartZone!
+              <p style="margin: 0; font-size: 14px; line-height: 22px; color: #475569;">
+                Trân trọng,<br>
+                <strong style="color: #0F172A;">Đội ngũ SmartZone</strong>
               </p>
             </td>
           </tr>
 
-          <!-- Footer Section -->
+          <!-- Footer -->
           <tr>
-            <td style="background-color: #f8fafc; padding: 24px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; line-height: 18px; color: #94a3b8;">
-              <p style="margin: 0 0 6px 0; font-weight: 600; color: #64748b;">
-                SMARTZONE STORE - THẾ GIỚI CÔNG NGHỆ ĐẲNG CẤP
+            <td class="email-footer" style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 22px 32px; text-align: center;">
+              <p style="margin: 0 0 6px 0; font-size: 13px; font-weight: 700; color: #0F172A;">
+                SmartZone — Hệ thống bán lẻ thiết bị công nghệ
               </p>
-              <p style="margin: 0 0 10px 0;">
-                Hotline hỗ trợ: <strong style="color: #2563eb;">1900 8888</strong> | Email: <strong style="color: #2563eb;">support@smartzone.vn</strong>
+              <p style="margin: 0 0 4px 0; font-size: 12px; line-height: 19px; color: #64748B;">
+                128 Nguyễn Trãi, Thanh Xuân, Hà Nội
               </p>
-              <div style="margin: 12px 0; border-top: 1px dashed #cbd5e1;"></div>
-              <p style="margin: 0; font-size: 11px; color: #94a3b8;">
-                © ${new Date().getFullYear()} SmartZone Inc. Mọi quyền được bảo lưu.<br>
-                Đây là thư điện tử được gửi tự động từ hệ thống SmartZone. Vui lòng không trả lời thư này.
+              <p style="margin: 0 0 12px 0; font-size: 12px; line-height: 19px; color: #64748B;">
+                Hotline: <a href="tel:19006868" style="color: #1D4ED8; text-decoration: none; font-weight: 600;">1900 6868</a>
+                &nbsp;|&nbsp;
+                Email: <a href="mailto:cskh@smartzone.vn" style="color: #1D4ED8; text-decoration: none; font-weight: 600;">cskh@smartzone.vn</a>
+              </p>
+              <p style="margin: 0; font-size: 11px; line-height: 17px; color: #94A3B8; border-top: 1px solid #E2E8F0; padding-top: 12px;">
+                © ${currentYear} SmartZone. Đây là email tự động từ hệ thống, vui lòng không trả lời trực tiếp email này.
               </p>
             </td>
           </tr>
 
         </table>
-        
+
       </td>
     </tr>
   </table>

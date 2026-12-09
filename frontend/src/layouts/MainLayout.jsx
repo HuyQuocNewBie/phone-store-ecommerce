@@ -1,5 +1,5 @@
 import React from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ChatbotWidget from '../components/user/ChatbotWidget';
 
@@ -11,11 +11,12 @@ import ChatbotWidget from '../components/user/ChatbotWidget';
  */
 const MainLayout = ({ children }) => {
   const { user, token } = useAuth();
+  const location = useLocation();
 
   return (
     <div className="main-layout min-h-screen flex flex-col">
-      {/* ── Main Content Area (Outlet hoặc children) ── */}
-      <div className="flex-1">
+      {/* ── Main Content Area (Outlet hoặc children) với hiệu ứng chuyển trang mượt ── */}
+      <div key={location.pathname} className="flex-1 animate-page-enter">
         {children || <Outlet />}
       </div>
 

@@ -5,10 +5,10 @@ import {
   Ticket,
   Truck,
   Tag,
+  Banknote,
   Copy,
   Check,
   Clock,
-  Sparkles,
   ShoppingBag,
   ArrowRight,
   Search,
@@ -16,12 +16,19 @@ import {
   Gift,
   RefreshCw,
   AlertCircle,
+  Home,
+  ChevronRight,
+  Bookmark,
+  BookmarkCheck,
+  X,
 } from 'lucide-react';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+
+const SAVED_VOUCHERS_KEY = 'smartzone_saved_vouchers';
 
 const formatVND = (amount) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(amount) || 0);
@@ -83,12 +90,60 @@ const copyTextToClipboard = async (text) => {
   }
 };
 
-/* ─── Voucher Card (2-Part Ticket Design) ──────────────────────────────────── */
-const VoucherCard = ({ voucher, isCopied, onCopy, onUseNow }) => {
+/* ─── VoucherCard (Perforated Coupon Ticket Design) ────────────────────────── */
+const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNow }) => {
   const isFreeShip = voucher.NhomVoucher === 'FreeShip' || voucher.LoaiGiam === 'freeship';
+  const isPercent = !isFreeShip && voucher.LoaiGiam === 'phantram';
   const daysLeft = getDaysRemaining(voucher.NgayHetHan);
   const isExpiringSoon = daysLeft !== null && daysLeft <= 3;
-  const isLowStock = Number(voucher.SoLuong) <= 10;
+  const remainingQty = Math.max(0, Number(voucher.SoLuong) || 0);
+  const isLowStock = remainingQty <= 10;
+
+  // Thanh tiến trình mức độ tiêu thụ / khan hiếm dựa trên lượt còn lại thực tế
+  const usageProgressPct = (() => {
+    if (remainingQty <= 0) return 100;
+    if (remainingQty <= 5) return 90;
+    if (remainingQty <= 10) return 78;
+    if (remainingQty <= 25) return 60;
+    if (remainingQty <= 50) return 42;
+    return 24;
+  })();
+
+  // Cấu hình màu sắc & biểu tượng phân loại rõ: Giảm %, Giảm tiền mặt, Freeship
+  const theme = isFreeShip
+    ? {
+      stubBg: 'bg-status-success-strong',
+      stubBadgeBg: 'bg-white/15 text-white',
+      typeLabel: 'Freeship',
+      typeChip: 'bg-status-success-bg text-status-success-text border-status-success-border',
+      codeIcon: 'text-status-success',
+      progressFill: isLowStock ? 'bg-accent-600' : 'bg-status-success',
+      ctaBtn: 'bg-status-success hover:bg-status-success-strong text-white',
+      Icon: Truck,
+    }
+    : isPercent
+      ? {
+        stubBg: 'bg-brand-800',
+        stubBadgeBg: 'bg-white/15 text-white',
+        typeLabel: 'Giảm theo %',
+        typeChip: 'bg-brand-50 text-brand-700 border-brand-200',
+        codeIcon: 'text-brand-700',
+        progressFill: isLowStock ? 'bg-accent-600' : 'bg-brand-600',
+        ctaBtn: 'bg-brand-700 hover:bg-brand-800 text-white',
+        Icon: Percent,
+      }
+      : {
+        stubBg: 'bg-accent-600',
+        stubBadgeBg: 'bg-white/15 text-white',
+        typeLabel: 'Giảm tiền mặt',
+        typeChip: 'bg-accent-50 text-accent-700 border-accent-200',
+        codeIcon: 'text-accent-600',
+        progressFill: isLowStock ? 'bg-status-danger' : 'bg-accent-500',
+        ctaBtn: 'bg-brand-700 hover:bg-brand-800 text-white',
+        Icon: Banknote,
+      };
+
+  const StubIcon = theme.Icon;
 
   // Nhãn giá trị chính bên trái
   const primaryValue = (() => {
@@ -107,155 +162,205 @@ const VoucherCard = ({ voucher, isCopied, onCopy, onUseNow }) => {
   const titleText = (() => {
     if (isFreeShip) {
       if (voucher.LoaiGiam === 'phantram') {
-        return `Giảm ${voucher.GiaTriGiam}% phí vận chuyển${
-          voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ''
-        }`;
+        return `Giảm ${voucher.GiaTriGiam}% phí vận chuyển${voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ''
+          }`;
       }
       if (Number(voucher.GiaTriGiam) > 0) {
         return `Giảm ${formatVND(voucher.GiaTriGiam)} phí vận chuyển`;
       }
-      return `Miễn phí vận chuyển${
-        voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ' toàn quốc'
-      }`;
+      return `Miễn phí vận chuyển${voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ' toàn quốc'
+        }`;
     }
     if (voucher.LoaiGiam === 'phantram') {
-      return `Giảm ${voucher.GiaTriGiam}% giá trị đơn${
-        voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ''
-      }`;
+      return `Giảm ${voucher.GiaTriGiam}% giá trị đơn${voucher.GiamToiDa ? ` (tối đa ${formatVND(voucher.GiamToiDa)})` : ''
+        }`;
     }
     return `Giảm trực tiếp ${formatVND(voucher.GiaTriGiam)}`;
   })();
 
   return (
-    <article className="group relative flex flex-col sm:flex-row bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-lg hover:border-slate-300 transition-all duration-200 overflow-hidden">
-      {/* ── PHẦN TRÁI: Nhãn loại mã & mức giảm ── */}
+    <article className="group relative flex flex-col sm:flex-row bg-surface-card rounded-2xl border border-line hover:border-brand-300 hover:-translate-y-0.5 hover:shadow-card-hover shadow-card transition-all duration-300 ease-smooth overflow-hidden">
+      {/* ── CUỐNG VÉ TRÁI: Mức giảm & Phân loại ── */}
       <div
-        className={`relative sm:w-44 shrink-0 px-5 py-5 flex sm:flex-col items-center justify-between sm:justify-center text-white select-none ${
-          isFreeShip
-            ? 'bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-600'
-            : 'bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700'
-        }`}
+        className={`relative sm:w-44 shrink-0 px-5 py-5 flex sm:flex-col items-center justify-between sm:justify-center text-white select-none ${theme.stubBg}`}
       >
-        {/* Họa tiết ánh sáng nền */}
-        <div className="absolute -top-8 -left-8 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
-        <div className="absolute -bottom-8 -right-6 w-20 h-20 rounded-full bg-black/10 pointer-events-none" />
+        {/* Đường răng cưa đục lỗ tinh tế phía cạnh trái (desktop) */}
+        <div
+          aria-hidden="true"
+          className="hidden sm:flex flex-col justify-between absolute left-0 top-3 bottom-3 -translate-x-1/2 pointer-events-none"
+        >
+          {[0, 1, 2, 3, 4].map((dot) => (
+            <span key={dot} className="w-2.5 h-2.5 rounded-full bg-canvas" />
+          ))}
+        </div>
 
         <div className="relative z-10 flex sm:flex-col items-center gap-3 sm:gap-2 text-left sm:text-center">
-          <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shadow-inner shrink-0">
-            {isFreeShip ? (
-              <Truck className="w-6 h-6 text-white" />
-            ) : voucher.LoaiGiam === 'phantram' ? (
-              <Percent className="w-6 h-6 text-white" />
-            ) : (
-              <Tag className="w-6 h-6 text-white" />
-            )}
+          <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <StubIcon className="w-5 h-5 text-white" aria-hidden="true" />
           </div>
           <div>
-            <span className="inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 text-white mb-1">
-              {isFreeShip ? 'Freeship' : 'Giảm giá ĐT'}
+            <span
+              className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1.5 ${theme.stubBadgeBg}`}
+            >
+              {theme.typeLabel}
             </span>
-            <p className="text-2xl sm:text-[26px] font-black tracking-tight leading-none">
+            <p className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight leading-none tabular-nums">
               {primaryValue}
             </p>
             {voucher.GiamToiDa > 0 && (
-              <p className="text-[11px] text-white/85 font-medium mt-1">
+              <p className="text-[11px] text-white/90 font-medium mt-1.5 tabular-nums">
                 Tối đa {formatCompactVND(voucher.GiamToiDa)}
               </p>
             )}
           </div>
         </div>
 
-        {/* Rãnh đục lỗ kiểu vé (desktop) */}
-        <span className="hidden sm:block absolute -top-3 -right-3 w-6 h-6 rounded-full bg-[#F8FAFC] border border-slate-200/90 z-20" />
-        <span className="hidden sm:block absolute -bottom-3 -right-3 w-6 h-6 rounded-full bg-[#F8FAFC] border border-slate-200/90 z-20" />
+        {/* Rãnh đục lỗ kiểu Coupon Ticket (desktop: trên/dưới đường cắt) */}
+        <span
+          aria-hidden="true"
+          className="hidden sm:block absolute -top-3 -right-3 w-6 h-6 rounded-full bg-canvas border border-line z-20"
+        />
+        <span
+          aria-hidden="true"
+          className="hidden sm:block absolute -bottom-3 -right-3 w-6 h-6 rounded-full bg-canvas border border-line z-20"
+        />
       </div>
 
-      {/* Đường cắt nét đứt giữa 2 phần */}
-      <div className="hidden sm:block w-0 border-l-2 border-dashed border-slate-200 my-3 shrink-0" />
-      <div className="block sm:hidden h-0 border-t-2 border-dashed border-slate-200 mx-4" />
+      {/* Đường cắt nét đứt giữa cuống vé và thân vé */}
+      <div
+        aria-hidden="true"
+        className="hidden sm:block w-0 border-l-2 border-dashed border-line-strong my-4 shrink-0"
+      />
+      <div aria-hidden="true" className="relative block sm:hidden">
+        <div className="h-0 border-t-2 border-dashed border-line-strong mx-4" />
+        <span className="absolute -left-3 -top-3 w-6 h-6 rounded-full bg-canvas border border-line" />
+        <span className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-canvas border border-line" />
+      </div>
 
-      {/* ── PHẦN PHẢI: Điều kiện + Hạn dùng + Nút hành động ── */}
+      {/* ── THÂN VÉ PHẢI: Mã Code, Điều kiện, Thanh tiến trình lượt & Nút thao tác ── */}
       <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3.5 min-w-0">
-        <div className="space-y-2">
-          {/* Dòng trên: Mã Code + Số lượt còn lại */}
+        <div className="space-y-2.5">
+          {/* Dòng trên: Mã Code + Trạng thái hạn/lượt */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200">
-              <Ticket className={`w-3.5 h-3.5 ${isFreeShip ? 'text-emerald-600' : 'text-blue-600'}`} />
-              <span className="font-mono text-xs font-extrabold tracking-wider text-slate-900">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-subtle border border-line">
+              <Ticket className={`w-3.5 h-3.5 shrink-0 ${theme.codeIcon}`} aria-hidden="true" />
+              <span className="font-mono text-xs font-bold tracking-wider text-ink">
                 {voucher.Code}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {isExpiringSoon && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-status-danger-bg text-status-danger-text border border-status-danger-border">
                   Sắp hết hạn
                 </span>
               )}
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                  isLowStock
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                    : 'bg-slate-50 text-slate-600 border-slate-200'
-                }`}
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${theme.typeChip}`}
               >
-                Còn {voucher.SoLuong} lượt
+                {theme.typeLabel}
               </span>
             </div>
           </div>
 
           {/* Tiêu đề mức giảm */}
-          <h3 className="text-[15px] font-bold text-slate-900 leading-snug">
+          <h3 className="font-display text-[15px] font-bold text-ink leading-snug">
             {titleText}
           </h3>
 
           {/* Điều kiện đơn tối thiểu & Hạn sử dụng */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4 text-xs text-slate-500">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4 text-xs text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
-              <ShoppingBag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <ShoppingBag className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
               {Number(voucher.GiaTriToiThieu) > 0 ? (
                 <span>
                   Đơn tối thiểu{' '}
-                  <strong className="text-slate-700 font-semibold">
+                  <strong className="text-ink font-semibold tabular-nums">
                     {formatVND(voucher.GiaTriToiThieu)}
                   </strong>
                 </span>
               ) : (
-                <span className="text-emerald-600 font-medium">Áp dụng cho mọi đơn hàng</span>
+                <span className="text-status-success-text font-medium">Áp dụng mọi đơn hàng</span>
               )}
             </span>
 
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <Clock className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
               <span>
                 HSD:{' '}
-                <strong className={isExpiringSoon ? 'text-rose-600 font-semibold' : 'text-slate-700 font-semibold'}>
+                <strong
+                  className={`font-semibold tabular-nums ${isExpiringSoon ? 'text-status-danger' : 'text-ink'
+                    }`}
+                >
                   {formatDateVN(voucher.NgayHetHan)}
                 </strong>
               </span>
             </span>
           </div>
+
+          {/* Thanh tiến trình lượt còn lại */}
+          <div className="space-y-1 pt-0.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span
+                className={`font-semibold ${isLowStock ? 'text-accent-700' : 'text-ink-muted'
+                  }`}
+              >
+                {isLowStock ? 'Sắp hết lượt sử dụng' : 'Đang phát hành'}
+              </span>
+              <span className="font-semibold text-ink tabular-nums">
+                Còn {remainingQty} lượt
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${theme.progressFill}`}
+                style={{ width: `${usageProgressPct}%` }}
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Nút Sao chép mã & Dùng ngay */}
-        <div className="flex items-center gap-2.5 pt-2 border-t border-slate-100">
+        {/* Nút Lưu mã, Sao chép mã & Dùng ngay */}
+        <div className="flex items-center gap-2 pt-3 border-t border-line-subtle">
+          <button
+            type="button"
+            onClick={() => onToggleSave(voucher)}
+            aria-pressed={isSaved}
+            className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${isSaved
+                ? 'bg-brand-50 border-brand-300 text-brand-700'
+                : 'bg-surface-card border-line-strong text-ink-secondary hover:bg-surface-subtle hover:text-ink'
+              }`}
+            title={isSaved ? 'Đã lưu vào danh sách ưu tiên' : 'Lưu mã để dùng khi thanh toán'}
+          >
+            {isSaved ? (
+              <>
+                <BookmarkCheck className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                <span>Đã lưu</span>
+              </>
+            ) : (
+              <>
+                <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Lưu mã</span>
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => onCopy(voucher.Code)}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-[0.98] ${
-              isCopied
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-            }`}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${isCopied
+                ? 'bg-status-success-bg border-status-success-border text-status-success-text'
+                : 'bg-surface-card border-line-strong text-ink-secondary hover:bg-surface-subtle hover:text-ink'
+              }`}
           >
             {isCopied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <Check className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
                 <span>Đã sao chép</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Sao chép mã</span>
               </>
             )}
@@ -264,14 +369,10 @@ const VoucherCard = ({ voucher, isCopied, onCopy, onUseNow }) => {
           <button
             type="button"
             onClick={() => onUseNow(voucher)}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-all active:scale-[0.98] ${
-              isFreeShip
-                ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20'
-                : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
-            }`}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer ${theme.ctaBtn}`}
           >
             <span>Dùng ngay</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -285,19 +386,21 @@ const VoucherSkeleton = () => (
     {[1, 2, 3, 4].map((i) => (
       <div
         key={i}
-        className="flex flex-col sm:flex-row bg-white rounded-2xl border border-slate-100 overflow-hidden animate-pulse"
+        className="flex flex-col sm:flex-row bg-surface-card rounded-2xl border border-line overflow-hidden animate-pulse"
       >
-        <div className="sm:w-44 h-28 sm:h-40 bg-slate-200 shrink-0" />
+        <div className="sm:w-44 h-28 sm:h-44 bg-surface-subtle shrink-0" />
         <div className="flex-1 p-5 space-y-3">
           <div className="flex justify-between">
-            <div className="h-6 w-28 bg-slate-200 rounded-lg" />
-            <div className="h-5 w-20 bg-slate-200 rounded-full" />
+            <div className="h-6 w-28 bg-surface-subtle rounded-lg" />
+            <div className="h-5 w-20 bg-surface-subtle rounded-full" />
           </div>
-          <div className="h-5 w-3/4 bg-slate-200 rounded" />
-          <div className="h-4 w-2/3 bg-slate-100 rounded" />
-          <div className="flex gap-2.5 pt-2">
-            <div className="h-9 flex-1 bg-slate-200 rounded-xl" />
-            <div className="h-9 flex-1 bg-slate-200 rounded-xl" />
+          <div className="h-5 w-3/4 bg-surface-subtle rounded" />
+          <div className="h-4 w-2/3 bg-canvas rounded" />
+          <div className="h-1.5 w-full bg-surface-subtle rounded-full" />
+          <div className="flex gap-2 pt-2">
+            <div className="h-9 w-24 bg-surface-subtle rounded-xl" />
+            <div className="h-9 flex-1 bg-surface-subtle rounded-xl" />
+            <div className="h-9 flex-1 bg-surface-subtle rounded-xl" />
           </div>
         </div>
       </div>
@@ -318,6 +421,15 @@ const VouchersPage = () => {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'discount' | 'freeship'
   const [searchCode, setSearchCode] = useState('');
   const [copiedCode, setCopiedCode] = useState('');
+  const [savedCodes, setSavedCodes] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem(SAVED_VOUCHERS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
 
   const fetchAvailableVouchers = async () => {
     try {
@@ -380,10 +492,38 @@ const VouchersPage = () => {
     }, 2200);
   };
 
+  const handleToggleSave = (voucher) => {
+    const code = voucher.Code;
+    const exists = savedCodes.includes(code);
+    const next = exists ? savedCodes.filter((c) => c !== code) : [...savedCodes, code];
+    setSavedCodes(next);
+    try {
+      sessionStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(next));
+      if (!exists) {
+        sessionStorage.setItem('preferred_voucher_code', code);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (exists) {
+      toast(`Đã bỏ lưu mã ${code}`, { id: `save-${code}`, duration: 2000 });
+    } else {
+      toast.success(`Đã lưu mã ${code} để áp dụng khi thanh toán!`, {
+        id: `save-${code}`,
+        duration: 2500,
+      });
+    }
+  };
+
   const handleUseNow = async (voucher) => {
     await copyTextToClipboard(voucher.Code);
     try {
       sessionStorage.setItem('preferred_voucher_code', voucher.Code);
+      if (!savedCodes.includes(voucher.Code)) {
+        const next = [...savedCodes, voucher.Code];
+        setSavedCodes(next);
+        sessionStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(next));
+      }
     } catch {
       // ignore storage errors
     }
@@ -407,66 +547,79 @@ const VouchersPage = () => {
   const showFreeShipSection = activeTab === 'all' || activeTab === 'freeship';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-canvas font-sans text-ink antialiased flex flex-col">
       <Navbar />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* ── Breadcrumb ── */}
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs text-slate-500"
-        >
-          <Link to="/" className="hover:text-blue-600 transition-colors flex items-center gap-1">
-            <span className="material-symbols-outlined text-base leading-none">home</span>
-            Trang chủ
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 hover:text-brand-700 transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Trang chủ</span>
           </Link>
-          <span className="material-symbols-outlined text-xs text-slate-400 leading-none">
-            chevron_right
-          </span>
-          <span className="text-slate-800 font-semibold">Ưu đãi &amp; Kho Voucher</span>
+          <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+          <span className="text-ink font-semibold">Ưu đãi &amp; Kho Voucher</span>
         </nav>
 
-        {/* ── Hero Banner Kho Voucher ── */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-700 text-white p-6 sm:p-10 shadow-xl shadow-blue-900/10">
-          <div className="absolute -top-20 -right-16 w-72 h-72 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 left-1/4 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none" />
+        {/* ── Header Banner Kho Voucher (Solid SmartZone Cobalt, không AI gradient) ── */}
+        <section className="relative overflow-hidden rounded-2xl bg-brand-900 text-white p-6 sm:p-8 lg:p-10">
+          <svg
+            aria-hidden="true"
+            className="absolute -right-12 -bottom-16 w-72 h-72 text-brand-700/40 pointer-events-none"
+            viewBox="0 0 240 240"
+            fill="none"
+          >
+            <circle cx="120" cy="120" r="108" stroke="currentColor" strokeWidth="1.25" />
+            <circle cx="120" cy="120" r="72" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" />
+          </svg>
 
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold uppercase tracking-wider text-amber-200">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Kho Ưu Đãi Chính Hãng SmartZone</span>
-              </div>
-              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                Săn Mã Giảm Giá Điện Thoại &amp; Freeship
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="space-y-2.5 max-w-2xl">
+              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight text-white">
+                Kho Mã Giảm Giá &amp; Miễn Phí Vận Chuyển
               </h1>
-              <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
-                Lưu nhanh mã giảm giá trực tiếp và mã miễn phí vận chuyển. Bạn có thể{' '}
-                <strong className="text-white">kết hợp đồng thời 01 mã Giảm giá + 01 mã Freeship</strong>{' '}
-                trên cùng một đơn hàng khi thanh toán!
+              <p className="text-sm sm:text-base text-brand-100 leading-relaxed">
+                Lưu hoặc sao chép nhanh mã ưu đãi chính hãng. SmartZone hỗ trợ{' '}
+                <strong className="text-white font-semibold">
+                  áp dụng đồng thời 01 mã Giảm giá đơn hàng + 01 mã Freeship
+                </strong>{' '}
+                trên cùng một đơn thanh toán.
               </p>
             </div>
 
-            {/* Thống kê nhanh */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3 shrink-0">
-              <div className="px-4 py-3 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20">
-                <p className="text-xs text-blue-100">Mã giảm giá ĐT</p>
-                <p className="text-2xl font-black mt-0.5">{giamGiaDon.length}</p>
+            {/* Thống kê thực tế từ API (tách bằng đường mảnh, không card lồng card) */}
+            <div className="flex items-center divide-x divide-white/15 shrink-0 pt-4 lg:pt-0 border-t lg:border-t-0 border-white/15">
+              <div className="pr-6">
+                <p className="text-xs text-brand-200 font-medium">Mã giảm giá</p>
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-white tabular-nums mt-0.5">
+                  {giamGiaDon.length}
+                </p>
               </div>
-              <div className="px-4 py-3 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20">
-                <p className="text-xs text-blue-100">Mã Freeship</p>
-                <p className="text-2xl font-black mt-0.5">{freeShip.length}</p>
+              <div className="px-6">
+                <p className="text-xs text-brand-200 font-medium">Mã Freeship</p>
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-white tabular-nums mt-0.5">
+                  {freeShip.length}
+                </p>
+              </div>
+              <div className="pl-6">
+                <p className="text-xs text-brand-200 font-medium">Đã lưu</p>
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-accent-300 tabular-nums mt-0.5">
+                  {savedCodes.length}
+                </p>
               </div>
             </div>
           </div>
         </section>
 
         {/* ── Thanh Bộ Lọc & Tìm Kiếm Mã ── */}
-        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center gap-2 flex-wrap">
+        <section className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 bg-surface-card p-3.5 sm:p-4 rounded-2xl border border-line">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
             {[
               { id: 'all', label: `Tất cả (${totalCount})`, icon: Gift },
-              { id: 'discount', label: `Giảm giá điện thoại (${giamGiaDon.length})`, icon: Tag },
+              { id: 'discount', label: `Giảm giá đơn (${giamGiaDon.length})`, icon: Tag },
               { id: 'freeship', label: `Freeship (${freeShip.length})`, icon: Truck },
             ].map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
@@ -475,75 +628,83 @@ const VouchersPage = () => {
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                    active
-                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/25'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${active
+                      ? 'bg-brand-700 text-white'
+                      : 'bg-surface-subtle text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                    }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative w-full md:w-72">
+            <Search
+              className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={searchCode}
               onChange={(e) => setSearchCode(e.target.value)}
-              placeholder="Tìm theo mã voucher (VD: SALE10)..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
+              aria-label="Tìm theo mã voucher"
+              placeholder="Tìm mã voucher..."
+              className="w-full h-9 pl-10 pr-9 rounded-xl bg-canvas border border-line-strong text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 transition-colors"
             />
+            {searchCode && (
+              <button
+                type="button"
+                onClick={() => setSearchCode('')}
+                aria-label="Xóa từ khóa tìm mã"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-md text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </section>
 
-        {/* ── Nội Dung Danh Sách Voucher ── */}
+        {/* ── Danh Sách Coupon Ticket ── */}
         {loading ? (
           <VoucherSkeleton />
         ) : error ? (
-          <div className="bg-white rounded-3xl border border-rose-100 p-10 text-center space-y-4 shadow-sm">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center">
-              <AlertCircle className="w-7 h-7" />
+          <div className="bg-surface-card rounded-2xl border border-status-danger-border p-10 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-status-danger-bg text-status-danger flex items-center justify-center">
+              <AlertCircle className="w-6 h-6" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-slate-900">Đã có lỗi xảy ra</h2>
-              <p className="text-sm text-slate-500">{error}</p>
+              <h2 className="font-display text-lg font-bold text-ink">Không thể tải ưu đãi</h2>
+              <p className="text-sm text-ink-muted">{error}</p>
             </div>
             <button
               type="button"
               onClick={fetchAvailableVouchers}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-colors"
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
               <span>Thử lại</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-10">
-            {/* ── KHU VỰC 1: MÃ GIẢM GIÁ ĐIỆN THOẠI ── */}
+          <div key={activeTab} className="space-y-10 animate-tab-panel">
+            {/* ── KHU VỰC 1: MÃ GIẢM GIÁ ĐIỆN THOẠI (% & TIỀN MẶT) ── */}
             {showDiscountSection && (
               <section className="space-y-4" aria-labelledby="section-discount-vouchers">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                      <Tag className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h2
-                        id="section-discount-vouchers"
-                        className="text-lg sm:text-xl font-extrabold text-slate-900"
-                      >
-                        Mã Giảm Giá Điện Thoại
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Giảm trực tiếp trên giá trị đơn hàng điện thoại &amp; phụ kiện
-                      </p>
-                    </div>
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <h2
+                      id="section-discount-vouchers"
+                      className="font-display text-lg sm:text-xl font-extrabold text-ink tracking-tight"
+                    >
+                      Mã Giảm Giá Điện Thoại &amp; Phụ Kiện
+                    </h2>
+                    <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                      Phân loại rõ voucher giảm theo phần trăm (%) và giảm tiền mặt trực tiếp trên đơn hàng
+                    </p>
                   </div>
-                  <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
+                  <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold border border-brand-200 tabular-nums shrink-0">
                     {filteredDiscount.length} mã khả dụng
                   </span>
                 </div>
@@ -555,16 +716,18 @@ const VouchersPage = () => {
                         key={voucher.MaVoucher}
                         voucher={voucher}
                         isCopied={copiedCode === voucher.Code}
+                        isSaved={savedCodes.includes(voucher.Code)}
                         onCopy={handleCopyCode}
+                        onToggleSave={handleToggleSave}
                         onUseNow={handleUseNow}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">
+                  <div className="bg-surface-card rounded-2xl border border-dashed border-line-strong p-8 text-center text-ink-muted text-sm">
                     {normalizedSearch
-                      ? `Không tìm thấy mã giảm giá điện thoại nào khớp với "${searchCode}".`
-                      : 'Hiện chưa có mã giảm giá điện thoại nào đang hoạt động.'}
+                      ? `Không tìm thấy mã giảm giá nào khớp với "${searchCode}".`
+                      : 'Hiện chưa có mã giảm giá đơn hàng nào đang hoạt động.'}
                   </div>
                 )}
               </section>
@@ -573,24 +736,19 @@ const VouchersPage = () => {
             {/* ── KHU VỰC 2: MÃ MIỄN PHÍ VẬN CHUYỂN (FREESHIP) ── */}
             {showFreeShipSection && (
               <section className="space-y-4" aria-labelledby="section-freeship-vouchers">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                      <Truck className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h2
-                        id="section-freeship-vouchers"
-                        className="text-lg sm:text-xl font-extrabold text-slate-900"
-                      >
-                        Mã Miễn Phí Vận Chuyển (Freeship)
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Hỗ trợ phí giao hàng toàn quốc, có thể dùng kèm mã giảm giá điện thoại
-                      </p>
-                    </div>
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <h2
+                      id="section-freeship-vouchers"
+                      className="font-display text-lg sm:text-xl font-extrabold text-ink tracking-tight"
+                    >
+                      Mã Miễn Phí Vận Chuyển (Freeship)
+                    </h2>
+                    <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                      Hỗ trợ phí giao hàng, có thể dùng đồng thời cùng mã giảm giá đơn hàng
+                    </p>
                   </div>
-                  <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-100">
+                  <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-status-success-bg text-status-success-text text-xs font-bold border border-status-success-border tabular-nums shrink-0">
                     {filteredFreeShip.length} mã khả dụng
                   </span>
                 </div>
@@ -602,13 +760,15 @@ const VouchersPage = () => {
                         key={voucher.MaVoucher}
                         voucher={voucher}
                         isCopied={copiedCode === voucher.Code}
+                        isSaved={savedCodes.includes(voucher.Code)}
                         onCopy={handleCopyCode}
+                        onToggleSave={handleToggleSave}
                         onUseNow={handleUseNow}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">
+                  <div className="bg-surface-card rounded-2xl border border-dashed border-line-strong p-8 text-center text-ink-muted text-sm">
                     {normalizedSearch
                       ? `Không tìm thấy mã Freeship nào khớp với "${searchCode}".`
                       : 'Hiện chưa có mã miễn phí vận chuyển nào đang hoạt động.'}
@@ -620,24 +780,26 @@ const VouchersPage = () => {
         )}
 
         {/* ── CTA Cuối Trang ── */}
-        <section className="bg-white rounded-2xl border border-slate-200/80 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
+        <section className="bg-surface-card rounded-2xl border border-line p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-xl bg-accent-50 border border-accent-200 text-accent-600 flex items-center justify-center shrink-0">
+              <Ticket className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Đã săn được mã ưng ý?</h3>
-              <p className="text-xs sm:text-sm text-slate-500">
-                Khám phá các mẫu điện thoại flagship mới nhất và áp dụng mã ngay tại bước thanh toán.
+              <h3 className="font-display text-base font-bold text-ink">
+                Đã chọn được mã ưu đãi phù hợp?
+              </h3>
+              <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                Khám phá điện thoại và phụ kiện tại SmartZone, sau đó áp dụng trực tiếp trong giỏ hàng.
               </p>
             </div>
           </div>
           <Link
             to="/products"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors shrink-0"
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold transition-colors shrink-0 w-full sm:w-auto"
           >
-            <span>Mua sắm ngay</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Khám phá điện thoại</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </section>
       </main>

@@ -1,20 +1,30 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, Sparkles, ArrowRight } from 'lucide-react';
-import ProductCard from '../../components/user/ProductCard';
+import {
+  Heart,
+  ArrowRight,
+  ShoppingCart,
+  Star,
+  Smartphone,
+  Loader2,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useWishlist } from '../../context/WishlistContext';
+import { useCart } from '../../context/CartContext';
 
 /* ─── Skeleton Card ───────────────────────────────────────────────────────── */
 const WishlistSkeleton = () => (
-  <div className="flex flex-col justify-between p-unit-md rounded-xl bg-surface-container-lowest shadow-sm animate-pulse border border-surface-container/50">
-    <div className="flex flex-col">
-      <div className="w-full aspect-square bg-surface-container-low rounded-lg mb-unit-xs" />
-      <div className="h-4 bg-surface-container-low rounded w-3/4 mt-unit-xs" />
-      <div className="h-4 bg-surface-container-low rounded w-1/2 mt-2" />
+  <div className="flex flex-col justify-between rounded-2xl bg-surface-card border border-line overflow-hidden animate-pulse">
+    <div className="w-full aspect-square bg-white border-b border-line-subtle p-4 flex items-center justify-center">
+      <div className="w-3/4 h-3/4 bg-canvas rounded-xl" />
     </div>
-    <div className="mt-unit-xs pt-unit-xs flex items-center justify-between">
-      <div className="h-5 bg-surface-container-low rounded w-1/3" />
-      <div className="w-8 h-8 bg-surface-container-low rounded-lg" />
+    <div className="p-3 sm:p-3.5 space-y-2.5">
+      <div className="h-4 bg-canvas rounded w-5/6" />
+      <div className="h-4 bg-canvas rounded w-1/2" />
+      <div className="h-5 bg-canvas rounded w-2/3 mt-1" />
+      <div className="pt-2.5 border-t border-line-subtle">
+        <div className="h-9 w-full bg-canvas rounded-xl" />
+      </div>
     </div>
   </div>
 );
@@ -23,134 +33,234 @@ const WishlistSkeleton = () => (
 const EmptyWishlist = () => {
   const navigate = useNavigate();
   return (
-    <div className="relative w-full rounded-2xl bg-surface-container-lowest p-unit-xl md:p-unit-3xl shadow-sm flex flex-col items-center text-center overflow-hidden">
-      {/* Ambient gradient glows */}
-      <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#fe2c55]/10 rounded-full blur-3xl pointer-events-none -z-0" />
-      <div className="absolute -bottom-20 right-1/4 w-72 h-72 bg-primary-fixed/20 rounded-full blur-2xl pointer-events-none -z-0" />
-
-      {/* SVG Illustration */}
-      <div className="relative z-10 w-48 h-48 mb-unit-lg flex items-center justify-center select-none">
-        <svg className="w-full h-full" fill="none" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
-          {/* Floor glow */}
-          <ellipse className="text-surface-container-high" cx="90" cy="158" fill="currentColor" rx="62" ry="10" />
-
-          {/* Floating sparkles */}
-          <path className="text-secondary-container animate-pulse" d="M148 32L151.5 42L161.5 45.5L151.5 49L148 59L144.5 49L134.5 45.5L144.5 42L148 32Z" fill="currentColor" />
-          <circle className="text-primary-container" cx="30" cy="48" fill="currentColor" opacity="0.6" r="5" />
-          <circle className="text-tertiary-container" cx="156" cy="110" fill="currentColor" opacity="0.45" r="6" />
-          <circle className="text-secondary" cx="38" cy="118" fill="currentColor" opacity="0.4" r="3" />
-
-          {/* Heart body */}
-          <path
-            className="text-surface-container-low"
-            d="M90 140C90 140 34 108 34 68C34 50.3 48.3 36 66 36C75.2 36 83.4 40.2 89.9 46.8C96.4 40.2 104.8 36 114 36C131.7 36 146 50.3 146 68C146 108 90 140 90 140Z"
-            fill="currentColor"
-          />
-          {/* Heart fill gradient via two overlaid paths */}
-          <path
-            d="M90 133C90 133 40 103 40 68C40 53.7 51.7 42 66 42C74.6 42 82.3 46.2 88.1 52.7L90 54.8L91.9 52.7C97.7 46.2 105.4 42 114 42C128.3 42 140 53.7 140 68C140 103 90 133 90 133Z"
-            fill="#fe2c55"
-            opacity="0.18"
-          />
-
-          {/* Inner heart highlight */}
-          <path
-            d="M90 125C90 125 47 98 47 68C47 57.5 55.5 49 66 49C72.5 49 78.4 52.3 82.7 57.5L90 65.8L97.3 57.5C101.6 52.3 107.5 49 114 49C124.5 49 133 57.5 133 68C133 98 90 125 90 125Z"
-            fill="#fe2c55"
-            opacity="0.09"
-          />
-
-          {/* Center broken / empty badge */}
-          <circle cx="90" cy="82" r="20" fill="white" opacity="0.85" />
-          <circle cx="90" cy="82" r="16" fill="#fe2c55" opacity="0.12" />
-          {/* Plus icon inside */}
-          <line x1="90" y1="75" x2="90" y2="89" stroke="#fe2c55" strokeWidth="2.5" strokeLinecap="round" />
-          <line x1="83" y1="82" x2="97" y2="82" stroke="#fe2c55" strokeWidth="2.5" strokeLinecap="round" />
-
-          {/* Small floating hearts */}
-          <path
-            d="M152 68C152 68 144 63 144 57.5C144 54.5 146.5 52 149.5 52C151 52 152.2 52.8 153 54C153.8 52.8 155 52 156.5 52C159.5 52 162 54.5 162 57.5C162 63 154 68 154 68H152Z"
-            fill="#fe2c55"
-            opacity="0.35"
-          />
-          <path
-            d="M22 80C22 80 16 76.2 16 72.3C16 70 17.8 68 20 68C21.1 68 22.1 68.6 22.7 69.5C23.3 68.6 24.3 68 25.4 68C27.6 68 29.4 70 29.4 72.3C29.4 76.2 23.4 80 23.4 80H22Z"
-            fill="#fe2c55"
-            opacity="0.3"
-          />
-        </svg>
+    <div className="bg-surface-card rounded-2xl border border-line p-10 sm:p-14 text-center shadow-card">
+      <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-700 border border-brand-200 flex items-center justify-center mx-auto mb-4">
+        <Heart className="w-7 h-7" aria-hidden="true" />
       </div>
 
-      {/* Text content */}
-      <h2 className="relative z-10 font-headline-md md:font-headline-lg text-headline-md md:text-headline-lg text-on-surface font-extrabold tracking-tight mb-unit-xs">
-        Danh sách yêu thích của bạn đang trống
+      <h2 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
+        Danh sách yêu thích đang trống
       </h2>
-      <p className="relative z-10 font-body-lg text-body-lg text-on-surface-variant max-w-lg mx-auto mb-unit-xl">
-        Nhấn vào icon&nbsp;
-        <Heart className="inline-block w-4 h-4 text-[#fe2c55] fill-[#fe2c55] align-middle" />
-        &nbsp;trên bất kỳ sản phẩm nào để lưu vào danh sách yêu thích và mua sắm tiện lợi hơn!
+      <p className="text-sm text-ink-secondary max-w-md mx-auto mt-1.5 mb-6 leading-relaxed">
+        Nhấn vào biểu tượng trái tim trên sản phẩm bạn quan tâm để lưu lại, so sánh giá và đặt mua nhanh bất cứ lúc nào.
       </p>
 
-      <div className="relative z-10 flex items-center justify-center w-full max-w-md">
-        <button
-          type="button"
-          onClick={() => navigate('/products')}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-unit-xs px-unit-xl py-unit-sm bg-[#fe2c55] hover:bg-[#d4234a] text-white rounded-xl font-body-md text-body-md font-bold shadow-md shadow-[#fe2c55]/25 hover:shadow-lg transition-all duration-200 active:scale-[0.98]"
-        >
-          <Sparkles className="w-5 h-5" />
-          <span>Khám phá sản phẩm ngay</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => navigate('/products')}
+        className="inline-flex items-center justify-center gap-2 h-11 px-6 bg-brand-700 hover:bg-brand-800 active:scale-[0.99] text-white rounded-xl text-sm font-semibold shadow-sm transition-all duration-300 ease-smooth cursor-pointer"
+      >
+        <span>Khám phá sản phẩm</span>
+        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+      </button>
     </div>
   );
 };
 
 /* ─── WishlistPage ────────────────────────────────────────────────────────── */
 /**
- * WishlistPage — Content-only component.
- * Navbar, Footer, Breadcrumb và Layout container được quản lý bởi AccountLayout.
+ * WishlistPage — Trang Sản phẩm yêu thích tích hợp trong AccountLayout.
+ * Giữ nguyên 100% WishlistContext (wishlistItems, toggleWishlist) & CartContext (addToCart).
  */
 const WishlistPage = () => {
-  const { wishlistItems, loading } = useWishlist();
+  const navigate = useNavigate();
+  const { wishlistItems, toggleWishlist, loading } = useWishlist();
+  const { addToCart } = useCart();
+  const [addingId, setAddingId] = useState(null);
+
   const count = wishlistItems.length;
 
-  return (
-    <div className="flex flex-col gap-unit-lg">
+  const formatVND = (price) =>
+    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
-      {/* ── Tiêu đề chính + Badge số lượng ── */}
-      <div className="flex items-center gap-unit-xs">
-        <h1 className="font-headline-sm text-headline-sm font-extrabold text-on-surface leading-tight">
-          Sản phẩm yêu thích của tôi
-        </h1>
+  const handleRemoveWishlist = (e, item) => {
+    e.stopPropagation();
+    toggleWishlist(item);
+  };
+
+  const handleQuickAddToCart = async (e, item) => {
+    e.stopPropagation();
+    const productId = item.MaSanPham ?? item.id ?? item.product_id;
+    const isOutOfStock = item.TonKho !== undefined && Number(item.TonKho) <= 0;
+    if (!productId || isOutOfStock || addingId) return;
+
+    try {
+      setAddingId(productId);
+      const res = await addToCart(
+        productId,
+        1,
+        item.DungLuong || null,
+        item.MauSac || null
+      );
+      if (res?.success) {
+        toast.success('Đã thêm sản phẩm vào giỏ hàng!');
+      } else {
+        toast.error(res?.message || 'Không thể thêm vào giỏ hàng.');
+      }
+    } catch {
+      toast.error('Có lỗi xảy ra khi thêm vào giỏ hàng.');
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* ── Header trang ── */}
+      <div className="bg-surface-card rounded-2xl border border-line p-5 sm:p-6 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center flex-wrap gap-2.5">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink tracking-tight">
+              Sản phẩm yêu thích
+            </h1>
+            {!loading && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-canvas text-ink-secondary border border-line text-xs font-semibold tabular-nums">
+                {count} sản phẩm
+              </span>
+            )}
+          </div>
+          <p className="text-sm text-ink-secondary mt-1">
+            Lưu trữ các thiết bị bạn quan tâm để xem nhanh thông số hoặc thêm vào giỏ hàng.
+          </p>
+        </div>
+
         {!loading && count > 0 && (
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#fe2c55]/10 text-[#fe2c55] font-body-sm text-body-sm font-bold">
-            {count}
-          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/products')}
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl border border-line bg-surface-card hover:border-brand-300 hover:text-brand-700 hover:bg-brand-50/50 text-ink-secondary text-sm font-semibold transition-all duration-300 ease-smooth cursor-pointer shrink-0 w-full sm:w-auto whitespace-nowrap"
+          >
+            <span>Xem thêm sản phẩm</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
         )}
       </div>
 
       {/* ── Danh sách sản phẩm ── */}
       {loading ? (
-        /* Loading skeleton */
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-unit-md">
-          {Array.from({ length: 6 }).map((_, i) => (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
             <WishlistSkeleton key={i} />
           ))}
         </div>
       ) : count === 0 ? (
-        /* Empty state */
         <EmptyWishlist />
       ) : (
-        /* Grid hiển thị sản phẩm sử dụng ProductCard */
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-unit-md">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
           {wishlistItems.map((item) => {
-            const key = item.MaSanPham ?? item.id ?? item.product_id;
+            const productId = item.MaSanPham ?? item.id ?? item.product_id;
+            const isOutOfStock = item.TonKho !== undefined && Number(item.TonKho) <= 0;
+            const isAdding = addingId === productId;
+            const avgRating = Number(item.diemTrungBinh ?? item.avgRating ?? 0);
+            const currentPrice = Number(item.Gia) || 0;
+            const originalPrice = Number(item.GiaGoc ?? item.GiaNiemYet ?? 0);
+            const computedDiscount =
+              Number(item.PhanTramGiam) > 0
+                ? Math.round(Number(item.PhanTramGiam))
+                : originalPrice > currentPrice && currentPrice > 0
+                  ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100)
+                  : 0;
+
             return (
-              <ProductCard
-                key={key}
-                product={item}
-              />
+              <article
+                key={productId}
+                onClick={() => navigate(`/products/${productId}`)}
+                className="group flex flex-col justify-between rounded-2xl bg-surface-card border border-line hover:border-brand-300 hover:-translate-y-1 hover:shadow-card-hover transition-all duration-300 ease-smooth overflow-hidden cursor-pointer"
+              >
+                {/* 1. Khung ảnh nền trắng tinh — không lớp phủ xám, không badge Chính hãng */}
+                <div className="relative w-full aspect-square bg-white flex items-center justify-center p-3 sm:p-4 border-b border-line-subtle overflow-hidden">
+                  {computedDiscount > 0 && (
+                    <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center px-2 py-0.5 rounded-lg bg-accent-600 text-white text-[11px] font-bold tabular-nums">
+                      -{computedDiscount}%
+                    </span>
+                  )}
+
+                  {isOutOfStock && (
+                    <span className="absolute bottom-2.5 left-2.5 z-10 inline-flex items-center px-2 py-0.5 rounded-lg bg-status-danger-bg text-status-danger-text border border-status-danger-border text-[11px] font-bold">
+                      Hết hàng
+                    </span>
+                  )}
+
+                  {/* Nút bỏ yêu thích */}
+                  <button
+                    type="button"
+                    onClick={(e) => handleRemoveWishlist(e, item)}
+                    aria-label={`Bỏ yêu thích ${item.TenSanPham}`}
+                    title="Bỏ khỏi danh sách yêu thích"
+                    className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white border border-line text-status-danger hover:bg-status-danger-bg hover:border-status-danger-border flex items-center justify-center transition-all duration-200 cursor-pointer shadow-xs"
+                  >
+                    <Heart className="w-4 h-4 fill-current" aria-hidden="true" />
+                  </button>
+
+                  {item.Anh ? (
+                    <img
+                      src={item.Anh}
+                      alt={item.TenSanPham}
+                      loading="lazy"
+                      className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500 ease-smooth"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src =
+                          'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
+                      }}
+                    />
+                  ) : (
+                    <Smartphone className="w-10 h-10 text-line-strong" aria-hidden="true" />
+                  )}
+                </div>
+
+                {/* 2. Thông tin & Hành động */}
+                <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between gap-2.5">
+                  <div>
+                    <h2
+                      className="font-display text-[13px] sm:text-sm font-bold text-ink group-hover:text-brand-700 transition-colors duration-200 line-clamp-2 leading-snug min-h-[2.35rem]"
+                      title={item.TenSanPham}
+                    >
+                      {item.TenSanPham}
+                    </h2>
+
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                      <span className="font-display text-sm sm:text-base font-extrabold text-accent-600 tabular-nums tracking-tight">
+                        {formatVND(currentPrice)}
+                      </span>
+                      {originalPrice > currentPrice && (
+                        <span className="text-[11px] font-medium text-ink-subtle line-through tabular-nums">
+                          {formatVND(originalPrice)}
+                        </span>
+                      )}
+                    </div>
+
+                    {avgRating > 0 && (
+                      <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary">
+                        <Star
+                          className="w-3.5 h-3.5 text-status-warning fill-status-warning shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="tabular-nums">{avgRating.toFixed(1)}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Nút Thêm nhanh vào giỏ hàng */}
+                  <div className="pt-2.5 border-t border-line-subtle">
+                    <button
+                      type="button"
+                      onClick={(e) => handleQuickAddToCart(e, item)}
+                      disabled={isOutOfStock || isAdding}
+                      className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-all duration-200 cursor-pointer disabled:bg-canvas disabled:text-ink-muted disabled:border disabled:border-line disabled:cursor-not-allowed whitespace-nowrap"
+                    >
+                      {isAdding ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ShoppingCart className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="truncate">
+                        {isOutOfStock ? 'Hết hàng' : isAdding ? 'Đang thêm...' : 'Thêm vào giỏ'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </article>
             );
           })}
         </div>

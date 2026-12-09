@@ -9,7 +9,6 @@ import {
   ChevronRight,
 } from 'lucide-react';
 
-/* ─── Navigation Items ──────────────────────────────────────────────────────── */
 const NAV_ITEMS = [
   {
     to: '/user/profile',
@@ -33,7 +32,6 @@ const NAV_ITEMS = [
   },
 ];
 
-/* ─── Avatar Fallback Helper ─────────────────────────────────────────────────── */
 const getInitials = (name = '') =>
   name
     .trim()
@@ -43,7 +41,6 @@ const getInitials = (name = '') =>
     .join('')
     .toUpperCase() || '?';
 
-/* ─── AccountSidebar Component ──────────────────────────────────────────────── */
 const AccountSidebar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -58,40 +55,40 @@ const AccountSidebar = () => {
   const displayName = user?.HoTen || user?.TaiKhoan || 'Khách hàng';
 
   return (
-    <aside className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-      {/* ── User Profile Header ── */}
-      <div className="p-5 border-b border-slate-100 flex items-center gap-3.5 bg-gradient-to-r from-blue-50/50 via-slate-50/30 to-transparent">
+    <aside className="w-full bg-surface-card rounded-2xl border border-line overflow-hidden">
+      {/* User Profile Header */}
+      <div className="p-4 sm:p-5 border-b border-line-subtle flex items-center gap-3.5 bg-canvas/60">
         <div className="relative shrink-0">
           {user?.AnhDaiDien ? (
             <img
               src={user.AnhDaiDien}
               alt={displayName}
               referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-full object-cover ring-2 ring-blue-100 shadow-sm"
+              className="w-11 h-11 rounded-full object-cover ring-2 ring-brand-100"
             />
           ) : (
-            <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-base shadow-sm shadow-blue-500/20">
+            <div className="w-11 h-11 rounded-full bg-brand-700 text-white font-bold flex items-center justify-center text-sm">
               {initials}
             </div>
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-slate-800 truncate" title={displayName}>
+          <h3 className="font-display text-sm font-bold text-ink truncate" title={displayName}>
             {displayName}
           </h3>
-          <p className="text-xs text-slate-500 truncate mt-0.5">
+          <p className="text-xs text-ink-muted truncate mt-0.5">
             {user?.Email || 'customer@smartzone.vn'}
           </p>
           {user?.SoDienThoai && (
-            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+            <p className="text-[11px] text-ink-subtle truncate mt-0.5 tabular-nums">
               {user.SoDienThoai}
             </p>
           )}
         </div>
       </div>
 
-      {/* ── Navigation Menu ── */}
-      <nav className="p-3 space-y-1">
+      {/* Navigation Menu */}
+      <nav className="p-3 space-y-1" aria-label="Điều hướng tài khoản">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
           const isActive =
             location.pathname === to ||
@@ -101,50 +98,39 @@ const AccountSidebar = () => {
             <Link
               key={to}
               to={to}
-              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-all duration-150 ${
+              className={`flex items-center justify-between px-3.5 min-h-[42px] rounded-xl text-sm transition-colors ${
                 isActive
-                  ? 'bg-blue-600 text-white font-semibold shadow-sm shadow-blue-600/20'
-                  : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50/60 font-medium'
+                  ? 'bg-brand-700 text-white font-semibold'
+                  : 'text-ink-secondary hover:text-brand-700 hover:bg-surface-subtle font-medium'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Icon
-                  size={18}
-                  strokeWidth={2}
-                  className={`shrink-0 transition-colors ${
-                    isActive ? 'text-white' : 'text-slate-400'
+                  className={`w-[18px] h-[18px] shrink-0 ${
+                    isActive ? 'text-white' : 'text-ink-subtle'
                   }`}
+                  aria-hidden="true"
                 />
                 <span className="truncate">{label}</span>
               </div>
               <ChevronRight
-                size={16}
-                className={`shrink-0 transition-all ${
-                  isActive
-                    ? 'text-white/90'
-                    : 'text-slate-400'
-                }`}
+                className={`w-4 h-4 shrink-0 ${isActive ? 'text-white/90' : 'text-ink-subtle'}`}
+                aria-hidden="true"
               />
             </Link>
           );
         })}
       </nav>
 
-      {/* ── Logout Button ── */}
-      <div className="p-3 border-t border-slate-100">
+      {/* Logout Button */}
+      <div className="p-3 border-t border-line-subtle">
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors group cursor-pointer"
+          className="w-full flex items-center gap-3 px-3.5 min-h-[42px] rounded-xl text-sm font-semibold text-status-danger-text hover:bg-status-danger-bg transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <LogOut
-              size={18}
-              strokeWidth={2}
-              className="shrink-0 text-rose-500 group-hover:text-rose-600"
-            />
-            <span className="truncate">Đăng xuất</span>
-          </div>
+          <LogOut className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+          <span className="truncate">Đăng xuất</span>
         </button>
       </div>
     </aside>

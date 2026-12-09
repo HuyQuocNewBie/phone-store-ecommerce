@@ -1,6 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import {
+  Home,
+  ChevronRight,
+  ChevronDown,
+  X,
+  Plus,
+  Check,
+  Search,
+  Zap,
+  ShoppingCart,
+  Loader2,
+  Scale,
+} from 'lucide-react';
 import Navbar from '../../components/user/Navbar';
 import Footer from '../../components/user/Footer';
 import api from '../../services/api';
@@ -10,9 +24,12 @@ import { useAuth } from '../../context/AuthContext';
 
 const HIGHLIGHTS_CONFIG = [
   { label: 'Kích thước màn hình', searchKeys: ['kích thước màn hình', 'màn hình', 'kích thước'] },
-  { label: 'Camera', searchKeys: ['resolution', 'camera sau', 'camera trước', 'độ phân giải camera', 'camera'] },
+  {
+    label: 'Camera',
+    searchKeys: ['resolution', 'camera sau', 'camera trước', 'độ phân giải camera', 'camera'],
+  },
   { label: 'RAM', searchKeys: ['ram', 'dung lượng ram'] },
-  { label: 'Kết nối NFC', searchKeys: ['kết nối khác', 'kết nối nfc', 'nfc'] }
+  { label: 'Kết nối NFC', searchKeys: ['kết nối khác', 'kết nối nfc', 'nfc'] },
 ];
 
 const ComparePage = () => {
@@ -26,44 +43,49 @@ const ComparePage = () => {
   const [specs, setSpecs] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Tab & Filters
   const [activeTab, setActiveTab] = useState('highlight');
   const [diffOnly, setDiffOnly] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const [isSticky, setIsSticky] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsSticky(window.scrollY > 380);
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
   const [allProducts, setAllProducts] = useState([]);
   const [selectedModalProducts, setSelectedModalProducts] = useState([]);
   const [loadingAllProducts, setLoadingAllProducts] = useState(false);
 
+  const stickySentinelRef = useRef(null);
+  const stickyBarRef = useRef(null);
   const highlightSectionRef = useRef(null);
   const detailSectionRef = useRef(null);
 
+  useEffect(() => {
+    const handleScroll = () => {
+      const stickyOffset = window.innerWidth >= 768 ? 106 : 114;
+      if (stickySentinelRef.current) {
+        const rect = stickySentinelRef.current.getBoundingClientRect();
+        setIsSticky(rect.top <= stickyOffset);
+      } else {
+        setIsSticky(window.scrollY > 310);
+      }
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, [products.length]);
+
   const idsStr = searchParams.get('ids') || '';
 
-  // Initial Sync: If URL has no ids, but localStorage has items, redirect to ?ids=...
   useEffect(() => {
-    if (!idsStr) {
-      if (compareItems.length > 0) {
-        const ids = compareItems.map((i) => i.id).join(',');
-        setSearchParams({ ids }, { replace: true });
-        return;
-      }
+    if (!idsStr && compareItems.length > 0) {
+      const ids = compareItems.map((i) => i.id).join(',');
+      setSearchParams({ ids }, { replace: true });
     }
   }, [idsStr, compareItems, setSearchParams]);
 
-  // Fetch comparison data when URL ids change
   useEffect(() => {
     let isMounted = true;
     const fetchCompareData = async () => {
@@ -91,7 +113,6 @@ const ComparePage = () => {
           setProducts(fetchedProducts);
           setSpecs(fetchedSpecs);
 
-          // Sync localStorage and context with fetched products
           const syncedLocal = fetchedProducts.map((p) => ({
             id: p.MaSanPham,
             name: p.TenSanPham,
@@ -114,7 +135,6 @@ const ComparePage = () => {
     };
   }, [idsStr, syncCompare]);
 
-  // Load all products for the Compare Select Modal
   const loadAllProducts = async () => {
     if (allProducts.length > 0) return;
     setLoadingAllProducts(true);
@@ -141,6 +161,15 @@ const ComparePage = () => {
     setIsModalOpen(false);
     document.body.style.overflow = '';
   };
+
+  useEffect(() => {
+    if (!isModalOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') closeCompareSelectModal();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isModalOpen]);
 
   const removeCompareItem = (id) => {
     const numericId = Number(id);
@@ -194,7 +223,6 @@ const ComparePage = () => {
     }
   };
 
-  // Structured Specs Data: specsData[pid][nhom][key] = val
   const { specsData, allGroups } = useMemo(() => {
     const data = {};
     const groups = {};
@@ -218,7 +246,6 @@ const ComparePage = () => {
     return { specsData: data, allGroups: groups };
   }, [specs]);
 
-  // Helper to extract spec value for a product
   const getHighlightVal = (product, searchKeys) => {
     const pid = product.MaSanPham;
     const pSpecs = specsData[pid];
@@ -240,7 +267,6 @@ const ComparePage = () => {
   const formatVND = (price) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price || 0);
 
-  // Accordion toggle
   const toggleGroup = (nhom) => {
     setCollapsedGroups((prev) => ({
       ...prev,
@@ -250,12 +276,29 @@ const ComparePage = () => {
 
   const scrollToSection = (sectionRef, tabName) => {
     setActiveTab(tabName);
-    if (sectionRef.current) {
-      sectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!sectionRef.current) return;
+
+    const stickyTop = window.innerWidth >= 768 ? 106 : 114;
+
+    if (tabName === 'highlight' && stickySentinelRef.current) {
+      const sentinelTop = stickySentinelRef.current.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({
+        top: Math.max(0, sentinelTop - stickyTop - 8),
+        behavior: 'smooth',
+      });
+      return;
     }
+
+    const barHeight = stickyBarRef.current ? stickyBarRef.current.offsetHeight : 60;
+    const sectionTop = sectionRef.current.getBoundingClientRect().top + window.scrollY;
+    const targetTop = Math.max(0, sectionTop - stickyTop - barHeight - 12);
+
+    window.scrollTo({
+      top: targetTop,
+      behavior: 'smooth',
+    });
   };
 
-  // Modal Helpers
   const toggleSelectModalProduct = (prod) => {
     const existsIndex = selectedModalProducts.findIndex((p) => p.MaSanPham === prod.MaSanPham);
     if (existsIndex > -1) {
@@ -293,709 +336,607 @@ const ComparePage = () => {
 
   const filteredModalProducts = useMemo(() => {
     const query = modalSearch.trim().toLowerCase();
-    if (!query) {
-      return allProducts;
-    }
+    if (!query) return allProducts;
     return allProducts.filter((p) => p.TenSanPham.toLowerCase().includes(query));
   }, [allProducts, modalSearch]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
       <Navbar />
 
-      <main className="w-full pt-4 sm:pt-6 bg-surface min-h-screen flex-1">
-        <div className="flex flex-col w-full">
-          {/* ── Breadcrumb: Trang chủ > So sánh sản phẩm ── */}
-          <div className="max-w-container-max mx-auto w-full px-gutter-desktop pb-unit-sm">
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-unit-2xs text-on-surface-variant font-body-sm text-body-sm"
+      <main className="w-full flex-1">
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5 pb-14 space-y-6">
+          {/* ── Breadcrumb ── */}
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-ink-muted">
+            <Link
+              to="/"
+              className="hover:text-brand-700 transition-colors inline-flex items-center gap-1 font-medium"
             >
-              <Link
-                to="/"
-                className="hover:text-primary transition-colors flex items-center gap-unit-2xs"
-              >
-                <span className="material-symbols-outlined text-base leading-none">home</span>
-                Trang chủ
-              </Link>
-              <span className="material-symbols-outlined text-xs text-outline leading-none">
-                chevron_right
-              </span>
-              <span className="text-on-surface font-semibold">So sánh sản phẩm</span>
-            </nav>
-          </div>
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Trang chủ</span>
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+            <span className="text-ink font-semibold">So sánh sản phẩm</span>
+          </nav>
 
-          <div className="max-w-container-max mx-auto w-full px-gutter-desktop pb-8 text-sm">
-            {/* Title */}
-            <div className="text-center font-semibold text-2xl sm:text-[28px] text-on-surface py-4">
+          {/* ── Page Header ── */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
               So sánh sản phẩm
-            </div>
-
-            {/* 3 Product Slots Container */}
-            <div className="grid grid-cols-1 md:grid-cols-3 w-full pb-6">
-          {[0, 1, 2].map((i) => {
-            const p = products[i];
-            const isFirst = i === 0;
-            const isLast = i === 2;
-
-            const radiusStyle = isFirst
-              ? 'rounded-t-xl md:rounded-tr-none md:rounded-l-xl'
-              : isLast
-              ? 'rounded-b-xl md:rounded-bl-none md:rounded-r-xl'
-              : 'rounded-none';
-
-            if (p) {
-              return (
-                <div
-                  key={p.MaSanPham}
-                  className={`bg-white border border-gray-200 ${radiusStyle} flex flex-row items-center justify-start p-4 relative gap-3 min-h-[162px] shadow-sm`}
-                >
-                  {/* Close button */}
-                  <button
-                    type="button"
-                    onClick={() => removeCompareItem(p.MaSanPham)}
-                    className="absolute top-3 right-3 p-1 text-gray-400 hover:text-red-500 transition-colors"
-                    title="Xóa khỏi so sánh"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="currentColor"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path d="M14 1.41L12.59 0L7 5.59L1.41 0L0 1.41L5.59 7L0 12.59L1.41 14L7 8.41L12.59 14L14 12.59L8.41 7L14 1.41Z" />
-                    </svg>
-                  </button>
-
-                  {/* Thumbnail */}
-                  <div className="w-36 h-36 shrink-0 flex items-center justify-center p-2 bg-slate-50/50 rounded-lg">
-                    <img
-                      src={p.Anh || '/assets/images/placeholder.jpg'}
-                      alt={p.TenSanPham}
-                      className="max-w-full max-h-full object-contain"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src =
-                          'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
-                      }}
-                    />
-                  </div>
-
-                  {/* Details */}
-                  <div className="flex flex-col flex-1 gap-2.5 min-w-0 pr-4">
-                    <Link
-                      to={`/products/${p.MaSanPham}`}
-                      className="line-clamp-2 text-[#090d14] font-medium text-sm hover:text-blue-600 transition-colors"
-                      title={p.TenSanPham}
-                    >
-                      {p.TenSanPham}
-                    </Link>
-                    <div className="text-[#dc2626] font-semibold text-sm">
-                      {formatVND(p.Gia)}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleAddToCart(p)}
-                      className="bg-[#dc2626] hover:bg-red-700 active:scale-95 text-white font-medium text-xs px-3 h-8 rounded-lg flex items-center justify-center transition-all w-max shadow-sm"
-                    >
-                      Mua ngay
-                    </button>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={`empty-slot-${i}`}
-                onClick={openCompareSelectModal}
-                className={`bg-white border border-gray-200 ${radiusStyle} flex flex-col items-center justify-center p-4 cursor-pointer min-h-[162px] hover:bg-gray-50 transition-colors shadow-sm`}
-              >
-                <div className="border border-dashed border-gray-300 rounded-xl w-24 h-24 flex items-center justify-center text-gray-400 group-hover:border-blue-400">
-                  <svg
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                </div>
-                <p className="text-[#1250dc] font-medium mt-3">Chọn sản phẩm so sánh</p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Empty state or Spec Comparisons */}
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="w-9 h-9 border-4 border-red-600 border-t-transparent rounded-full animate-spin mb-4" />
-            <p className="text-gray-500 text-sm font-medium">Đang tải dữ liệu so sánh...</p>
-          </div>
-        ) : products.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <img
-              src="/assets/images/empty_compare.png"
-              alt="Empty Compare"
-              className="w-48 h-auto object-contain"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = '/assets/empty-cart.png';
-              }}
-            />
-            <p className="text-[#090d14] font-medium text-base mt-5 text-center">
-              Chưa có sản phẩm nào để so sánh
-            </p>
-          </div>
-        ) : Object.keys(allGroups).length === 0 ? (
-          <div className="p-8 text-center text-gray-500 bg-white border border-gray-100 rounded-xl mt-4">
-            Chưa có thông số kỹ thuật chi tiết cho các sản phẩm này.
-          </div>
-        ) : (
-          <>
-            {/* Tab Menu & Sticky Product Header */}
-            <div
-              className={`sticky top-20 z-30 bg-white/95 backdrop-blur-md rounded-xl flex flex-col p-2 sm:px-4 mb-6 border border-gray-200 shadow-md transition-all duration-300`}
+            </h1>
+            <button
+              type="button"
+              onClick={openCompareSelectModal}
+              className="inline-flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors cursor-pointer self-start sm:self-auto"
             >
-              <div className="flex flex-wrap items-center justify-between w-full">
-                <div className="flex">
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(highlightSectionRef, 'highlight')}
-                    className={`flex justify-center px-4 py-2.5 font-semibold cursor-pointer border-b-2 transition-all ${
-                      activeTab === 'highlight'
-                        ? 'text-[#dc2626] border-[#dc2626]'
-                        : 'text-gray-500 border-transparent hover:text-slate-800'
-                    }`}
-                  >
-                    Thông số nổi bật
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(detailSectionRef, 'detail')}
-                    className={`flex justify-center px-4 py-2.5 font-medium cursor-pointer border-b-2 transition-all ${
-                      activeTab === 'detail'
-                        ? 'text-[#dc2626] border-[#dc2626]'
-                        : 'text-gray-500 border-transparent hover:text-slate-800'
-                    }`}
-                  >
-                    Thông tin chi tiết
-                  </button>
-                </div>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Chọn thiết bị so sánh</span>
+            </button>
+          </div>
 
-                <label className="flex items-center gap-2 text-[#090d14] font-medium cursor-pointer select-none py-1.5 px-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={diffOnly}
-                    onChange={(e) => setDiffOnly(e.target.checked)}
-                    className="w-4 h-4 accent-[#dc2626] cursor-pointer rounded"
-                  />
-                  Chỉ xem điểm khác biệt
-                </label>
-              </div>
+          {/* ── 3 Product Slots Container ── */}
+          <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-line-subtle">
+              {[0, 1, 2].map((i) => {
+                const p = products[i];
 
-              {/* Sticky Mini Products Bar when scrolling down */}
-              {isSticky && products.length > 0 && (
-                <div className="hidden sm:flex flex-row w-full pt-2 mt-2 border-t border-gray-100 items-center animate-fade-in">
-                  <div className="w-1/4 pr-4 font-semibold text-xs text-gray-400 uppercase tracking-wider flex items-center shrink-0">
-                    Sản phẩm
-                  </div>
-                  <div className="w-3/4 flex flex-row gap-3">
-                    {products.map((p) => (
-                      <div key={p.MaSanPham} className="flex-1 flex items-center gap-2 min-w-0">
+                if (p) {
+                  return (
+                    <div
+                      key={p.MaSanPham}
+                      className="bg-surface-card flex items-center p-4 sm:p-5 relative gap-4 min-h-[164px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => removeCompareItem(p.MaSanPham)}
+                        className="absolute top-3 right-3 w-7 h-7 rounded-lg text-ink-subtle hover:text-status-danger-text hover:bg-status-danger-bg flex items-center justify-center transition-colors cursor-pointer"
+                        title="Xóa khỏi so sánh"
+                        aria-label={`Xóa ${p.TenSanPham} khỏi so sánh`}
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 flex items-center justify-center p-2 bg-white rounded-xl border border-line-subtle">
                         <img
                           src={p.Anh || '/assets/images/placeholder.jpg'}
                           alt={p.TenSanPham}
-                          className="w-7 h-7 object-contain rounded bg-slate-50 shrink-0 border border-gray-100"
+                          className="max-w-full max-h-full object-contain"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src =
+                              'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=500&auto=format&fit=crop&q=80';
+                          }}
                         />
-                        <span className="text-xs font-semibold text-[#090d14] truncate">
-                          {p.TenSanPham}
-                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+
+                      <div className="flex flex-col flex-1 gap-2 min-w-0 pr-5">
+                        <Link
+                          to={`/products/${p.MaSanPham}`}
+                          className="font-display line-clamp-2 text-ink font-bold text-sm hover:text-brand-700 transition-colors leading-snug"
+                          title={p.TenSanPham}
+                        >
+                          {p.TenSanPham}
+                        </Link>
+                        <div className="font-display text-accent-600 font-extrabold text-base tabular-nums">
+                          {formatVND(p.Gia)}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAddToCart(p)}
+                          className="inline-flex items-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs px-3 h-8 rounded-lg transition-colors w-max cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Thêm vào giỏ</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={`empty-slot-${i}`}
+                    type="button"
+                    onClick={openCompareSelectModal}
+                    className="bg-surface-card hover:bg-canvas flex flex-col items-center justify-center p-5 cursor-pointer min-h-[164px] transition-colors group"
+                  >
+                    <div className="border-2 border-dashed border-line-strong group-hover:border-brand-500 rounded-2xl w-16 h-16 flex items-center justify-center text-ink-subtle group-hover:text-brand-700 transition-colors">
+                      <Plus className="w-6 h-6" aria-hidden="true" />
+                    </div>
+                    <p className="text-brand-700 font-semibold text-xs mt-3">
+                      Chọn sản phẩm so sánh
+                    </p>
+                  </button>
+                );
+              })}
             </div>
+          </div>
 
-            {/* 1. Highlight Section */}
-            <div
-              ref={highlightSectionRef}
-              id="highlight-section"
-              className="bg-white border-[1.5px] border-[#ef4444] rounded-xl flex flex-col text-sm mb-6 pb-4 shadow-[0_4px_12px_-2px_rgba(239,68,68,0.15)] scroll-mt-20 overflow-hidden"
-            >
-              {/* Header Banner */}
-              <div className="flex items-center gap-2 px-4 py-3 bg-[#dc2626] text-white border-b-[1.5px] border-[#ef4444]">
-                <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                <span className="font-semibold text-xl sm:text-2xl text-white">
-                  Thông số nổi bật
-                </span>
-              </div>
+          {/* ── Comparison Content ── */}
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center bg-surface-card border border-line rounded-2xl">
+              <Loader2 className="w-8 h-8 text-brand-700 animate-spin mb-3" aria-hidden="true" />
+              <p className="text-ink-muted text-sm font-medium">Đang tải dữ liệu so sánh...</p>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-14 px-4 text-center bg-surface-card border border-line rounded-2xl">
+              <img
+                src="/assets/images/empty_compare.png"
+                alt="Chưa có sản phẩm so sánh"
+                className="w-40 h-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/assets/empty-cart.png';
+                }}
+              />
+              <h2 className="font-display text-base font-bold text-ink mt-4">
+                Chưa có sản phẩm nào để so sánh
+              </h2>
+              <p className="text-xs text-ink-muted mt-1 max-w-sm">
+                Chọn ít nhất 2 mẫu điện thoại để xem bảng đối chiếu thông số chi tiết.
+              </p>
+              <button
+                type="button"
+                onClick={openCompareSelectModal}
+                className="mt-4 inline-flex items-center gap-1.5 px-5 h-10 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Scale className="w-4 h-4" aria-hidden="true" />
+                <span>Bắt đầu chọn sản phẩm</span>
+              </button>
+            </div>
+          ) : Object.keys(allGroups).length === 0 ? (
+            <div className="p-8 text-center text-ink-muted bg-surface-card border border-line rounded-2xl text-sm">
+              Chưa có thông số kỹ thuật chi tiết cho các sản phẩm này.
+            </div>
+          ) : (
+            <>
+              {/* Sentinel đo vị trí bắt đầu sticky khớp chiều cao Navbar */}
+              <div ref={stickySentinelRef} aria-hidden="true" className="h-px w-full -mb-6 pointer-events-none" />
 
-              {/* Rows */}
-              <div className="overflow-x-auto p-4 scrollbar-thin">
-                <div
-                  className={`flex flex-col gap-2 ${
-                    products.length > 2 ? 'min-w-[580px] md:min-w-0' : 'min-w-[440px] md:min-w-0'
-                  }`}
-                >
-                  {/* Mobile Product Header for Matrix */}
-                  <div className="flex md:hidden flex-row w-full pb-2 mb-2 border-b border-gray-200">
-                    <div className="w-1/4 shrink-0 pr-4 font-semibold text-xs text-gray-400 uppercase tracking-wider">
-                      Sản phẩm
+              {/* Sticky Tab Menu & Diff Toggle (căn dưới Navbar 98px/106px) */}
+              <div
+                ref={stickyBarRef}
+                className={`sticky top-[114px] md:top-[106px] z-30 bg-surface-card rounded-2xl px-4 py-2.5 transition-shadow duration-300 ease-smooth ${
+                  isSticky
+                    ? 'border border-line-strong shadow-card'
+                    : 'border border-line shadow-2xs'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection(highlightSectionRef, 'highlight')}
+                      className={`px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer border-b-2 transition-colors ${
+                        activeTab === 'highlight'
+                          ? 'text-brand-700 border-brand-700'
+                          : 'text-ink-muted border-transparent hover:text-ink'
+                      }`}
+                    >
+                      Thông số nổi bật
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection(detailSectionRef, 'detail')}
+                      className={`px-3.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer border-b-2 transition-colors ${
+                        activeTab === 'detail'
+                          ? 'text-brand-700 border-brand-700'
+                          : 'text-ink-muted border-transparent hover:text-ink'
+                      }`}
+                    >
+                      Thông tin chi tiết
+                    </button>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-ink font-semibold cursor-pointer select-none py-1.5 px-2.5 rounded-xl hover:bg-canvas text-xs sm:text-sm">
+                    <input
+                      type="checkbox"
+                      checked={diffOnly}
+                      onChange={(e) => setDiffOnly(e.target.checked)}
+                      className="w-4 h-4 accent-brand-700 cursor-pointer rounded"
+                    />
+                    <span>Chỉ xem điểm khác biệt</span>
+                  </label>
+                </div>
+
+                {isSticky && products.length > 0 && (
+                  <div className="hidden sm:flex flex-row w-full pt-2.5 mt-2 border-t border-line-subtle items-center animate-fade-in">
+                    <div className="w-1/4 pr-4 font-semibold text-xs text-ink-subtle shrink-0">
+                      Thiết bị đang so sánh
                     </div>
                     <div className="w-3/4 flex flex-row gap-3">
                       {products.map((p) => (
-                        <div key={p.MaSanPham} className="flex-1 flex items-center gap-1.5 min-w-0">
+                        <div key={p.MaSanPham} className="flex-1 flex items-center gap-2 min-w-0">
                           <img
                             src={p.Anh || '/assets/images/placeholder.jpg'}
                             alt={p.TenSanPham}
-                            className="w-6 h-6 object-contain rounded shrink-0 bg-gray-50 border border-gray-200"
+                            className="w-7 h-7 object-contain rounded-lg bg-white shrink-0 p-0.5"
                           />
-                          <span
-                            className="text-xs font-semibold text-gray-800 truncate"
-                            title={p.TenSanPham}
-                          >
+                          <span className="text-xs font-bold text-ink truncate">
                             {p.TenSanPham}
                           </span>
                         </div>
                       ))}
                     </div>
                   </div>
-
-                  {HIGHLIGHTS_CONFIG.map(({ label, searchKeys }) => {
-                    const values = products.map((p) => getHighlightVal(p, searchKeys));
-                    const isAllSame =
-                      values.length > 1 &&
-                      values.every(
-                        (v) => (v || '').trim().toLowerCase() === (values[0] || '').trim().toLowerCase()
-                      );
-
-                    if (diffOnly && isAllSame) {
-                      return null;
-                    }
-
-                    return (
-                      <div
-                        key={label}
-                        className="spec-row flex flex-row w-full border-b border-dashed border-gray-200 pb-2.5 mb-2 transition-all duration-300"
-                      >
-                        <div className="w-1/4 text-[#090d14] font-semibold pr-4 shrink-0">
-                          {label}
-                        </div>
-                        <div className="w-3/4 flex flex-row gap-3">
-                          {values.map((val, idx) => (
-                            <div
-                              key={idx}
-                              className="spec-val flex-1 text-[#090d14] whitespace-pre-line"
-                            >
-                              {val || '-'}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                )}
               </div>
-            </div>
 
-            {/* Anchor for detail section */}
-            <div ref={detailSectionRef} id="detail-section" className="scroll-mt-20" />
+              {/* 1. Highlight Section */}
+              <div
+                ref={highlightSectionRef}
+                id="highlight-section"
+                className="bg-surface-card border border-brand-200 rounded-2xl overflow-hidden scroll-mt-56 md:scroll-mt-52"
+              >
+                <div className="flex items-center gap-2 px-5 py-3.5 bg-brand-700 text-white">
+                  <Zap className="w-5 h-5" aria-hidden="true" />
+                  <h2 className="font-display font-bold text-base sm:text-lg text-white">
+                    Thông số nổi bật
+                  </h2>
+                </div>
 
-            {/* 2. Detail Spec Groups */}
-            {Object.entries(allGroups).map(([nhom, keys]) => {
-              const isCollapsed = Boolean(collapsedGroups[nhom]);
-
-              // Filter out keys if diffOnly is active and all products have the same value
-              const visibleKeys = keys.filter((key) => {
-                if (!diffOnly) return true;
-                const vals = products.map((p) => specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-');
-                const isAllSame =
-                  vals.length > 1 &&
-                  vals.every(
-                    (v) => (v || '').trim().toLowerCase() === (vals[0] || '').trim().toLowerCase()
-                  );
-                return !isAllSame;
-              });
-
-              if (diffOnly && visibleKeys.length === 0) {
-                return null;
-              }
-
-              return (
-                <div
-                  key={nhom}
-                  className="mb-4 border border-gray-200 rounded-xl overflow-hidden shadow-sm bg-white"
-                >
-                  {/* Group Header */}
+                <div className="overflow-x-auto p-4 sm:p-5">
                   <div
-                    onClick={() => toggleGroup(nhom)}
-                    className="flex items-center justify-between px-4 py-3 bg-white cursor-pointer border-b border-gray-100 hover:bg-gray-50/70 transition-colors"
+                    className={`divide-y divide-line-subtle ${
+                      products.length > 2 ? 'min-w-[580px] md:min-w-0' : 'min-w-[440px] md:min-w-0'
+                    }`}
                   >
-                    <h4 className="text-lg sm:text-xl font-semibold text-[#090d14] m-0">
-                      {nhom}
-                    </h4>
-                    <svg
-                      className={`w-6 h-6 text-gray-500 transition-transform duration-300 ${
-                        isCollapsed ? 'rotate-180' : ''
-                      }`}
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M5 15l7-7 7 7"
-                      />
-                    </svg>
-                  </div>
-
-                  {/* Group Content */}
-                  {!isCollapsed && (
-                    <div className="overflow-x-auto p-4 bg-white scrollbar-thin">
-                      <div
-                        className={`flex flex-col gap-2 ${
-                          products.length > 2
-                            ? 'min-w-[580px] md:min-w-0'
-                            : 'min-w-[440px] md:min-w-0'
-                        }`}
-                      >
-                        {/* Mobile Product Header for Matrix */}
-                        <div className="flex md:hidden flex-row w-full pb-2 mb-2 border-b border-gray-200">
-                          <div className="w-1/4 shrink-0 pr-4 font-semibold text-xs text-gray-400 uppercase tracking-wider">
-                            Sản phẩm
-                          </div>
-                          <div className="w-3/4 flex flex-row gap-3">
-                            {products.map((p) => (
-                              <div
-                                key={p.MaSanPham}
-                                className="flex-1 flex items-center gap-1.5 min-w-0"
-                              >
-                                <img
-                                  src={p.Anh || '/assets/images/placeholder.jpg'}
-                                  alt={p.TenSanPham}
-                                  className="w-6 h-6 object-contain rounded shrink-0 bg-gray-50 border border-gray-200"
-                                />
-                                <span
-                                  className="text-xs font-semibold text-gray-800 truncate"
-                                  title={p.TenSanPham}
-                                >
-                                  {p.TenSanPham}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {visibleKeys.map((key) => (
-                          <div
-                            key={key}
-                            className="spec-row flex flex-row w-full border-b border-dashed border-gray-200 pb-2.5 mb-2 transition-all duration-300"
-                          >
-                            <div className="w-1/4 text-[#090d14] font-semibold pr-4 shrink-0">
-                              {key}
-                            </div>
-                            <div className="w-3/4 flex flex-row gap-3">
-                              {products.map((p) => {
-                                const val = specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-';
-                                return (
-                                  <div
-                                    key={p.MaSanPham}
-                                    className="spec-val flex-1 text-[#090d14] whitespace-pre-line"
-                                  >
-                                    {val || '-'}
-                                  </div>
-                                );
-                              })}
-                            </div>
+                    <div className="flex md:hidden flex-row w-full pb-2.5 mb-2 border-b border-line">
+                      <div className="w-1/4 shrink-0 pr-3 font-semibold text-xs text-ink-subtle">
+                        Sản phẩm
+                      </div>
+                      <div className="w-3/4 flex flex-row gap-3">
+                        {products.map((p) => (
+                          <div key={p.MaSanPham} className="flex-1 flex items-center gap-1.5 min-w-0">
+                            <img
+                              src={p.Anh || '/assets/images/placeholder.jpg'}
+                              alt={p.TenSanPham}
+                              className="w-6 h-6 object-contain rounded shrink-0 bg-white"
+                            />
+                            <span className="text-xs font-bold text-ink truncate" title={p.TenSanPham}>
+                              {p.TenSanPham}
+                            </span>
                           </div>
                         ))}
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </>
-        )}
-          </div>
-        </div>
-      </main>
 
-      {/* ── Compare Select Modal / Drawer ── */}
-      {/* Overlay */}
-      <div
-        id="compareSelectOverlay"
-        onClick={closeCompareSelectModal}
-        className={`fixed inset-0 bg-black/40 z-[1000] transition-opacity duration-300 ${
-          isModalOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      />
+                    {HIGHLIGHTS_CONFIG.map(({ label, searchKeys }) => {
+                      const values = products.map((p) => getHighlightVal(p, searchKeys));
+                      const isAllSame =
+                        values.length > 1 &&
+                        values.every(
+                          (v) =>
+                            (v || '').trim().toLowerCase() ===
+                            (values[0] || '').trim().toLowerCase()
+                        );
 
-      {/* Sidebar Drawer */}
-      <div
-        id="compareSelectSidebar"
-        className="fixed top-0 bottom-0 h-full w-full max-w-[600px] bg-white shadow-2xl z-[1001] transition-all duration-500 ease-in-out flex flex-col overflow-hidden"
-        style={{
-          right: isModalOpen ? '0px' : '-600px',
-        }}
-      >
-        {/* Header */}
-        <div className="border-b border-gray-200 px-5 py-3 flex justify-between items-center bg-white">
-          <p className="text-[#090d14] text-lg font-semibold m-0">Chọn sản phẩm so sánh</p>
-          <button
-            type="button"
-            onClick={closeCompareSelectModal}
-            className="text-gray-400 hover:text-gray-700 transition-colors p-1"
-          >
-            <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+                      if (diffOnly && isAllSame) return null;
 
-        {/* Search Bar */}
-        <div className="bg-white p-3 border-b border-gray-100">
-          <div className="relative w-full">
-            <input
-              type="text"
-              id="compareSearchInput"
-              value={modalSearch}
-              onChange={(e) => setModalSearch(e.target.value)}
-              placeholder="Tìm kiếm sản phẩm..."
-              className="w-full h-10 pl-4 pr-20 rounded-full border border-gray-200 focus:border-blue-500 focus:outline-none text-sm"
-            />
-            {modalSearch && (
-              <button
-                type="button"
-                onClick={() => setModalSearch('')}
-                className="absolute right-10 top-2.5 text-gray-400 hover:text-gray-600"
-              >
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </button>
-            )}
-            <svg
-              className="absolute right-3.5 top-2.5 w-5 h-5 text-gray-400 pointer-events-none"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-          </div>
-        </div>
-
-        {/* Scrollable Product List */}
-        <div
-          id="compareProductList"
-          className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 bg-[#F2F5F6]"
-          style={{ paddingBottom: '220px' }}
-        >
-          {loadingAllProducts ? (
-            <div className="p-8 text-center text-gray-500">Đang tải sản phẩm...</div>
-          ) : filteredModalProducts.length === 0 ? (
-            <div className="p-8 text-center text-gray-400">Không tìm thấy sản phẩm nào</div>
-          ) : (
-            filteredModalProducts.map((p) => {
-              const isSelected = selectedModalProducts.some(
-                (sp) => sp.MaSanPham === p.MaSanPham
-              );
-
-              return (
-                <div
-                  key={p.MaSanPham}
-                  className="bg-white rounded-xl flex gap-2 p-3 shadow-sm border border-gray-100"
-                >
-                  <div className="w-24 h-24 shrink-0 p-1 flex items-center justify-center">
-                    <img
-                      src={p.Anh || '/assets/images/placeholder.jpg'}
-                      alt={p.TenSanPham}
-                      className="max-w-full max-h-full object-contain"
-                    />
-                  </div>
-
-                  <div className="flex flex-col flex-1 gap-1.5 py-1 justify-between min-w-0">
-                    <div>
-                      <div className="text-[#090d14] font-medium text-sm line-clamp-2">
-                        {p.TenSanPham}
-                      </div>
-                      <div className="text-[#dc2626] font-semibold text-sm mt-0.5">
-                        {formatVND(p.Gia)}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end pt-1">
-                      {isSelected ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectModalProduct(p)}
-                          className="flex items-center text-emerald-600 font-medium text-xs bg-emerald-50 px-2.5 py-1.5 rounded-lg gap-1 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                      return (
+                        <div
+                          key={label}
+                          className="flex flex-row w-full py-3 text-xs sm:text-sm items-start"
                         >
-                          <svg
-                            width="14"
-                            height="14"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth="2"
-                              d="M5 13l4 4L19 7"
-                            />
-                          </svg>
-                          Đã thêm vào so sánh
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectModalProduct(p)}
-                          className="flex items-center font-medium text-xs text-[#1250dc] bg-blue-50 px-2.5 py-1.5 rounded-lg gap-1 border border-blue-200 hover:bg-blue-100 transition-colors"
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth="2"
-                              d="M12 4v16m8-8H4"
-                            />
-                          </svg>
-                          Thêm vào so sánh
-                        </button>
-                      )}
-                    </div>
+                          <div className="w-1/4 text-ink-muted font-semibold pr-4 shrink-0">
+                            {label}
+                          </div>
+                          <div className="w-3/4 flex flex-row gap-3">
+                            {values.map((val, idx) => (
+                              <div
+                                key={idx}
+                                className="flex-1 text-ink font-medium whitespace-pre-line leading-relaxed"
+                              >
+                                {val || '-'}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
+              </div>
 
-        {/* Modal Bottom Bar */}
-        <div
-          id="compareSelectBottomBar"
-          className="absolute bottom-0 left-0 w-full z-[1002] transition-transform duration-300"
-          style={{
-            transform: isModalOpen ? 'translateY(0)' : 'translateY(100%)',
-          }}
-        >
-          <div className="bg-[#090d14]/90 rounded-t-2xl flex flex-col gap-3 p-4 pb-6 backdrop-blur-md">
-            {/* 3 Selected Slots */}
-            <div className="grid grid-cols-3 gap-2 h-20">
-              {[0, 1, 2].map((i) => {
-                const sp = selectedModalProducts[i];
-                if (sp) {
+              <div ref={detailSectionRef} id="detail-section" className="scroll-mt-56 md:scroll-mt-52 space-y-4">
+                {Object.entries(allGroups).map(([nhom, keys]) => {
+                  const isCollapsed = Boolean(collapsedGroups[nhom]);
+
+                  const visibleKeys = keys.filter((key) => {
+                    if (!diffOnly) return true;
+                    const vals = products.map((p) => specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-');
+                    const isAllSame =
+                      vals.length > 1 &&
+                      vals.every(
+                        (v) =>
+                          (v || '').trim().toLowerCase() === (vals[0] || '').trim().toLowerCase()
+                      );
+                    return !isAllSame;
+                  });
+
+                  if (diffOnly && visibleKeys.length === 0) return null;
+
                   return (
                     <div
-                      key={sp.MaSanPham}
-                      className="bg-white rounded-lg p-2 relative h-full flex items-center gap-1.5 shadow-sm"
+                      key={nhom}
+                      className="border border-line rounded-2xl overflow-hidden bg-surface-card"
                     >
                       <button
                         type="button"
-                        onClick={() => toggleSelectModalProduct(sp)}
-                        className="absolute -top-1.5 -right-1.5 bg-[#ef4444] text-white w-5 h-5 rounded-full flex items-center justify-center border border-white z-10 shadow-sm hover:scale-110 transition-transform"
-                        title="Xóa"
+                        onClick={() => toggleGroup(nhom)}
+                        className="w-full flex items-center justify-between px-5 py-3.5 bg-surface-subtle/70 hover:bg-surface-subtle cursor-pointer border-b border-line-subtle transition-colors text-left"
                       >
-                        <svg
-                          width="10"
-                          height="10"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M6 18L18 6M6 6l12 12"
-                          />
-                        </svg>
+                        <h3 className="font-display text-sm sm:text-base font-bold text-ink">
+                          {nhom}
+                        </h3>
+                        <ChevronDown
+                          className={`w-5 h-5 text-ink-muted transition-transform duration-200 ${
+                            isCollapsed ? '-rotate-90' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
                       </button>
-                      <img
-                        src={sp.Anh || '/assets/images/placeholder.jpg'}
-                        alt={sp.TenSanPham}
-                        className="w-10 h-10 object-contain shrink-0"
-                      />
-                      <span className="text-[#090d14] text-xs font-medium line-clamp-2 leading-tight">
-                        {sp.TenSanPham}
-                      </span>
+
+                      {!isCollapsed && (
+                        <div className="overflow-x-auto px-4 sm:px-5 py-2">
+                          <div
+                            className={`divide-y divide-line-subtle ${
+                              products.length > 2
+                                ? 'min-w-[580px] md:min-w-0'
+                                : 'min-w-[440px] md:min-w-0'
+                            }`}
+                          >
+                            {visibleKeys.map((key) => (
+                              <div
+                                key={key}
+                                className="flex flex-row w-full py-3 text-xs sm:text-sm items-start"
+                              >
+                                <div className="w-1/4 text-ink-muted font-medium pr-4 shrink-0">
+                                  {key}
+                                </div>
+                                <div className="w-3/4 flex flex-row gap-3">
+                                  {products.map((p) => {
+                                    const val = specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-';
+                                    return (
+                                      <div
+                                        key={p.MaSanPham}
+                                        className="flex-1 text-ink font-medium whitespace-pre-line leading-relaxed"
+                                      >
+                                        {val || '-'}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
-                }
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </main>
 
-                return (
-                  <div
-                    key={`modal-slot-${i}`}
-                    className="bg-white/10 border border-gray-400/40 rounded-lg text-white/80 flex flex-col text-xs items-center justify-center p-2 text-center"
-                  >
-                    Sản phẩm {i + 1}
-                  </div>
-                );
-              })}
+      {/* ── Compare Select Modal / Drawer (Giao diện cũ theo yêu cầu, animation 500ms mượt mà) ── */}
+      {createPortal(
+        <>
+          <div
+            id="compareSelectOverlay"
+            onClick={closeCompareSelectModal}
+            aria-hidden="true"
+            className={`fixed inset-0 bg-black/40 z-[1100] transition-opacity duration-500 ease-smooth ${
+              isModalOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+          />
+
+          <div
+            id="compareSelectSidebar"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chọn sản phẩm so sánh"
+            className={`fixed top-0 bottom-0 right-0 h-full w-full max-w-[600px] bg-white shadow-2xl z-[1101] transition-transform duration-500 ease-smooth flex flex-col overflow-hidden ${
+              isModalOpen ? 'translate-x-0' : 'translate-x-full'
+            }`}
+          >
+            {/* Header */}
+            <div className="border-b border-gray-200 px-5 py-3 flex justify-between items-center bg-white shrink-0">
+              <p className="text-[#090d14] text-lg font-semibold m-0">Chọn sản phẩm so sánh</p>
+              <button
+                type="button"
+                onClick={closeCompareSelectModal}
+                aria-label="Đóng"
+                className="text-gray-400 hover:text-gray-700 transition-colors p-1 cursor-pointer"
+              >
+                <X className="w-6 h-6" aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Bottom Actions */}
-            <div className="flex items-center gap-2 w-full">
-              <button
-                type="button"
-                onClick={clearModalSelection}
-                disabled={selectedModalProducts.length === 0}
-                className={`rounded-lg font-medium px-3 h-11 text-center text-sm transition-colors ${
-                  selectedModalProducts.length === 0
-                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                    : 'bg-white text-slate-800 hover:bg-gray-100 cursor-pointer'
-                }`}
-                style={{ width: '100px' }}
-              >
-                Xóa tất cả
-              </button>
+            {/* Search Bar */}
+            <div className="bg-white p-3 border-b border-gray-100 shrink-0">
+              <div className="relative w-full">
+                <input
+                  type="text"
+                  id="compareSearchInput"
+                  value={modalSearch}
+                  onChange={(e) => setModalSearch(e.target.value)}
+                  placeholder="Tìm kiếm sản phẩm..."
+                  className="w-full h-10 pl-4 pr-20 rounded-full border border-gray-200 focus:border-blue-500 focus:outline-none text-sm text-[#090d14]"
+                />
+                {modalSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setModalSearch('')}
+                    aria-label="Xóa từ khóa"
+                    className="absolute right-10 top-2.5 text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+                <Search
+                  className="absolute right-3.5 top-2.5 w-5 h-5 text-gray-400 pointer-events-none"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
 
-              <button
-                type="button"
-                onClick={submitModalCompare}
-                disabled={selectedModalProducts.length < 2}
-                className={`flex-1 rounded-lg font-medium px-4 h-11 text-center text-sm transition-all ${
-                  selectedModalProducts.length < 2
-                    ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
-                    : 'bg-[#dc2626] hover:bg-red-700 text-white cursor-pointer shadow-md'
-                }`}
-              >
-                So sánh ngay
-              </button>
+            {/* Scrollable Product List */}
+            <div
+              id="compareProductList"
+              className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 bg-[#F2F5F6]"
+              style={{ paddingBottom: '220px' }}
+            >
+              {loadingAllProducts ? (
+                <div className="p-8 text-center text-gray-500 text-sm">Đang tải sản phẩm...</div>
+              ) : filteredModalProducts.length === 0 ? (
+                <div className="p-8 text-center text-gray-400 text-sm">
+                  Không tìm thấy sản phẩm nào
+                </div>
+              ) : (
+                filteredModalProducts.map((p) => {
+                  const isSelected = selectedModalProducts.some(
+                    (sp) => sp.MaSanPham === p.MaSanPham
+                  );
+
+                  return (
+                    <div
+                      key={p.MaSanPham}
+                      className="bg-white rounded-xl flex gap-2 p-3 shadow-sm border border-gray-100"
+                    >
+                      <div className="w-24 h-24 shrink-0 p-1 flex items-center justify-center">
+                        <img
+                          src={p.Anh || '/assets/images/placeholder.jpg'}
+                          alt={p.TenSanPham}
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      </div>
+
+                      <div className="flex flex-col flex-1 gap-1.5 py-1 justify-between min-w-0">
+                        <div>
+                          <div className="text-[#090d14] font-medium text-sm line-clamp-2">
+                            {p.TenSanPham}
+                          </div>
+                          <div className="text-[#dc2626] font-semibold text-sm tabular-nums mt-0.5">
+                            {formatVND(p.Gia)}
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end pt-1">
+                          {isSelected ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectModalProduct(p)}
+                              className="flex items-center text-emerald-600 font-medium text-xs bg-emerald-50 px-2.5 py-1.5 rounded-lg gap-1 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Đã thêm vào so sánh</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectModalProduct(p)}
+                              className="flex items-center font-medium text-xs text-[#1250dc] bg-blue-50 px-2.5 py-1.5 rounded-lg gap-1 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Thêm vào so sánh</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Modal Bottom Bar */}
+            <div
+              id="compareSelectBottomBar"
+              className={`absolute bottom-0 left-0 w-full z-[1102] transition-transform duration-500 ease-smooth ${
+                isModalOpen ? 'translate-y-0' : 'translate-y-full'
+              }`}
+            >
+              <div className="bg-[#090d14]/90 rounded-t-2xl flex flex-col gap-3 p-4 pb-6 backdrop-blur-md">
+                {/* 3 Selected Slots */}
+                <div className="grid grid-cols-3 gap-2 h-20">
+                  {[0, 1, 2].map((i) => {
+                    const sp = selectedModalProducts[i];
+                    if (sp) {
+                      return (
+                        <div
+                          key={sp.MaSanPham}
+                          className="bg-white rounded-lg p-2 relative h-full flex items-center gap-1.5 shadow-sm"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectModalProduct(sp)}
+                            className="absolute -top-1.5 -right-1.5 bg-[#ef4444] text-white w-5 h-5 rounded-full flex items-center justify-center border border-white z-10 shadow-sm hover:scale-110 transition-transform cursor-pointer"
+                            title="Xóa"
+                            aria-label={`Bỏ chọn ${sp.TenSanPham}`}
+                          >
+                            <X className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                          <img
+                            src={sp.Anh || '/assets/images/placeholder.jpg'}
+                            alt={sp.TenSanPham}
+                            className="w-10 h-10 object-contain shrink-0"
+                          />
+                          <span className="text-[#090d14] text-xs font-medium line-clamp-2 leading-tight">
+                            {sp.TenSanPham}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={`modal-slot-${i}`}
+                        className="bg-white/10 border border-gray-400/40 rounded-lg text-white/80 flex flex-col text-xs items-center justify-center p-2 text-center"
+                      >
+                        Sản phẩm {i + 1}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Bottom Actions */}
+                <div className="flex items-center gap-2 w-full">
+                  <button
+                    type="button"
+                    onClick={clearModalSelection}
+                    disabled={selectedModalProducts.length === 0}
+                    className={`rounded-lg font-medium px-3 h-11 text-center text-sm transition-colors ${
+                      selectedModalProducts.length === 0
+                        ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        : 'bg-white text-slate-800 hover:bg-gray-100 cursor-pointer'
+                    }`}
+                    style={{ width: '100px' }}
+                  >
+                    Xóa tất cả
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={submitModalCompare}
+                    disabled={selectedModalProducts.length < 2}
+                    className={`flex-1 rounded-lg font-medium px-4 h-11 text-center text-sm transition-all ${
+                      selectedModalProducts.length < 2
+                        ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
+                        : 'bg-[#dc2626] hover:bg-red-700 text-white cursor-pointer shadow-md'
+                    }`}
+                  >
+                    So sánh ngay
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        </>,
+        document.body
+      )}
 
       <Footer />
     </div>
@@ -1003,4 +944,3 @@ const ComparePage = () => {
 };
 
 export default ComparePage;
-

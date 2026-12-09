@@ -9,10 +9,6 @@ import {
   Home,
   Building2,
   Phone,
-  User,
-  AlertCircle,
-  Loader2,
-  Sparkles,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import addressService from '../../services/addressService';
@@ -21,19 +17,8 @@ import DeleteConfirmModal from '../../components/user/DeleteConfirmModal';
 
 /**
  * AddressPage — Trang Sổ Địa Chỉ người dùng, tích hợp trong AccountLayout (/user/addresses).
- *
- * Cấu trúc:
- * 1. UI TRANG DANH SÁCH:
- *   - Header: Dòng chữ "Sổ địa chỉ" + Nút "+ Thêm địa chỉ mới".
- *   - Lưới/Danh sách Card địa chỉ:
- *     * Hàng 1: Loại địa chỉ (TenGoiNho) + Tag "Mặc định" (nếu LaMacDinh === 1/true).
- *     * Hàng 2: Tên người nhận | Số điện thoại (phân cách bởi dấu gạch đứng |).
- *     * Hàng 3: [DiaChiNha], [PhuongXa], [QuanHuyen], [TinhThanh].
- *     * Thao tác:
- *       - MẶC ĐỊNH: CHỈ HIỆN 1 NÚT [Sửa].
- *       - KHÔNG MẶC ĐỊNH: HIỆN CẢ 2 NÚT [Sửa] VÀ [Xóa].
- * 2. TÍCH HỢP MODAL:
- *   - AddressModal 3 cấp: Tỉnh/Thành phố -> Quận/Huyện -> Phường/Xã.
+ * Giữ nguyên toàn bộ API quản lý địa chỉ (getAddresses, createAddress, updateAddress, deleteAddress)
+ * và Modal chọn 3 cấp hành chính (Tỉnh/Thành -> Quận/Huyện -> Phường/Xã).
  */
 const AddressPage = () => {
   const { user } = useAuth();
@@ -98,7 +83,6 @@ const AddressPage = () => {
     try {
       setIsSubmitting(true);
       if (editId) {
-        // Cập nhật
         const res = await addressService.updateAddress(editId, payload);
         if (res && res.success) {
           toast.success('Cập nhật địa chỉ thành công!');
@@ -106,7 +90,6 @@ const AddressPage = () => {
           toast.success('Đã cập nhật địa chỉ');
         }
       } else {
-        // Thêm mới
         const res = await addressService.createAddress(payload);
         if (res && res.success) {
           toast.success('Thêm mới địa chỉ thành công!');
@@ -159,81 +142,82 @@ const AddressPage = () => {
   // Helper render icon cho loại địa chỉ
   const renderAddressTypeIcon = (typeName = '') => {
     const lower = typeName.toLowerCase();
-    if (lower.includes('nhà') || lower.includes('home')) {
-      return <Home className="w-4 h-4 text-blue-600" />;
+    if (lower.includes('nhà') || lower.includes('home') || lower.includes('chung cư')) {
+      return <Home className="w-4 h-4 text-brand-700" aria-hidden="true" />;
     }
     if (lower.includes('cơ quan') || lower.includes('văn phòng') || lower.includes('công ty')) {
-      return <Building2 className="w-4 h-4 text-indigo-600" />;
+      return <Building2 className="w-4 h-4 text-brand-700" aria-hidden="true" />;
     }
-    return <MapPin className="w-4 h-4 text-slate-500" />;
+    return <MapPin className="w-4 h-4 text-brand-700" aria-hidden="true" />;
   };
 
   return (
-    <div className="space-y-6">
-      {/* ── 1. HEADER TRANG: Dòng chữ "Sổ địa chỉ" + Nút "+ Thêm địa chỉ mới" ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-800 tracking-tight">Sổ địa chỉ</h1>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-              {addresses.length} địa chỉ
-            </span>
+    <div className="space-y-5">
+      {/* ── 1. HEADER TRANG: Tiêu đề + Bộ đếm + Nút Thêm địa chỉ mới ── */}
+      <div className="bg-surface-card rounded-2xl border border-line p-5 sm:p-6 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center flex-wrap gap-2.5">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink tracking-tight">
+              Sổ địa chỉ
+            </h1>
+            {!loading && (
+              <span className="inline-flex items-center text-xs font-semibold px-2.5 py-0.5 rounded-full bg-canvas text-ink-secondary border border-line tabular-nums">
+                {addresses.length} địa chỉ
+              </span>
+            )}
           </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Quản lý danh sách địa chỉ nhận hàng để việc đặt hàng và thanh toán nhanh chóng hơn
+          <p className="text-sm text-ink-secondary mt-1">
+            Quản lý địa chỉ nhận hàng để đặt mua và thanh toán nhanh hơn.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleOpenAddDrawer}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-500/20 transition-all cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-2 h-11 px-5 bg-brand-700 hover:bg-brand-800 active:scale-[0.99] text-white text-sm font-semibold rounded-xl shadow-sm transition-all duration-300 ease-smooth cursor-pointer shrink-0 w-full sm:w-auto whitespace-nowrap"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Thêm địa chỉ mới</span>
         </button>
       </div>
 
-      {/* ── 2. DANH SÁCH / LƯỚI CARD ĐỊA CHỈ ── */}
+      {/* ── 2. DANH SÁCH CARD ĐỊA CHỈ ── */}
       {loading ? (
-        // Loading Skeleton
         <div className="space-y-4">
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs animate-pulse space-y-3"
+              className="bg-surface-card rounded-2xl border border-line p-5 sm:p-6 animate-pulse space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <div className="h-5 w-28 bg-slate-200 rounded-md" />
-                <div className="h-6 w-14 bg-slate-200 rounded-md" />
+              <div className="flex items-center justify-between gap-4">
+                <div className="h-5 w-32 bg-canvas rounded-lg" />
+                <div className="h-8 w-24 bg-canvas rounded-xl" />
               </div>
-              <div className="h-4 w-48 bg-slate-200 rounded-md" />
-              <div className="h-4 w-3/4 bg-slate-100 rounded-md" />
+              <div className="h-4 w-56 bg-canvas rounded-md" />
+              <div className="h-4 w-3/4 bg-canvas rounded-md" />
             </div>
           ))}
         </div>
       ) : addresses.length === 0 ? (
-        // Empty State
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-inner">
-            <MapPin className="w-8 h-8" />
+        <div className="bg-surface-card rounded-2xl border border-line p-10 sm:p-14 text-center shadow-card">
+          <div className="w-14 h-14 rounded-2xl bg-brand-50 text-brand-700 border border-brand-200 flex items-center justify-center mx-auto mb-4">
+            <MapPin className="w-7 h-7" aria-hidden="true" />
           </div>
-          <h2 className="text-base font-bold text-slate-800">Chưa có địa chỉ nào</h2>
-          <p className="text-sm text-slate-500 mt-1 mb-6 max-w-sm mx-auto">
-            Thêm địa chỉ giao nhận hàng đầu tiên để dễ dàng chọn nơi nhận khi mua sắm tại SmartZone.
+          <h2 className="font-display text-lg font-bold text-ink">Chưa có địa chỉ nào</h2>
+          <p className="text-sm text-ink-secondary mt-1.5 mb-6 max-w-md mx-auto leading-relaxed">
+            Thêm địa chỉ giao nhận đầu tiên để chọn nơi nhận nhanh chóng trong bước thanh toán tại SmartZone.
           </p>
           <button
             type="button"
             onClick={handleOpenAddDrawer}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold rounded-xl transition-all cursor-pointer shadow-sm shadow-blue-500/20"
+            className="inline-flex items-center justify-center gap-2 h-11 px-6 bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold rounded-xl transition-all duration-300 ease-smooth cursor-pointer shadow-sm"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Thêm địa chỉ mới</span>
           </button>
         </div>
       ) : (
-        // Lưới / Bảng danh sách Card địa chỉ
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {addresses.map((item) => {
             const isDefault = item.LaMacDinh === 1 || item.LaMacDinh === true;
             const recipientName =
@@ -244,84 +228,83 @@ const AddressPage = () => {
             const fullAddress = addressParts.join(', ') || 'Chưa cập nhật địa chỉ chi tiết';
 
             return (
-              <div
+              <article
                 key={item.MaDiaChi}
-                className={`bg-white rounded-2xl border p-5 transition-all shadow-xs ${
+                className={`rounded-2xl border p-5 sm:p-6 transition-all duration-300 ease-smooth ${
                   isDefault
-                    ? 'border-blue-300 ring-1 ring-blue-500/20 bg-blue-50/15'
-                    : 'border-slate-200/80 hover:border-slate-300'
+                    ? 'bg-surface-card border-brand-400 shadow-card'
+                    : 'bg-surface-card border-line hover:border-line-strong shadow-xs'
                 }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  {/* Nội dung Card địa chỉ theo 3 Hàng yêu cầu */}
-                  <div className="space-y-2.5 flex-1 min-w-0">
-                    {/* ── Hàng 1: Loại địa chỉ (TenGoiNho) + Tag "Mặc định" (nếu LaMacDinh === 1) ── */}
-                    <div className="flex items-center flex-wrap gap-2.5">
-                      <div className="inline-flex items-center gap-1.5 font-bold text-slate-800 text-sm">
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  {/* Nội dung địa chỉ */}
+                  <div className="space-y-3 flex-1 min-w-0">
+                    {/* Hàng 1: Loại địa chỉ + Huy hiệu Mặc định */}
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold border border-brand-100">
                         {renderAddressTypeIcon(item.TenGoiNho)}
                         <span>{item.TenGoiNho || 'Nhà riêng'}</span>
-                      </div>
+                      </span>
 
-                      {/* Tag "Mặc định" */}
                       {isDefault && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-status-success-bg text-status-success-text border border-status-success-border">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>Mặc định</span>
                         </span>
                       )}
                     </div>
 
-                    {/* ── Hàng 2: Tên người nhận | Số điện thoại (phân cách bởi dấu gạch đứng) ── */}
-                    <div className="text-sm flex items-center flex-wrap gap-2 text-slate-800">
-                      <span className="font-semibold text-slate-900 tracking-tight">
+                    {/* Hàng 2: Họ tên | Số điện thoại */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="font-display font-bold text-ink text-base leading-snug">
                         {recipientName}
                       </span>
-                      <span className="text-slate-300 font-light select-none">|</span>
-                      <span className="text-slate-600 font-medium flex items-center gap-1">
-                        <Phone className="w-3.5 h-3.5 text-slate-400" />
-                        {recipientPhone}
+                      <span
+                        className="hidden sm:inline-block h-4 w-px bg-line-strong"
+                        aria-hidden="true"
+                      />
+                      <span className="inline-flex items-center gap-1.5 text-ink-secondary font-medium tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-ink-muted shrink-0" aria-hidden="true" />
+                        <span>{recipientPhone}</span>
                       </span>
                     </div>
 
-                    {/* ── Hàng 3: Địa chỉ cụ thể, Phường/Xã, Tỉnh/Thành phố ── */}
-                    <div className="text-sm text-slate-600 flex items-start gap-1.5 pt-0.5">
-                      <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                      <span className="leading-relaxed text-slate-700 break-words">
-                        {fullAddress}
-                      </span>
+                    {/* Hàng 3: Địa chỉ chi tiết */}
+                    <div className="flex items-start gap-2 text-sm text-ink-secondary leading-relaxed">
+                      <MapPin
+                        className="w-4 h-4 text-ink-muted shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <p className="break-words">{fullAddress}</p>
                     </div>
                   </div>
 
-                  {/* ── Thao tác:
-                      Nếu MẶC ĐỊNH -> CHỈ HIỆN 1 NÚT [Sửa].
-                      Nếu KHÔNG MẶC ĐỊNH -> HIỆN CẢ 2 NÚT [Sửa] VÀ [Xóa]. ── */}
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 w-full sm:w-auto justify-end">
-                    {/* Nút [Sửa] */}
+                  {/* Cụm nút thao tác */}
+                  <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 pt-3.5 md:pt-0 border-t md:border-t-0 border-line-subtle w-full md:w-auto">
                     <button
                       type="button"
                       onClick={() => handleOpenEditDrawer(item)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50/50 active:bg-blue-100 transition-all cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl border border-line bg-surface-card text-ink-secondary hover:text-brand-700 hover:border-brand-300 hover:bg-brand-50/50 text-xs font-semibold transition-all duration-300 ease-smooth cursor-pointer whitespace-nowrap"
                       title="Chỉnh sửa địa chỉ này"
                     >
-                      <Edit2 className="w-3.5 h-3.5" />
+                      <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Sửa</span>
                     </button>
 
-                    {/* Nút [Xóa] (Chỉ hiển thị khi KHÔNG MẶC ĐỊNH) */}
                     {!isDefault && (
                       <button
                         type="button"
                         onClick={() => handleDeleteClick(item)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-rose-200 text-rose-600 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 active:bg-rose-100 transition-all cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl border border-status-danger-border bg-surface-card text-status-danger-text hover:bg-status-danger-bg text-xs font-semibold transition-all duration-300 ease-smooth cursor-pointer whitespace-nowrap"
                         title="Xóa địa chỉ này"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Xóa</span>
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>

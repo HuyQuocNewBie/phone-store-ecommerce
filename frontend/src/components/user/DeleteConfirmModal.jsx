@@ -1,17 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X, Trash2 } from 'lucide-react';
 
 /**
  * DeleteConfirmModal — Modal xác nhận xóa sản phẩm khỏi giỏ hàng.
- * Evondev UI/UX Premium (Light Theme)
- *
- * Props:
- *  - isOpen      {boolean}   : Hiển thị / ẩn modal
- *  - onClose     {function}  : Callback đóng modal (hủy)
- *  - onConfirm   {function}  : Callback xác nhận xóa
- *  - title       {string}    : Tiêu đề modal (mặc định "Xác nhận xóa")
- *  - message     {string}    : Nội dung hỏi xác nhận
- *  - itemCount   {number}    : Số lượng mục sẽ bị xóa (tùy chọn)
+ * Sử dụng createPortal ra document.body để luôn căn giữa chuẩn xác trong viewport
+ * bất kể vị trí scroll hay container cha.
  */
 const DeleteConfirmModal = ({
   isOpen,
@@ -21,102 +15,126 @@ const DeleteConfirmModal = ({
   message,
   itemCount = 0,
 }) => {
-  // Khóa scroll nền khi modal mở
+  const [shouldRender, setShouldRender] = useState(isOpen);
+  const [animating, setAnimating] = useState(false);
+
+  // Điều khiển mount/unmount và animation đóng mở mượt mà
   useEffect(() => {
     if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+      setShouldRender(true);
+      let raf1 = 0;
+      let raf2 = 0;
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setAnimating(true));
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+      };
     }
+
+    setAnimating(false);
+    const timer = setTimeout(() => setShouldRender(false), 320);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  // Khóa scroll nền khi modal mở
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
     };
   }, [isOpen]);
 
   // Đóng modal khi nhấn Escape
   useEffect(() => {
+    if (!isOpen) return undefined;
     const handleKey = (e) => {
-      if (e.key === 'Escape' && isOpen) onClose();
+      if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
-  const defaultMessage = itemCount > 1
-    ? `Bạn có chắc chắn muốn xóa ${itemCount} sản phẩm đã chọn khỏi giỏ hàng không? Hành động này không thể hoàn tác.`
-    : 'Bạn có chắc chắn muốn xóa sản phẩm này khỏi giỏ hàng không? Hành động này không thể hoàn tác.';
+  const defaultMessage =
+    itemCount > 1
+      ? `Bạn có chắc chắn muốn xóa ${itemCount} sản phẩm đã chọn khỏi giỏ hàng không? Hành động này không thể hoàn tác.`
+      : 'Bạn có chắc chắn muốn xóa sản phẩm này khỏi giỏ hàng không? Hành động này không thể hoàn tác.';
 
-  return (
-    /* ── Backdrop ── */
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1200] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-modal-title"
     >
       {/* Overlay mờ */}
       <div
-        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+        className={`fixed inset-0 bg-ink/45 backdrop-blur-xs transition-opacity duration-300 ease-smooth ${
+          animating ? 'opacity-100' : 'opacity-0'
+        }`}
         onClick={onClose}
+        aria-hidden="true"
       />
 
-      {/* Modal Card */}
-      <div className="relative z-10 w-full max-w-md bg-white border border-slate-100 rounded-3xl shadow-2xl shadow-slate-900/10 animate-in fade-in zoom-in-95 duration-200">
-
+      {/* Modal Card luôn căn giữa màn hình */}
+      <div
+        className={`relative z-10 w-full max-w-md bg-surface-card border border-line rounded-2xl shadow-modal transition-all duration-300 ease-smooth ${
+          animating ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-3'
+        }`}
+      >
         {/* Nút đóng góc phải */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all"
+          className="absolute top-4 right-4 w-8 h-8 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors duration-200 flex items-center justify-center cursor-pointer"
           aria-label="Đóng modal"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
         {/* Body */}
-        <div className="p-7 flex flex-col items-center text-center gap-5">
-
+        <div className="p-6 sm:p-7 flex flex-col items-center text-center gap-4">
           {/* Icon cảnh báo */}
-          <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 shadow-sm">
-            <Trash2 className="w-8 h-8" />
+          <div className="w-14 h-14 rounded-2xl bg-status-danger-bg border border-status-danger-border flex items-center justify-center text-status-danger">
+            <Trash2 className="w-7 h-7" aria-hidden="true" />
           </div>
 
-          {/* Title */}
+          {/* Title & Badge */}
           <div className="space-y-2">
             <h2
               id="delete-modal-title"
-              className="text-lg font-bold text-slate-900 tracking-tight"
+              className="font-display text-lg font-bold text-ink tracking-tight"
             >
               {title}
             </h2>
 
-            {/* Warning badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-semibold">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-warning-bg border border-status-warning-border text-status-warning-text text-xs font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5 text-status-warning shrink-0" aria-hidden="true" />
               <span>Không thể hoàn tác sau khi xóa</span>
             </div>
           </div>
 
           {/* Content */}
-          <p className="text-sm text-slate-500 leading-relaxed max-w-sm">
+          <p className="text-sm text-ink-muted leading-relaxed max-w-sm">
             {message || defaultMessage}
           </p>
 
           {/* Action Buttons */}
-          <div className="w-full flex items-center gap-3 pt-2">
-            {/* Hủy */}
+          <div className="w-full grid grid-cols-2 gap-3 pt-2">
             <button
               type="button"
               id="delete-modal-cancel-btn"
               onClick={onClose}
-              className="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-all"
+              className="h-11 px-4 bg-surface-subtle hover:bg-surface-hover text-ink-secondary text-sm font-semibold rounded-xl transition-colors duration-300 ease-smooth cursor-pointer"
             >
               Hủy bỏ
             </button>
 
-            {/* Xác nhận xóa */}
             <button
               type="button"
               id="delete-modal-confirm-btn"
@@ -124,15 +142,16 @@ const DeleteConfirmModal = ({
                 onConfirm();
                 onClose();
               }}
-              className="flex-1 py-3 px-4 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-lg shadow-rose-500/25 hover:shadow-rose-500/40 transition-all flex items-center justify-center gap-2"
+              className="h-11 px-4 bg-status-danger hover:bg-status-danger-strong active:scale-[0.98] text-white text-sm font-bold rounded-xl transition-all duration-300 ease-smooth flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Xác nhận xóa</span>
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
