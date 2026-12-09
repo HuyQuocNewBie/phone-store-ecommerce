@@ -1,11 +1,139 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ─── SmartZone Unified Design Tokens (5 Portals: Customer, Admin, Warehouse, Shipper, Supplier) ─── */
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --sz-font-display: 'Be Vietnam Pro', 'Noto Sans', system-ui, sans-serif;
+  --sz-font-sans: 'Noto Sans', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --sz-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Brand — SmartZone Cobalt */
+  --sz-brand-50: #EFF6FF;
+  --sz-brand-100: #DBEAFE;
+  --sz-brand-200: #BFDBFE;
+  --sz-brand-500: #3B82F6;
+  --sz-brand-600: #2563EB;
+  --sz-brand-700: #1D4ED8;
+  --sz-brand-800: #1E40AF;
+
+  /* Accent — SmartZone Signal Orange */
+  --sz-accent-50: #FFF7ED;
+  --sz-accent-100: #FFEDD5;
+  --sz-accent-200: #FED7AA;
+  --sz-accent-500: #F97316;
+  --sz-accent-600: #EA580C;
+  --sz-accent-700: #C2410C;
+
+  /* Surfaces & Neutrals */
+  --sz-bg-canvas: #F6F8FB;
+  --sz-bg-surface: #FFFFFF;
+  --sz-bg-subtle: #F1F5F9;
+  --sz-border: #E2E8F0;
+  --sz-border-subtle: #EDF2F7;
+  --sz-border-strong: #CBD5E1;
+
+  /* Ink / Text (WCAG AA+) */
+  --sz-text-primary: #0F172A;
+  --sz-text-secondary: #334155;
+  --sz-text-muted: #475569;
+  --sz-text-subtle: #64748B;
+
+  /* Semantic Status */
+  --sz-success: #059669;
+  --sz-success-bg: #ECFDF5;
+  --sz-success-border: #A7F3D0;
+  --sz-warning: #D97706;
+  --sz-warning-bg: #FFFBEB;
+  --sz-warning-border: #FDE68A;
+  --sz-danger: #DC2626;
+  --sz-danger-bg: #FEF2F2;
+  --sz-danger-border: #FECACA;
+  --sz-info: #2563EB;
+  --sz-info-bg: #EFF6FF;
+  --sz-info-border: #BFDBFE;
+
+  /* Radii & Motion */
+  --sz-radius-sm: 0.5rem;
+  --sz-radius-md: 0.75rem;
+  --sz-radius-lg: 1rem;
+  --sz-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Backward-compatible Legacy Variables */
+  --color-bg: var(--sz-bg-canvas);
+  --color-surface: var(--sz-bg-surface);
+  --color-border: var(--sz-border);
+  --color-border-sm: var(--sz-border-subtle);
+  --color-accent: var(--sz-brand-600);
+  --color-accent-h: var(--sz-brand-700);
+  --color-text: var(--sz-text-primary);
+  --color-muted: var(--sz-text-muted);
+  --color-faint: var(--sz-text-subtle);
+  --color-subtle: var(--sz-border-strong);
+
+  font-family: var(--sz-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Base & Browser Surfaces ────────────────────────────────────────────── */
+html {
+  scroll-padding-top: 5rem;
+}
+
+html, body, #root {
+  min-height: 100vh;
+  background-color: var(--sz-bg-canvas);
+  color: var(--sz-text-primary);
+  overflow-x: clip;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--sz-font-display);
+}
+
+input, textarea, select {
+  caret-color: var(--sz-brand-600);
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sz-brand-600);
+  outline-offset: 2px;
+}
+
+::selection {
+  background-color: var(--sz-brand-100);
+  color: var(--sz-brand-800);
+}
+
+/* ─── Scrollbar Custom ───────────────────────────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sz-border-strong) transparent;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background-color: var(--sz-border-strong); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--sz-text-subtle); }
+
+/* ─── Reduced Motion Support ─────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ─── Material Symbols Support ───────────────────────────────────────────── */
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined' !important;
   font-weight: normal;
@@ -24,40 +152,40 @@
   vertical-align: middle;
 }
 
-/* ─── Stitch AI Design Tokens & Utilities ─── */
-.bg-surface { background-color: #faf8ff; }
-.bg-surface-container-lowest { background-color: #ffffff; }
-.bg-surface-container-low { background-color: #f2f3ff; }
-.bg-surface-container { background-color: #eaedff; }
-.bg-surface-container-high { background-color: #e2e7ff; }
-.bg-surface-container-highest { background-color: #dae2fd; }
+/* ─── Legacy Design Utilities (Backward Compatibility for Storefront/Admin/Warehouse/Supplier) ─── */
+.bg-surface { background-color: var(--sz-bg-canvas); }
+.bg-surface-container-lowest { background-color: var(--sz-bg-surface); }
+.bg-surface-container-low { background-color: var(--sz-bg-subtle); }
+.bg-surface-container { background-color: var(--sz-border-subtle); }
+.bg-surface-container-high { background-color: #E9EEF5; }
+.bg-surface-container-highest { background-color: var(--sz-border); }
 
-.bg-primary { background-color: #004ac6; }
-.bg-primary-container { background-color: #2563eb; }
-.bg-primary-fixed { background-color: #dbe1ff; }
-.bg-primary-fixed\/40 { background-color: rgba(219, 225, 255, 0.4); }
+.bg-primary { background-color: var(--sz-brand-700); }
+.bg-primary-container { background-color: var(--sz-brand-600); }
+.bg-primary-fixed { background-color: var(--sz-brand-100); }
+.bg-primary-fixed\/40 { background-color: rgba(219, 234, 254, 0.45); }
 
-.bg-secondary { background-color: #00687a; }
-.bg-secondary-fixed { background-color: #acedff; }
-.bg-secondary-container { background-color: #57dffe; }
+.bg-secondary { background-color: #0F766E; }
+.bg-secondary-fixed { background-color: #CCFBF1; }
+.bg-secondary-container { background-color: #99F6E4; }
 
-.bg-tertiary-container { background-color: #b54e00; }
-.bg-tertiary-fixed { background-color: #ffdbca; }
-.hover\:bg-tertiary:hover { background-color: #8e3c00; }
-.hover\:bg-primary:hover { background-color: #003ea8; }
-.hover\:bg-primary-container:hover { background-color: #1d4ed8; }
-.hover\:bg-surface-container-high:hover { background-color: #dae2fd; }
-.hover\:bg-surface-container:hover { background-color: #eaedff; }
+.bg-tertiary-container { background-color: var(--sz-accent-600); }
+.bg-tertiary-fixed { background-color: var(--sz-accent-100); }
+.hover\:bg-tertiary:hover { background-color: var(--sz-accent-700); }
+.hover\:bg-primary:hover { background-color: var(--sz-brand-800); }
+.hover\:bg-primary-container:hover { background-color: var(--sz-brand-700); }
+.hover\:bg-surface-container-high:hover { background-color: var(--sz-border); }
+.hover\:bg-surface-container:hover { background-color: var(--sz-border-subtle); }
 
-.text-primary { color: #004ac6; }
-.text-secondary { color: #00687a; }
-.text-tertiary { color: #8e3c00; }
-.text-tertiary-container { color: #b54e00; }
-.text-on-primary { color: #ffffff; }
-.text-on-tertiary { color: #ffffff; }
-.text-on-surface { color: #131b2e; }
-.text-on-surface-variant { color: #434655; }
-.text-outline { color: #737686; }
+.text-primary { color: var(--sz-brand-700); }
+.text-secondary { color: #0F766E; }
+.text-tertiary { color: var(--sz-accent-700); }
+.text-tertiary-container { color: var(--sz-accent-600); }
+.text-on-primary { color: #FFFFFF; }
+.text-on-tertiary { color: #FFFFFF; }
+.text-on-surface { color: var(--sz-text-primary); }
+.text-on-surface-variant { color: var(--sz-text-muted); }
+.text-outline { color: var(--sz-text-subtle); }
 
 /* Spacing tokens */
 .p-unit-xs { padding: 0.5rem; }
@@ -110,17 +238,17 @@
 
 .max-w-container-max { max-width: 80rem; }
 
-/* Typography */
-.font-headline-lg { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 40px; line-height: 48px; letter-spacing: -0.025em; font-weight: 700; }
-.font-headline-md { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; line-height: 36px; letter-spacing: -0.02em; font-weight: 700; }
-.font-headline-sm { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; line-height: 28px; letter-spacing: -0.015em; font-weight: 600; }
-.font-title-card { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; line-height: 24px; letter-spacing: -0.01em; font-weight: 600; }
-.font-body-lg { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; line-height: 24px; letter-spacing: -0.005em; font-weight: 400; }
-.font-body-md { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14px; line-height: 20px; letter-spacing: 0em; font-weight: 400; }
-.font-body-sm { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; line-height: 16px; letter-spacing: 0em; font-weight: 400; }
-.font-price-hero { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; line-height: 32px; letter-spacing: -0.02em; font-weight: 800; }
-.font-price-regular { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; line-height: 26px; letter-spacing: -0.01em; font-weight: 700; }
-.font-label-spec { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11px; line-height: 14px; letter-spacing: 0.04em; font-weight: 700; }
+/* Typography Utility Classes */
+.font-headline-lg { font-family: var(--sz-font-display); font-size: 40px; line-height: 48px; letter-spacing: -0.025em; font-weight: 700; }
+.font-headline-md { font-family: var(--sz-font-display); font-size: 28px; line-height: 36px; letter-spacing: -0.02em; font-weight: 700; }
+.font-headline-sm { font-family: var(--sz-font-display); font-size: 22px; line-height: 28px; letter-spacing: -0.015em; font-weight: 600; }
+.font-title-card { font-family: var(--sz-font-display); font-size: 18px; line-height: 24px; letter-spacing: -0.01em; font-weight: 600; }
+.font-body-lg { font-family: var(--sz-font-sans); font-size: 16px; line-height: 24px; letter-spacing: -0.005em; font-weight: 400; }
+.font-body-md { font-family: var(--sz-font-sans); font-size: 14px; line-height: 20px; letter-spacing: 0em; font-weight: 400; }
+.font-body-sm { font-family: var(--sz-font-sans); font-size: 12px; line-height: 16px; letter-spacing: 0em; font-weight: 400; }
+.font-price-hero { font-family: var(--sz-font-display); font-size: 28px; line-height: 32px; letter-spacing: -0.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.font-price-regular { font-family: var(--sz-font-display); font-size: 20px; line-height: 26px; letter-spacing: -0.01em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.font-label-spec { font-family: var(--sz-font-display); font-size: 11px; line-height: 14px; letter-spacing: 0.04em; font-weight: 700; }
 
 .text-headline-lg { font-size: 40px; line-height: 48px; letter-spacing: -0.025em; font-weight: 700; }
 .text-headline-md { font-size: 28px; line-height: 36px; letter-spacing: -0.02em; font-weight: 700; }
@@ -129,73 +257,26 @@
 .text-body-lg { font-size: 16px; line-height: 24px; letter-spacing: -0.005em; font-weight: 400; }
 .text-body-md { font-size: 14px; line-height: 20px; letter-spacing: 0em; font-weight: 400; }
 .text-body-sm { font-size: 12px; line-height: 16px; letter-spacing: 0em; font-weight: 400; }
-.text-price-hero { font-size: 28px; line-height: 32px; letter-spacing: -0.02em; font-weight: 800; }
-.text-price-regular { font-size: 20px; line-height: 26px; letter-spacing: -0.01em; font-weight: 700; }
+.text-price-hero { font-size: 28px; line-height: 32px; letter-spacing: -0.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.text-price-regular { font-size: 20px; line-height: 26px; letter-spacing: -0.01em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .text-label-spec { font-size: 11px; line-height: 14px; letter-spacing: 0.04em; font-weight: 700; }
 
-:root {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  color-scheme: light;
-
-  /* ─ EVONDEV Color Tokens ─ */
-  --color-bg:        #F8FAFC;   /* Slate-50 */
-  --color-surface:   #FFFFFF;
-  --color-border:    #E2E8F0;   /* slate-200 */
-  --color-border-sm: #F1F5F9;   /* slate-100 */
-  --color-accent:    #2563EB;   /* blue-600 */
-  --color-accent-h:  #1D4ED8;   /* blue-700 */
-  --color-text:      #0F172A;   /* slate-900 */
-  --color-muted:     #475569;   /* slate-600 */
-  --color-faint:     #94A3B8;   /* slate-400 */
-  --color-subtle:    #CBD5E1;   /* slate-300 */
-}
-
-/* ─── Base Overrides ─────────────────────────────────────────────────────── */
-html, body, #root {
-  min-height: 100vh;
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  overflow-x: clip; /* ✅ Ngăn cuộn ngang toàn bộ app mà vẫn giữ position: sticky hoạt động */
-}
-
-.material-symbols-outlined {
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-  display: inline-block;
-  vertical-align: middle;
-  line-height: 1;
-}
-
-/* ─── Scrollbar Custom ───────────────────────────────────────────────────── */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #CBD5E1 transparent;
-}
-*::-webkit-scrollbar { width: 5px; height: 5px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background-color: #CBD5E1; border-radius: 999px; }
-*::-webkit-scrollbar-thumb:hover { background-color: #94A3B8; }
-
-/* ─── Selection ──────────────────────────────────────────────────────────── */
-::selection { background-color: #DBEAFE; color: #1E40AF; }
-
-/* ─── Admin Route Loading State ──────────────────────────────────────────── */
+/* ─── Route Loading State ────────────────────────────────────────────────── */
 .admin-route-loading {
   min-height: 100vh;
-  background-color: #f8fafc;
+  background-color: var(--sz-bg-canvas);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1rem;
-  color: #64748b;
+  color: var(--sz-text-muted);
 }
 .admin-route-spinner {
   width: 2.5rem;
   height: 2.5rem;
   animation: spin 1s linear infinite;
-  color: #2563eb;
+  color: var(--sz-brand-600);
 }
 @keyframes spin {
   from { transform: rotate(0deg); }
@@ -222,15 +303,15 @@ html, body, #root {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #2563eb;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 2px rgba(37,99,235,0.2), 0 2px 8px rgba(37,99,235,0.3);
+  background: var(--sz-brand-600);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2), 0 2px 8px rgba(37, 99, 235, 0.28);
   cursor: grab;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 .range-slider-thumb::-webkit-slider-thumb:hover {
   transform: scale(1.15);
-  box-shadow: 0 0 0 4px rgba(37,99,235,0.15), 0 2px 12px rgba(37,99,235,0.4);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15), 0 2px 12px rgba(37, 99, 235, 0.36);
 }
 .range-slider-thumb::-moz-range-thumb {
   pointer-events: auto;
@@ -238,15 +319,15 @@ html, body, #root {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #2563eb;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 2px rgba(37,99,235,0.2);
+  background: var(--sz-brand-600);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
   cursor: grab;
 }
 
-/* ─── Smooth Fade-in Animations ──────────────────────────────────────────── */
+/* ─── Smooth Animations ──────────────────────────────────────────────────── */
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 @keyframes fadeIn {
@@ -254,41 +335,40 @@ html, body, #root {
   to   { opacity: 1; }
 }
 @keyframes scaleIn {
-  from { opacity: 0; transform: scale(0.95); }
+  from { opacity: 0; transform: scale(0.96); }
   to   { opacity: 1; transform: scale(1); }
 }
 
-.animate-fade-in-up { animation: fadeInUp 0.3s ease both; }
-.animate-fade-in    { animation: fadeIn   0.2s ease both; }
-.animate-scale-in   { animation: scaleIn  0.2s ease both; }
+.animate-fade-in-up { animation: fadeInUp 0.24s var(--sz-ease-out) both; }
+.animate-fade-in    { animation: fadeIn   0.18s var(--sz-ease-out) both; }
+.animate-scale-in   { animation: scaleIn  0.2s var(--sz-ease-out) both; }
 
-/* ─── EVONDEV Card Glow ───────────────────────────────────────────────────── */
+/* ─── Legacy Card Utility ────────────────────────────────────────────────── */
 .card-evon {
-  background: #fff;
-  border: 1px solid #f1f5f9;
-  box-shadow: 0 4px 20px -4px rgba(0,0,0,0.05);
+  background: var(--sz-bg-surface);
+  border: 1px solid var(--sz-border);
   border-radius: 1rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .card-evon:hover {
-  box-shadow: 0 8px 30px -6px rgba(37,99,235,0.10), 0 2px 8px -2px rgba(0,0,0,0.04);
-  border-color: #dbeafe;
+  border-color: var(--sz-brand-200);
+  box-shadow: 0 8px 24px -8px rgba(37, 99, 235, 0.10);
 }
 
-/* ─── Stepper Progress Line ───────────────────────────────────────────────── */
+/* ─── Stepper Progress Line ──────────────────────────────────────────────── */
 .stepper-line {
   height: 2px;
-  background: linear-gradient(to right, #2563eb, #bfdbfe);
+  background-color: var(--sz-brand-600);
   border-radius: 999px;
-  transition: width 0.4s ease;
+  transition: width 0.35s var(--sz-ease-out);
 }
 
-/* ─── ReviewModal fade-in-scale ──────────────────────────────────────────── */
 @keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-/* ─── Scrollbar Hide (Chatbot & SpecDrawer tabs) ───────────────────────── */
+/* ─── Scrollbar Hide ─────────────────────────────────────────────────────── */
 .scrollbar-hide::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none !important;
@@ -301,7 +381,7 @@ html, body, #root {
   scrollbar-width: none !important;
 }
 
-/* ─── Modern Sleek Chat Scrollbar ────────────────────────────────────────── */
+/* ─── Chat & Custom Scrollbar ────────────────────────────────────────────── */
 .chat-scrollbar::-webkit-scrollbar,
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
@@ -313,39 +393,35 @@ html, body, #root {
 }
 .chat-scrollbar::-webkit-scrollbar-thumb,
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.4);
+  background-color: rgba(148, 163, 184, 0.45);
   border-radius: 9999px;
 }
 .chat-scrollbar::-webkit-scrollbar-thumb:hover,
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(99, 102, 241, 0.6);
+  background-color: rgba(37, 99, 235, 0.55);
 }
 .custom-scrollbar,
 .chat-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
 div.custom-scrollbar {
   width: 100% !important;
 }
 
-/* ─── Like animation bounce ─────────────────────────────────────────────── */
-@keyframes likeBounce {
+/* ─── Like / Heart Animations ────────────────────────────────────────────── */
+@keyframes likePulse {
   0%, 100% { transform: scale(1); }
-  40%       { transform: scale(1.4); }
-  60%       { transform: scale(0.9); }
+  45%       { transform: scale(1.22); }
 }
-.like-animate { animation: likeBounce 0.5s ease; }
+.like-animate { animation: likePulse 0.36s var(--sz-ease-out); }
 
-/* ─── TikTok Heart Animation ─────────────────────────────────────────────── */
 @keyframes tiktokHeart {
   0% { transform: scale(1); }
-  25% { transform: scale(1.35); }
-  50% { transform: scale(0.85); }
-  75% { transform: scale(1.15); }
+  35% { transform: scale(1.25); }
+  70% { transform: scale(0.96); }
   100% { transform: scale(1); }
 }
-
 .animate-tiktok-heart {
-  animation: tiktokHeart 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  animation: tiktokHeart 0.36s var(--sz-ease-out);
 }

@@ -277,12 +277,13 @@ const NotificationBell = () => {
         aria-label="Thông báo"
         aria-expanded={open}
         className={`
-          relative p-2.5
-          rounded-xl border transition-all duration-200 cursor-pointer
+          relative min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px]
+          flex items-center justify-center
+          rounded-xl border transition-colors duration-150 cursor-pointer
           ${
             open
-              ? 'bg-blue-50 text-blue-600 border-blue-300 shadow-2xs'
-              : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50/50'
+              ? 'bg-brand-50 text-brand-700 border-brand-300'
+              : 'bg-surface-card border-line text-ink-secondary hover:text-brand-700 hover:border-brand-300 hover:bg-brand-50/60'
           }
         `}
       >
@@ -313,9 +314,9 @@ const NotificationBell = () => {
           aria-label="Danh sách thông báo"
           className="
             absolute right-0 mt-2.5
-            w-[340px] sm:w-[400px]
-            bg-white border border-slate-200
-            rounded-2xl shadow-xl shadow-slate-900/10
+            w-[min(360px,calc(100vw-1.5rem))] sm:w-[400px]
+            bg-surface-card border border-line
+            rounded-2xl shadow-popover
             z-50 overflow-hidden
           "
         >

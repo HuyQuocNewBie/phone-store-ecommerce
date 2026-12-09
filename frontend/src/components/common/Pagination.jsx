@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /**
  * Reusable Pagination component
@@ -82,41 +82,42 @@ const Pagination = ({
 
   return (
     <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-4 py-4 px-2 sm:px-4 bg-white border-t border-slate-200 select-none ${className}`}
+      className={`flex flex-col sm:flex-row items-center justify-between gap-3 py-3.5 px-4 bg-surface-card border-t border-line select-none ${className}`}
     >
       {/* Thông tin số lượng hiển thị */}
-      <div className="text-sm text-slate-600">
-        Hiển thị <span className="font-semibold text-slate-900">{startItem}</span> -{' '}
-        <span className="font-semibold text-slate-900">{endItem}</span> trên tổng số{' '}
-        <span className="font-semibold text-blue-600">{totalItems}</span> mục
+      <div className="text-xs sm:text-sm text-ink-muted tabular-nums">
+        Hiển thị <span className="font-semibold text-ink">{startItem}</span> –{' '}
+        <span className="font-semibold text-ink">{endItem}</span> trên tổng số{' '}
+        <span className="font-semibold text-brand-700">{totalItems}</span> mục
       </div>
 
       {/* Các nút điều hướng trang */}
-      <div className="flex items-center space-x-1 sm:space-x-1.5">
+      <div className="flex items-center gap-1.5">
         {/* Nút Trước (Previous) */}
         <button
           type="button"
           onClick={() => handlePageClick(currentPage - 1)}
           disabled={currentPage === 1}
-          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+          aria-label="Trang trước"
+          className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-3 rounded-xl text-sm font-semibold transition-colors ${
             currentPage === 1
-              ? 'text-slate-300 bg-slate-50 border border-slate-200 cursor-not-allowed'
-              : 'text-slate-600 bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 shadow-sm active:scale-95'
+              ? 'text-ink-subtle/60 bg-canvas border border-line cursor-not-allowed'
+              : 'text-ink-secondary bg-surface-card border border-line-strong hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 cursor-pointer'
           }`}
           title="Trang trước"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           <span className="hidden sm:inline">Trước</span>
         </button>
 
         {/* Danh sách các số trang */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center gap-1">
           {pageNumbers.map((page, index) => {
             if (page === 'dots-prev' || page === 'dots-next') {
               return (
                 <span
                   key={`${page}-${index}`}
-                  className="w-9 h-9 flex items-center justify-center text-sm font-medium text-slate-400 select-none"
+                  className="w-9 h-10 flex items-center justify-center text-sm font-medium text-ink-subtle select-none"
                 >
                   ...
                 </span>
@@ -129,10 +130,10 @@ const Pagination = ({
                 key={page}
                 type="button"
                 onClick={() => handlePageClick(page)}
-                className={`min-w-[36px] h-9 px-3 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center justify-center ${
+                className={`min-w-[40px] h-10 px-3 rounded-xl text-sm font-semibold tabular-nums transition-colors flex items-center justify-center cursor-pointer ${
                   isActive
-                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/30 scale-100 ring-2 ring-blue-600 ring-offset-1'
-                    : 'text-slate-600 bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 active:scale-95'
+                    ? 'bg-brand-700 text-white'
+                    : 'text-ink-secondary bg-surface-card border border-line hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300'
                 }`}
                 aria-current={isActive ? 'page' : undefined}
               >
@@ -147,15 +148,16 @@ const Pagination = ({
           type="button"
           onClick={() => handlePageClick(currentPage + 1)}
           disabled={currentPage === totalPages}
-          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+          aria-label="Trang sau"
+          className={`inline-flex items-center justify-center gap-1 min-h-[40px] px-3 rounded-xl text-sm font-semibold transition-colors ${
             currentPage === totalPages
-              ? 'text-slate-300 bg-slate-50 border border-slate-200 cursor-not-allowed'
-              : 'text-slate-600 bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 shadow-sm active:scale-95'
+              ? 'text-ink-subtle/60 bg-canvas border border-line cursor-not-allowed'
+              : 'text-ink-secondary bg-surface-card border border-line-strong hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 cursor-pointer'
           }`}
           title="Trang sau"
         >
           <span className="hidden sm:inline">Sau</span>
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </div>
