@@ -2,16 +2,19 @@ const multer = require('multer');
 const { pool } = require('../../../config/db');
 const { cloudinary } = require('../../../utils/cloudinary');
 
+const ALLOWED_BANNER_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_BANNER_SIZE = 5 * 1024 * 1024;
+
 /**
- * Multer memory storage cho ảnh banner (chỉ nhận image/*, tối đa 10MB)
+ * Multer memory storage cho ảnh banner (jpeg/png/webp/gif, tối đa 5MB)
  */
 const bannerMulter = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: MAX_BANNER_SIZE },
   fileFilter: (_req, file, cb) => {
-    if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+    if (!ALLOWED_BANNER_MIMES.includes(file.mimetype)) {
       return cb(
-        Object.assign(new Error('Chỉ chấp nhận file ảnh (image/*).'), {
+        Object.assign(new Error('Định dạng ảnh không hợp lệ. Chỉ chấp nhận JPEG, PNG, WEBP hoặc GIF.'), {
           code: 'INVALID_MIME_TYPE'
         }),
         false
@@ -65,7 +68,7 @@ const uploadBannerImage = (req, res, next) => {
         if (err.code === 'LIMIT_FILE_SIZE') {
           return res.status(400).json({
             success: false,
-            message: 'Lỗi upload: Kích thước ảnh banner vượt quá giới hạn cho phép (10MB).'
+            message: 'Lỗi upload: Kích thước ảnh banner vượt quá giới hạn cho phép (5MB).'
           });
         }
         return res.status(400).json({
@@ -120,6 +123,38 @@ const normalizeBannerType = (value, defaultValue = 'Chinh') => {
   if (normalized === 'phu') return 'Phu';
   return null;
 };
+
+/**
+ * Helper validate dữ liệu text của banner
+ */
+const pickField = (body, ...keys) => {
+  for (const k of keys) {
+    if (body[k] !== undefined) return body[k];
+  }
+  return undefined;
+};
+
+const validateTitle = (value) => {
+  const title = String(value === undefined || value === null ? '' : value).trim();
+  if (!title) return { error: 'Tiêu đề banner không được để trống' };
+  if (title.length < 3 || title.length > 150) {
+    return { error: 'Tiêu đề banner phải từ 3 đến 150 ký tự' };
+  }
+  return { value: title };
+};
+
+const validateLink = (value) => {
+  if (value === undefined || value === null || String(value).trim() === '') return { value: null };
+  const link = String(value).trim();
+  const internal = /^\/(?!\/)\S*$/.test(link);
+  const external = /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(link);
+  if (!internal && !external) {
+    return { error: 'Liên kết không hợp lệ (phải bắt đầu bằng "/", "http://" hoặc "https://")' };
+  }
+  return { value: link };
+};
+
+const isValidImageUrl = (value) => /^https?:\/\/\S+$/i.test(value) || /^\/\S+$/.test(value);
 
 /**
  * Helper chuẩn hóa dữ liệu banner trả về
@@ -248,19 +283,21 @@ const getAllBanners = async (req, res, next) => {
  */
 const createBanner = async (req, res, next) => {
   try {
-    const { TieuDe, MoTaNgan, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai } = req.body;
+    const { MoTaNgan, TrangThai } = req.body;
+    const LienKetDich = pickField(req.body, 'LienKetDich', 'LienKet');
+    const ThuTuHienThi = pickField(req.body, 'ThuTuHienThi', 'ThuTu');
+    const LoaiBanner = pickField(req.body, 'LoaiBanner', 'loaiBanner');
 
-    if (!TieuDe || !String(TieuDe).trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Tiêu đề banner không được để trống'
-      });
+    const titleCheck = validateTitle(req.body.TieuDe);
+    if (titleCheck.error) {
+      return res.status(400).json({ success: false, message: titleCheck.error });
     }
 
+    const rawImage = pickField(req.body, 'HinhAnh', 'AnhBanner');
     const hinhAnhUrl = req.file?.path
       ? req.file.path
-      : req.body.HinhAnh && String(req.body.HinhAnh).trim()
-        ? String(req.body.HinhAnh).trim()
+      : rawImage && String(rawImage).trim()
+        ? String(rawImage).trim()
         : null;
 
     if (!hinhAnhUrl) {
@@ -269,9 +306,25 @@ const createBanner = async (req, res, next) => {
         message: 'Vui lòng tải lên hình ảnh banner'
       });
     }
+    if (!req.file?.path && !isValidImageUrl(hinhAnhUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'URL ảnh banner không hợp lệ'
+      });
+    }
 
-    const rawBannerType = LoaiBanner !== undefined ? LoaiBanner : req.body.loaiBanner;
-    const bannerType = normalizeBannerType(rawBannerType, 'Chinh');
+    const linkCheck = validateLink(LienKetDich);
+    if (linkCheck.error) {
+      return res.status(400).json({ success: false, message: linkCheck.error });
+    }
+
+    if (LoaiBanner === undefined || LoaiBanner === null || String(LoaiBanner).trim() === '') {
+      return res.status(400).json({
+        success: false,
+        message: "Loại banner là bắt buộc (chỉ nhận 'Chinh' hoặc 'Phu')"
+      });
+    }
+    const bannerType = normalizeBannerType(LoaiBanner, null);
     if (!bannerType) {
       return res.status(400).json({
         success: false,
@@ -298,15 +351,12 @@ const createBanner = async (req, res, next) => {
       });
     }
 
-    const title = String(TieuDe).trim();
+    const title = titleCheck.value;
     const shortDesc =
       MoTaNgan !== undefined && MoTaNgan !== null && String(MoTaNgan).trim() !== ''
         ? String(MoTaNgan).trim()
         : null;
-    const targetLink =
-      LienKetDich !== undefined && LienKetDich !== null && String(LienKetDich).trim() !== ''
-        ? String(LienKetDich).trim()
-        : null;
+    const targetLink = linkCheck.value;
 
     const [result] = await pool.query(
       `INSERT INTO banner (TieuDe, MoTaNgan, HinhAnh, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai, NgayTao)
@@ -360,14 +410,18 @@ const updateBanner = async (req, res, next) => {
     }
 
     const current = existingRows[0];
-    const { TieuDe, MoTaNgan, LienKetDich, LoaiBanner, ThuTuHienThi, TrangThai } = req.body;
+    const { TieuDe, MoTaNgan, TrangThai } = req.body;
+    const LienKetDich = pickField(req.body, 'LienKetDich', 'LienKet');
+    const ThuTuHienThi = pickField(req.body, 'ThuTuHienThi', 'ThuTu');
+    const LoaiBanner = pickField(req.body, 'LoaiBanner', 'loaiBanner');
 
-    const updatedTitle = TieuDe !== undefined ? String(TieuDe).trim() : current.TieuDe;
-    if (!updatedTitle) {
-      return res.status(400).json({
-        success: false,
-        message: 'Tiêu đề banner không được để trống'
-      });
+    let updatedTitle = current.TieuDe;
+    if (TieuDe !== undefined) {
+      const titleCheck = validateTitle(TieuDe);
+      if (titleCheck.error) {
+        return res.status(400).json({ success: false, message: titleCheck.error });
+      }
+      updatedTitle = titleCheck.value;
     }
 
     const updatedDesc =
@@ -377,14 +431,16 @@ const updateBanner = async (req, res, next) => {
           : null
         : current.MoTaNgan;
 
-    const updatedLink =
-      LienKetDich !== undefined
-        ? LienKetDich !== null && String(LienKetDich).trim() !== ''
-          ? String(LienKetDich).trim()
-          : null
-        : current.LienKetDich;
+    let updatedLink = current.LienKetDich;
+    if (LienKetDich !== undefined) {
+      const linkCheck = validateLink(LienKetDich);
+      if (linkCheck.error) {
+        return res.status(400).json({ success: false, message: linkCheck.error });
+      }
+      updatedLink = linkCheck.value;
+    }
 
-    const rawBannerType = LoaiBanner !== undefined ? LoaiBanner : req.body.loaiBanner;
+    const rawBannerType = LoaiBanner;
     let updatedBannerType = normalizeBannerType(current.LoaiBanner, 'Chinh') || 'Chinh';
     if (rawBannerType !== undefined && rawBannerType !== null && String(rawBannerType).trim() !== '') {
       const parsedType = normalizeBannerType(rawBannerType, null);
@@ -423,8 +479,15 @@ const updateBanner = async (req, res, next) => {
     let updatedImage = current.HinhAnh;
     if (req.file?.path) {
       updatedImage = req.file.path;
-    } else if (req.body.HinhAnh !== undefined && String(req.body.HinhAnh).trim() !== '') {
-      updatedImage = String(req.body.HinhAnh).trim();
+    } else {
+      const rawImage = pickField(req.body, 'HinhAnh', 'AnhBanner');
+      if (rawImage !== undefined && String(rawImage).trim() !== '') {
+        const imgUrl = String(rawImage).trim();
+        if (!isValidImageUrl(imgUrl)) {
+          return res.status(400).json({ success: false, message: 'URL ảnh banner không hợp lệ' });
+        }
+        updatedImage = imgUrl;
+      }
     }
 
     await pool.query(
