@@ -239,8 +239,12 @@ const parseMinStockThreshold = (rawThreshold) => {
 /**
  * Truy vấn danh sách biến thể SKU JOIN `sanpham`, `nhasanxuat`, `nhacungcap_nhasanxuat`,
  * `nhacungcap`, `nhacungcap_banggia` và lịch sử nhập kho (`phieunhapkho` + `chitietphieunhap`).
- * - Khi có `maNhaCungCap` (supplierId): JOIN trực tiếp `nhacungcap_banggia` theo
- *   `(MaNhaCungCap, MaBienThe)` để trả về chính xác `GiaBaoGia`, `NgayCapNhat`, `GhiChuBaoGia`.
+ * - Đồng bộ mức báo giá sỉ theo từng phiên bản sản phẩm (`MaSanPham`) của mỗi NCC
+ *   (ưu tiên bản ghi `nhacungcap_banggia` mới nhất theo `NgayCapNhat DESC, MaBaoGia DESC`,
+ *   fallback sang đề xuất `DaDuyet` trong `nhacungcap_sanpham_dexuat`), đảm bảo toàn bộ các
+ *   biến thể màu sắc cùng phiên bản luôn nhận chính xác 1 mức `GiaBaoGia` thống nhất.
+ * - Khi có `maNhaCungCap`: điền trực tiếp `GiaBaoGia`, `NgayCapNhat`, `GhiChuBaoGia`, `DaBaoGia`
+ *   của NCC đó ở cấp gốc và trong `supplierQuotes[maNhaCungCap]`.
  * - Khi không truyền `maNhaCungCap`: trả thêm map `supplierQuotes` chứa báo giá sỉ thực tế của
  *   từng Nhà cung cấp đang hoạt động cho từng biến thể SKU (`GiaBaoGia = null` ở cấp gốc).
  * - Tuyệt đối không tự nhân `0.8 * GiaBan` để suy đoán giá nhập; chỉ trả giá báo giá thực tế
@@ -254,37 +258,6 @@ const fetchPurchaseOrderSkus = async ({
   search = ''
 } = {}) => {
   const hasSupplierId = Number.isInteger(maNhaCungCap) && maNhaCungCap > 0;
-
-  const quoteSelectSql = hasSupplierId
-    ? `bg.MaBaoGia,
-       bg.GiaBaoGia,
-       bg.GhiChu AS GhiChuBaoGia,
-       bg.NgayCapNhat AS NgayCapNhatBaoGia,
-       ncc_bg.TenNhaCungCap AS TenNhaCungCapBaoGia,`
-    : `NULL AS MaBaoGia,
-       NULL AS GiaBaoGia,
-       NULL AS GhiChuBaoGia,
-       NULL AS NgayCapNhatBaoGia,
-       NULL AS TenNhaCungCapBaoGia,`;
-
-  const quoteJoinSql = hasSupplierId
-    ? `LEFT JOIN nhacungcap_banggia bg
-         ON bg.MaBienThe = bt.MaBienThe
-        AND bg.MaNhaCungCap = ?
-       LEFT JOIN nhacungcap ncc_bg
-         ON bg.MaNhaCungCap = ncc_bg.MaNhaCungCap`
-    : '';
-
-  const quoteGroupBySql = hasSupplierId
-    ? `,
-       bg.MaBaoGia,
-       bg.GiaBaoGia,
-       bg.GhiChu,
-       bg.NgayCapNhat,
-       ncc_bg.TenNhaCungCap`
-    : '';
-
-  const queryParams = hasSupplierId ? [maNhaCungCap, threshold] : [threshold];
 
   const [variantRows] = await pool.query(
     `SELECT
@@ -304,7 +277,6 @@ const fetchPurchaseOrderSkus = async ({
        sp.TrangThai AS TrangThaiSanPham,
        sp.MaNhaSanXuat,
        nsx.TenNhaSanXuat,
-       ${quoteSelectSql}
        GROUP_CONCAT(DISTINCT ncc.MaNhaCungCap ORDER BY ncc.MaNhaCungCap ASC SEPARATOR ',') AS SupplierIdsRaw
      FROM sanpham_bienthe bt
      INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
@@ -330,7 +302,6 @@ const fetchPurchaseOrderSkus = async ({
            LIMIT 1
          )
      ) ls_nhap ON ls_nhap.MaBienThe = bt.MaBienThe
-     ${quoteJoinSql}
      GROUP BY
        bt.MaBienThe,
        bt.MaSanPham,
@@ -348,77 +319,100 @@ const fetchPurchaseOrderSkus = async ({
        sp.Anh,
        sp.TrangThai,
        sp.MaNhaSanXuat,
-       nsx.TenNhaSanXuat${quoteGroupBySql}
+       nsx.TenNhaSanXuat
      ORDER BY
        CASE WHEN bt.TonKho <= ? THEN 0 ELSE 1 END ASC,
        bt.TonKho ASC,
        sp.TenSanPham ASC,
        bt.MaBienThe ASC`,
-    queryParams
+    [threshold]
   );
 
-  const fetchApprovedProposalQuotes = async (variantIds, supplierId = null) => {
-    const supplierFilterSql = supplierId ? 'AND dx.MaNhaCungCap = ?' : '';
-    const params = supplierId ? [supplierId, variantIds] : [variantIds];
-    const [rows] = await pool.query(
-      `SELECT
-         dx.MaDeXuat,
-         dx.MaNhaCungCap,
-         ncc.TenNhaCungCap,
-         dx.MaBienTheDaTao AS MaBienThe,
-         dx.GiaBaoGiaSi,
-         dx.GhiChuNCC,
-         dx.NgayTao
-       FROM nhacungcap_sanpham_dexuat dx
-       INNER JOIN nhacungcap ncc
-         ON dx.MaNhaCungCap = ncc.MaNhaCungCap
-        AND ncc.TrangThai = 1
-       WHERE dx.TrangThai = 'DaDuyet'
-         ${supplierFilterSql}
-         AND dx.MaBienTheDaTao IN (?)
-         AND dx.GiaBaoGiaSi > 0
-       ORDER BY dx.MaDeXuat DESC`,
-      params
-    );
-    return rows;
+  // Tải bảng báo giá sỉ thực tế từ `nhacungcap_banggia` và fallback từ đề xuất đã duyệt,
+  // hợp nhất ở cấp phiên bản sản phẩm (MaNhaCungCap, MaSanPham) để toàn bộ màu sắc
+  // thuộc cùng phiên bản luôn có chung 1 mức GiaBaoGia thống nhất.
+  const directQuoteByVariantSupplier = new Map();
+  const versionQuoteByProductSupplier = new Map();
+  const proposalQuoteByProductSupplier = new Map();
+  const quotedSuppliersByProductId = new Map();
+
+  const registerQuotedSupplier = (maSanPham, supId) => {
+    if (!quotedSuppliersByProductId.has(maSanPham)) {
+      quotedSuppliersByProductId.set(maSanPham, new Set());
+    }
+    quotedSuppliersByProductId.get(maSanPham).add(supId);
   };
 
-  // Khi không truyền supplierId cụ thể, tải bảng báo giá sỉ thực tế của toàn bộ NCC đang hoạt động
-  // để trang tạo PO có thể tra cứu đúng GiaBaoGia theo từng Nhà cung cấp mà không bịa giá.
-  const quotesByVariantId = new Map();
-  const proposalFallbackByVariantId = new Map();
   if (variantRows.length > 0) {
-    const variantIds = variantRows.map((v) => Number(v.MaBienThe));
+    const productIds = [
+      ...new Set(
+        variantRows
+          .map((v) => Number(v.MaSanPham))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      )
+    ];
 
-    if (!hasSupplierId) {
-      const [[quoteRows], approvedProposalRows] = await Promise.all([
+    if (productIds.length > 0) {
+      const supplierFilterBgSql = hasSupplierId ? 'AND bg.MaNhaCungCap = ?' : '';
+      const supplierFilterDxSql = hasSupplierId ? 'AND dx.MaNhaCungCap = ?' : '';
+      const bgParams = hasSupplierId ? [productIds, maNhaCungCap] : [productIds];
+      const dxParams = hasSupplierId
+        ? [productIds, productIds, maNhaCungCap]
+        : [productIds, productIds];
+
+      const [[quoteRows], [approvedProposalRows]] = await Promise.all([
         pool.query(
           `SELECT
              bg.MaBaoGia,
              bg.MaNhaCungCap,
              ncc.TenNhaCungCap,
              bg.MaBienThe,
+             bt_bg.MaSanPham,
              bg.GiaBaoGia,
              bg.GhiChu,
              bg.NgayCapNhat
            FROM nhacungcap_banggia bg
+           INNER JOIN sanpham_bienthe bt_bg
+             ON bg.MaBienThe = bt_bg.MaBienThe
            INNER JOIN nhacungcap ncc
              ON bg.MaNhaCungCap = ncc.MaNhaCungCap
             AND ncc.TrangThai = 1
-           WHERE bg.MaBienThe IN (?)
-           ORDER BY bg.MaBienThe ASC, bg.MaNhaCungCap ASC`,
-          [variantIds]
+           WHERE bt_bg.MaSanPham IN (?)
+             AND bg.GiaBaoGia > 0
+             ${supplierFilterBgSql}
+           ORDER BY bg.NgayCapNhat DESC, bg.MaBaoGia DESC`,
+          bgParams
         ),
-        fetchApprovedProposalQuotes(variantIds)
+        pool.query(
+          `SELECT
+             dx.MaDeXuat,
+             dx.MaNhaCungCap,
+             ncc.TenNhaCungCap,
+             COALESCE(dx.MaSanPhamDaTao, bt_dx.MaSanPham) AS MaSanPham,
+             dx.MaBienTheDaTao AS MaBienThe,
+             dx.GiaBaoGiaSi,
+             dx.GhiChuNCC,
+             dx.NgayTao
+           FROM nhacungcap_sanpham_dexuat dx
+           INNER JOIN nhacungcap ncc
+             ON dx.MaNhaCungCap = ncc.MaNhaCungCap
+            AND ncc.TrangThai = 1
+           LEFT JOIN sanpham_bienthe bt_dx
+             ON dx.MaBienTheDaTao = bt_dx.MaBienThe
+           WHERE dx.TrangThai = 'DaDuyet'
+             AND dx.GiaBaoGiaSi > 0
+             AND (dx.MaSanPhamDaTao IN (?) OR bt_dx.MaSanPham IN (?))
+             ${supplierFilterDxSql}
+           ORDER BY dx.MaDeXuat DESC`,
+          dxParams
+        )
       ]);
 
       for (const q of quoteRows) {
-        const variantId = Number(q.MaBienThe);
         const supId = Number(q.MaNhaCungCap);
-        if (!quotesByVariantId.has(variantId)) {
-          quotesByVariantId.set(variantId, {});
-        }
-        quotesByVariantId.get(variantId)[supId] = {
+        const variantId = Number(q.MaBienThe);
+        const maSanPham = Number(q.MaSanPham);
+        const quoteObj = {
           MaBaoGia: Number(q.MaBaoGia),
           MaNhaCungCap: supId,
           TenNhaCungCap: q.TenNhaCungCap || null,
@@ -426,49 +420,43 @@ const fetchPurchaseOrderSkus = async ({
           GhiChu: q.GhiChu || null,
           NgayCapNhat: q.NgayCapNhat || null
         };
+
+        const directKey = `${supId}:${variantId}`;
+        if (!directQuoteByVariantSupplier.has(directKey)) {
+          directQuoteByVariantSupplier.set(directKey, quoteObj);
+        }
+
+        const versionKey = `${supId}:${maSanPham}`;
+        if (!versionQuoteByProductSupplier.has(versionKey)) {
+          versionQuoteByProductSupplier.set(versionKey, quoteObj);
+        }
+        registerQuotedSupplier(maSanPham, supId);
       }
 
       for (const p of approvedProposalRows) {
-        const variantId = Number(p.MaBienThe);
         const supId = Number(p.MaNhaCungCap);
-        if (!quotesByVariantId.has(variantId)) {
-          quotesByVariantId.set(variantId, {});
-        }
-        if (!quotesByVariantId.get(variantId)[supId]) {
-          quotesByVariantId.get(variantId)[supId] = {
+        const maSanPham = Number(p.MaSanPham);
+        if (!Number.isInteger(maSanPham) || maSanPham <= 0) continue;
+
+        const versionKey = `${supId}:${maSanPham}`;
+        if (!proposalQuoteByProductSupplier.has(versionKey)) {
+          proposalQuoteByProductSupplier.set(versionKey, {
             MaBaoGia: null,
             MaNhaCungCap: supId,
             TenNhaCungCap: p.TenNhaCungCap || null,
             GiaBaoGia: Number(p.GiaBaoGiaSi),
             GhiChu: p.GhiChuNCC || null,
             NgayCapNhat: p.NgayTao || null
-          };
-        }
-      }
-    } else {
-      const approvedProposalRows = await fetchApprovedProposalQuotes(
-        variantIds,
-        maNhaCungCap
-      );
-
-      for (const p of approvedProposalRows) {
-        const variantId = Number(p.MaBienThe);
-        if (!proposalFallbackByVariantId.has(variantId)) {
-          proposalFallbackByVariantId.set(variantId, {
-            MaBaoGia: null,
-            MaNhaCungCap: maNhaCungCap,
-            TenNhaCungCap: p.TenNhaCungCap || null,
-            GiaBaoGia: Number(p.GiaBaoGiaSi),
-            GhiChu: p.GhiChuNCC || null,
-            NgayCapNhat: p.NgayTao || null
           });
         }
+        registerQuotedSupplier(maSanPham, supId);
       }
     }
   }
 
   let variants = variantRows.map((v) => {
     const variantId = Number(v.MaBienThe);
+    const maSanPham = Number(v.MaSanPham);
     const tonKho = Number(v.TonKho) || 0;
     const canhBaoTonThap = tonKho <= threshold;
     const brandSupplierIds = v.SupplierIdsRaw
@@ -478,49 +466,55 @@ const fetchPurchaseOrderSkus = async ({
           .filter((id) => Number.isInteger(id) && id > 0)
       : [];
 
-    const hasDirectQuote =
-      hasSupplierId && v.GiaBaoGia !== null && v.GiaBaoGia !== undefined;
-    const fallbackQuote = hasSupplierId
-      ? proposalFallbackByVariantId.get(variantId) || null
-      : null;
-    const hasQuote = hasDirectQuote || Boolean(fallbackQuote);
-    const giaBaoGia = hasDirectQuote
-      ? Number(v.GiaBaoGia)
-      : fallbackQuote
-        ? fallbackQuote.GiaBaoGia
-        : null;
-    const ngayCapNhat = hasDirectQuote
-      ? v.NgayCapNhatBaoGia || null
-      : fallbackQuote
-        ? fallbackQuote.NgayCapNhat
-        : null;
-    const ghiChuBaoGia = hasDirectQuote
-      ? v.GhiChuBaoGia || null
-      : fallbackQuote
-        ? fallbackQuote.GhiChu
-        : null;
-    const maBaoGia =
-      hasDirectQuote && v.MaBaoGia ? Number(v.MaBaoGia) : null;
-    const tenNhaCungCapBaoGia = hasDirectQuote
-      ? v.TenNhaCungCapBaoGia || null
-      : fallbackQuote
-        ? fallbackQuote.TenNhaCungCap
-        : null;
+    const resolveUnifiedSupplierQuote = (supId) => {
+      const versionKey = `${supId}:${maSanPham}`;
+      const unified =
+        versionQuoteByProductSupplier.get(versionKey) ||
+        proposalQuoteByProductSupplier.get(versionKey) ||
+        null;
+      if (!unified) return null;
 
-    const supplierQuotes = hasSupplierId
-      ? hasQuote
-        ? {
-            [maNhaCungCap]: {
-              MaBaoGia: maBaoGia,
-              MaNhaCungCap: maNhaCungCap,
-              TenNhaCungCap: tenNhaCungCapBaoGia,
-              GiaBaoGia: giaBaoGia,
-              GhiChu: ghiChuBaoGia,
-              NgayCapNhat: ngayCapNhat
-            }
+      const direct = directQuoteByVariantSupplier.get(`${supId}:${variantId}`);
+      const resolvedMaBaoGia =
+        direct && Number(direct.GiaBaoGia) === Number(unified.GiaBaoGia)
+          ? direct.MaBaoGia
+          : unified.MaBaoGia;
+
+      return {
+        MaBaoGia: resolvedMaBaoGia ?? null,
+        MaNhaCungCap: supId,
+        TenNhaCungCap: unified.TenNhaCungCap || null,
+        GiaBaoGia: Number(unified.GiaBaoGia),
+        GhiChu: unified.GhiChu || null,
+        NgayCapNhat: unified.NgayCapNhat || null
+      };
+    };
+
+    const supplierQuotes = {};
+    if (hasSupplierId) {
+      const activeSupplierQuote = resolveUnifiedSupplierQuote(maNhaCungCap);
+      if (activeSupplierQuote) {
+        supplierQuotes[maNhaCungCap] = activeSupplierQuote;
+      }
+    } else {
+      const productSupplierSet = quotedSuppliersByProductId.get(maSanPham);
+      if (productSupplierSet) {
+        const sortedSupplierIds = [...productSupplierSet].sort((a, b) => a - b);
+        for (const supId of sortedSupplierIds) {
+          const unifiedQuote = resolveUnifiedSupplierQuote(supId);
+          if (unifiedQuote) {
+            supplierQuotes[supId] = unifiedQuote;
           }
-        : {}
-      : quotesByVariantId.get(variantId) || {};
+        }
+      }
+    }
+
+    const activeQuote = hasSupplierId ? supplierQuotes[maNhaCungCap] || null : null;
+    const hasQuote = Boolean(activeQuote);
+    const giaBaoGia = activeQuote ? activeQuote.GiaBaoGia : null;
+    const ngayCapNhat = activeQuote ? activeQuote.NgayCapNhat : null;
+    const ghiChuBaoGia = activeQuote ? activeQuote.GhiChu : null;
+    const maBaoGia = activeQuote ? activeQuote.MaBaoGia : null;
 
     const quotedSupplierIds = Object.keys(supplierQuotes)
       .map(Number)
@@ -529,7 +523,7 @@ const fetchPurchaseOrderSkus = async ({
 
     return {
       MaBienThe: variantId,
-      MaSanPham: Number(v.MaSanPham),
+      MaSanPham: maSanPham,
       TenSanPham: v.TenSanPham,
       MaSKU: v.MaSKU,
       MauSac: v.MauSac || null,

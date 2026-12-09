@@ -67,7 +67,6 @@ const getSupplierQuoteInfo = (variant, supplierId) => {
         GhiChu: fromMap.GhiChu || null,
       };
     }
-    return null;
   }
 
   if (
@@ -83,6 +82,16 @@ const getSupplierQuoteInfo = (variant, supplierId) => {
   }
 
   return null;
+};
+
+const isSamePrice = (a, b) => {
+  const numA = Number(a);
+  const numB = Number(b);
+  return (
+    Number.isFinite(numA) &&
+    Number.isFinite(numB) &&
+    Math.abs(numA - numB) < 0.01
+  );
 };
 
 const formatImageUrl = (url) => {
@@ -118,6 +127,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
   // ── State biểu mẫu tạo PO ──
   const [formSupplierId, setFormSupplierId] = useState('');
+  const formSupplierIdRef = useRef('');
   const [pendingSupplierId, setPendingSupplierId] = useState(null);
   const [formNote, setFormNote] = useState('');
   const [formItems, setFormItems] = useState([]); // [{ MaBienThe, SoLuongDat, DonGiaNhap, variant }]
@@ -126,6 +136,79 @@ const AdminPurchaseOrderCreatePage = () => {
   const [filterManufacturerId, setFilterManufacturerId] = useState('');
   const [variantSearch, setVariantSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    formSupplierIdRef.current = formSupplierId;
+  }, [formSupplierId]);
+
+  const variantByIdMap = useMemo(() => {
+    const map = new Map();
+    for (const v of variants) {
+      map.set(Number(v.MaBienThe), v);
+    }
+    return map;
+  }, [variants]);
+
+  const syncDraftItemsWithVariants = useCallback(
+    (items, nextVariants, supplierId) => {
+      if (!Array.isArray(items) || items.length === 0) return items;
+      const freshMap = new Map(
+        (nextVariants || []).map((v) => [Number(v.MaBienThe), v])
+      );
+
+      return items.map((item) => {
+        const freshVariant = freshMap.get(Number(item.MaBienThe));
+        if (!freshVariant) return item;
+
+        const quoteInfo = getSupplierQuoteInfo(freshVariant, supplierId);
+        const freshQuotedPrice = quoteInfo ? quoteInfo.GiaBaoGia : null;
+        const freshLastImport =
+          Number(freshVariant.GiaNhapGanNhat) > 0
+            ? Number(freshVariant.GiaNhapGanNhat)
+            : null;
+
+        const hasEmptyPrice =
+          item.DonGiaNhap === '' ||
+          item.DonGiaNhap === null ||
+          item.DonGiaNhap === undefined;
+        const wasAutoQuote =
+          item.priceSource === 'quote' &&
+          item.quotedPrice &&
+          isSamePrice(item.DonGiaNhap, item.quotedPrice);
+        const wasAutoLastImport =
+          item.priceSource === 'last_import' &&
+          item.lastImportPrice &&
+          isSamePrice(item.DonGiaNhap, item.lastImportPrice);
+        const wasUnset = item.priceSource === 'none' && hasEmptyPrice;
+
+        let nextPrice = item.DonGiaNhap;
+        let nextSource = item.priceSource;
+
+        if (hasEmptyPrice || wasAutoQuote || wasAutoLastImport || wasUnset) {
+          if (freshQuotedPrice) {
+            nextPrice = freshQuotedPrice;
+            nextSource = 'quote';
+          } else if (freshLastImport) {
+            nextPrice = freshLastImport;
+            nextSource = 'last_import';
+          } else if (wasAutoQuote || wasAutoLastImport) {
+            nextPrice = '';
+            nextSource = 'none';
+          }
+        }
+
+        return {
+          ...item,
+          DonGiaNhap: nextPrice,
+          priceSource: nextSource,
+          quotedPrice: freshQuotedPrice,
+          lastImportPrice: freshLastImport,
+          variant: freshVariant,
+        };
+      });
+    },
+    []
+  );
 
   // ── Helper tạo dòng PO mặc định từ 1 biến thể SKU ──
   const buildDraftItem = useCallback(
@@ -165,9 +248,19 @@ const AdminPurchaseOrderCreatePage = () => {
   const fetchOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
+      const currentSupplierId = formSupplierIdRef.current;
+      const skusRequest = currentSupplierId
+        ? api.get('/admin/purchase-orders/skus', {
+            params: {
+              maNhaCungCap: currentSupplierId,
+              onlySupplier: false,
+            },
+          })
+        : api.get('/admin/purchase-orders/skus');
+
       const [suppliersRes, skusRes] = await Promise.all([
         api.get('/suppliers/active'),
-        api.get('/admin/purchase-orders/skus'),
+        skusRequest,
       ]);
 
       const loadedSuppliers = Array.isArray(suppliersRes.data?.data)
@@ -399,9 +492,14 @@ const AdminPurchaseOrderCreatePage = () => {
           setFilterManufacturerId('');
           setOnlyLowStock(false);
           if (loadedSuppliers.length === 1) {
-            setFormSupplierId(String(loadedSuppliers[0].MaNhaCungCap));
+            const onlySupplierId = String(loadedSuppliers[0].MaNhaCungCap);
+            setFormSupplierId(onlySupplierId);
           }
         }
+      } else {
+        setFormItems((prev) =>
+          syncDraftItemsWithVariants(prev, loadedVariants, currentSupplierId)
+        );
       }
     } catch (err) {
       toast.error(
@@ -411,7 +509,13 @@ const AdminPurchaseOrderCreatePage = () => {
     } finally {
       setLoadingOptions(false);
     }
-  }, [location.key, location.search, location.state, buildDraftItem]);
+  }, [
+    location.key,
+    location.search,
+    location.state,
+    buildDraftItem,
+    syncDraftItemsWithVariants,
+  ]);
 
   useEffect(() => {
     fetchOptions();
@@ -490,6 +594,11 @@ const AdminPurchaseOrderCreatePage = () => {
             : lowStockThreshold;
         setVariants(loadedVariants);
         setLowStockThreshold(threshold);
+        if (!clearCart) {
+          setFormItems((prev) =>
+            syncDraftItemsWithVariants(prev, loadedVariants, nextSupplierId)
+          );
+        }
 
         if (clearCart && targetSupplier) {
           toast.success(
@@ -505,7 +614,7 @@ const AdminPurchaseOrderCreatePage = () => {
         setLoadingVariants(false);
       }
     },
-    [suppliers, lowStockThreshold]
+    [suppliers, lowStockThreshold, syncDraftItemsWithVariants]
   );
 
   const handleSupplierSelectChange = (nextSupplierId) => {
@@ -1157,18 +1266,21 @@ const AdminPurchaseOrderCreatePage = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {formItems.map((item) => {
+                      const rowId = Number(item.MaBienThe);
+                      const liveVariant =
+                        variantByIdMap.get(rowId) || item.variant;
                       const lineTotal =
                         (Number(item.SoLuongDat) || 0) *
                         (Number(item.DonGiaNhap) || 0);
                       const liveQuote = getSupplierQuoteInfo(
-                        item.variant,
+                        liveVariant,
                         selectedSupplierId
                       );
                       const quotedPrice =
                         liveQuote?.GiaBaoGia ?? item.quotedPrice ?? null;
                       const lastImportPrice =
-                        Number(item.variant?.GiaNhapGanNhat) > 0
-                          ? Number(item.variant.GiaNhapGanNhat)
+                        Number(liveVariant?.GiaNhapGanNhat) > 0
+                          ? Number(liveVariant.GiaNhapGanNhat)
                           : item.lastImportPrice ?? null;
                       const currentPriceNum =
                         item.DonGiaNhap === '' || item.DonGiaNhap === null
@@ -1178,16 +1290,17 @@ const AdminPurchaseOrderCreatePage = () => {
                         !quotedPrice && !lastImportPrice;
                       const isQuoteMatched =
                         Boolean(quotedPrice) &&
-                        currentPriceNum === Number(quotedPrice);
+                        currentPriceNum !== null &&
+                        isSamePrice(currentPriceNum, quotedPrice);
                       const isLastImportMatched =
                         !quotedPrice &&
                         Boolean(lastImportPrice) &&
-                        currentPriceNum === Number(lastImportPrice);
+                        currentPriceNum !== null &&
+                        isSamePrice(currentPriceNum, lastImportPrice);
 
-                      const rowId = Number(item.MaBienThe);
                       const isStopped =
-                        item.variant?.TrangThai === 'NgungBan' ||
-                        item.variant?.TrangThaiSanPham === 'NgungBan';
+                        liveVariant?.TrangThai === 'NgungBan' ||
+                        liveVariant?.TrangThaiSanPham === 'NgungBan';
 
                       return (
                         <tr
@@ -1197,7 +1310,7 @@ const AdminPurchaseOrderCreatePage = () => {
                           <td className="py-3 px-4 align-top">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <p className="font-bold text-slate-900 text-sm line-clamp-1">
-                                {item.variant?.TenSanPham}
+                                {liveVariant?.TenSanPham}
                               </p>
                               {isStopped && (
                                 <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold shrink-0">
@@ -1207,12 +1320,12 @@ const AdminPurchaseOrderCreatePage = () => {
                             </div>
                             <p className="text-xs text-slate-500 mt-0.5">
                               <span className="font-mono text-slate-700">
-                                {item.variant?.MaSKU}
+                                {liveVariant?.MaSKU}
                               </span>
-                              {item.variant?.MauSac || item.variant?.DungLuong
+                              {liveVariant?.MauSac || liveVariant?.DungLuong
                                 ? ` • ${[
-                                    item.variant?.MauSac,
-                                    item.variant?.DungLuong,
+                                    liveVariant?.MauSac,
+                                    liveVariant?.DungLuong,
                                   ]
                                     .filter(Boolean)
                                     .join(' - ')}`
@@ -1221,7 +1334,7 @@ const AdminPurchaseOrderCreatePage = () => {
                             <p className="text-[11px] text-slate-400 mt-0.5">
                               Tồn hiện tại:{' '}
                               <strong className="text-slate-600">
-                                {item.variant?.TonKho ?? 0}
+                                {liveVariant?.TonKho ?? 0}
                               </strong>
                               {lastImportPrice > 0 &&
                                 ` • Giá nhập gần nhất: ${formatVND(
