@@ -9,7 +9,6 @@ import {
   Cpu,
   Plus,
   Trash2,
-  Copy,
   Upload,
   Link2,
   Image as ImageIcon,
@@ -44,11 +43,9 @@ const formatImageUrl = (url) => {
   return `${base}${cleanPath}`;
 };
 
-const createEmptyVariantRow = (defaultStorage = '', defaultPrice = '') => ({
+const createEmptyVariantRow = () => ({
   localId: `prop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
   MauSac: '',
-  DungLuong: defaultStorage,
-  GiaBaoGiaSi: defaultPrice,
   imageMode: 'file', // 'file' | 'url'
   imageFile: null,
   imagePreview: '',
@@ -78,6 +75,7 @@ const SupplierProposalCreatePage = () => {
       ? String(initialBrands[0].MaNhaSanXuat)
       : '',
     DungLuong: '',
+    GiaBaoGiaSi: '',
     ThongSoTomTat: '',
     GhiChuNCC: '',
   });
@@ -140,13 +138,7 @@ const SupplierProposalCreatePage = () => {
   };
 
   const handleAddVariantRow = () => {
-    const lastRow = variantRows[variantRows.length - 1];
-    const defaultPrice = lastRow?.GiaBaoGiaSi || '';
-    const defaultStorage = lastRow?.DungLuong || form.DungLuong || '';
-    setVariantRows((prev) => [
-      ...prev,
-      createEmptyVariantRow(defaultStorage, defaultPrice),
-    ]);
+    setVariantRows((prev) => [...prev, createEmptyVariantRow()]);
   };
 
   const handleRemoveVariantRow = (localId) => {
@@ -268,14 +260,6 @@ const SupplierProposalCreatePage = () => {
     );
   };
 
-  const handleApplyPriceToAllRows = (priceVal) => {
-    if (!String(priceVal || '').trim()) return;
-    setVariantRows((prev) =>
-      prev.map((row) => ({ ...row, GiaBaoGiaSi: priceVal }))
-    );
-    toast.success('Đã áp dụng mức giá sỉ này cho tất cả dòng màu sắc');
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -284,6 +268,8 @@ const SupplierProposalCreatePage = () => {
     const nhomSanPham = form.NhomSanPham.trim();
     const maNhaSanXuat = Number(form.MaNhaSanXuat);
     const sharedDungLuong = form.DungLuong.trim();
+    const rawSharedPrice = String(form.GiaBaoGiaSi ?? '').trim();
+    const parsedSharedPrice = Number(rawSharedPrice);
     const thongSoTomTat = form.ThongSoTomTat.trim();
     const ghiChuNCC = form.GhiChuNCC.trim();
 
@@ -295,45 +281,44 @@ const SupplierProposalCreatePage = () => {
       setFormError('Vui lòng chọn Hãng phân phối.');
       return;
     }
+    if (!sharedDungLuong) {
+      setFormError(
+        'Vui lòng nhập Dung lượng của phiên bản (VD: 128GB, 256GB, 512GB).'
+      );
+      return;
+    }
+    if (
+      !rawSharedPrice ||
+      !Number.isFinite(parsedSharedPrice) ||
+      parsedSharedPrice <= 0 ||
+      parsedSharedPrice > 9999999999999
+    ) {
+      setFormError('Vui lòng nhập Đơn giá sỉ chào bán (VNĐ) hợp lệ lớn hơn 0.');
+      return;
+    }
 
+    const normalizedSharedPrice = Math.round(parsedSharedPrice * 100) / 100;
     const preparedVariants = [];
-    const seenPairs = new Set();
+    const seenColors = new Set();
 
     for (let idx = 0; idx < variantRows.length; idx += 1) {
       const row = variantRows[idx];
       const rowNum = idx + 1;
       const mauSac = String(row.MauSac || '').trim();
-      const dungLuong = String(row.DungLuong || '').trim() || sharedDungLuong;
-      const rawPrice = String(row.GiaBaoGiaSi ?? '').trim();
-      const parsedPrice = Number(rawPrice);
-
-      if (!dungLuong) {
-        setFormError(
-          `Dòng #${rowNum}: Vui lòng nhập Dung lượng (ở mục thông tin chung hoặc trực tiếp trên dòng phiên bản).`
-        );
-        return;
-      }
 
       if (!mauSac) {
-        setFormError(`Dòng #${rowNum}: Vui lòng nhập tên Màu sắc.`);
+        setFormError(`Dòng #${rowNum}: Vui lòng nhập Tên màu.`);
         return;
       }
 
-      const pairKey = `${dungLuong.toLowerCase()}::${mauSac.toLowerCase()}`;
-      if (seenPairs.has(pairKey)) {
+      const colorKey = mauSac.toLowerCase();
+      if (seenColors.has(colorKey)) {
         setFormError(
-          `Dòng #${rowNum}: Phiên bản "${dungLuong} - ${mauSac}" bị trùng lặp với dòng khác.`
+          `Dòng #${rowNum}: Màu sắc "${mauSac}" bị trùng lặp với dòng khác.`
         );
         return;
       }
-      seenPairs.add(pairKey);
-
-      if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-        setFormError(
-          `Dòng #${rowNum} (${mauSac}): Vui lòng nhập Giá sỉ chào bán lớn hơn 0 ₫.`
-        );
-        return;
-      }
+      seenColors.add(colorKey);
 
       const imageUrl = row.imageFile ? '' : String(row.AnhSanPham || '').trim();
       if (imageUrl && imageUrl.length > 500) {
@@ -345,15 +330,13 @@ const SupplierProposalCreatePage = () => {
 
       preparedVariants.push({
         MauSac: mauSac,
-        DungLuong: dungLuong,
-        GiaBaoGiaSi: parsedPrice,
         AnhSanPham: imageUrl || null,
         imageFile: row.imageFile || null,
       });
     }
 
     if (preparedVariants.length === 0) {
-      setFormError('Vui lòng thêm ít nhất 1 dòng màu sắc / phiên bản.');
+      setFormError('Vui lòng thêm ít nhất 1 dòng màu sắc cho phiên bản.');
       return;
     }
 
@@ -367,7 +350,8 @@ const SupplierProposalCreatePage = () => {
         formData.append('MaNhaSanXuat', String(maNhaSanXuat));
         formData.append('TenSanPham', tenSanPham);
         if (nhomSanPham) formData.append('NhomSanPham', nhomSanPham);
-        if (sharedDungLuong) formData.append('DungLuong', sharedDungLuong);
+        formData.append('DungLuong', sharedDungLuong);
+        formData.append('GiaBaoGiaSi', String(normalizedSharedPrice));
         if (thongSoTomTat) formData.append('ThongSoTomTat', thongSoTomTat);
         if (ghiChuNCC) formData.append('GhiChuNCC', ghiChuNCC);
 
@@ -391,7 +375,8 @@ const SupplierProposalCreatePage = () => {
           MaNhaSanXuat: maNhaSanXuat,
           TenSanPham: tenSanPham,
           NhomSanPham: nhomSanPham || null,
-          DungLuong: sharedDungLuong || preparedVariants[0].DungLuong,
+          DungLuong: sharedDungLuong,
+          GiaBaoGiaSi: normalizedSharedPrice,
           ThongSoTomTat: thongSoTomTat || null,
           GhiChuNCC: ghiChuNCC || null,
           variants: preparedVariants.map(({ imageFile: _ignored, ...rest }) => rest),
@@ -414,6 +399,12 @@ const SupplierProposalCreatePage = () => {
       setSubmitting(false);
     }
   };
+
+  const numericSharedPrice = Number(form.GiaBaoGiaSi);
+  const hasValidSharedPrice =
+    String(form.GiaBaoGiaSi ?? '').trim() !== '' &&
+    Number.isFinite(numericSharedPrice) &&
+    numericSharedPrice > 0;
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
@@ -461,8 +452,8 @@ const SupplierProposalCreatePage = () => {
               {supplierInfo?.TenNhaCungCap
                 ? `Đơn vị gửi đề xuất: ${supplierInfo.TenNhaCungCap}. `
                 : ''}
-              Khai báo thông tin dòng máy, cấu hình, nhiều phiên bản màu sắc kèm
-              hình ảnh và giá sỉ chào bán để Quản trị viên SmartZone kiểm duyệt.
+              Khai báo thông tin phiên bản sản phẩm, đơn giá sỉ chào bán chung và
+              các màu sắc kèm hình ảnh để Quản trị viên SmartZone kiểm duyệt.
             </p>
           </div>
         </div>
@@ -510,12 +501,12 @@ const SupplierProposalCreatePage = () => {
             </div>
           )}
 
-          {/* Section 1: Thông tin sản phẩm chung */}
+          {/* Section 1: Thông tin chung của phiên bản */}
           <div className="space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
               <Package className="w-4 h-4 text-emerald-600" />
               <h3 className="text-sm font-extrabold text-slate-800">
-                1. Thông tin sản phẩm chung
+                1. Thông tin chung của phiên bản
               </h3>
             </div>
 
@@ -554,7 +545,9 @@ const SupplierProposalCreatePage = () => {
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Hãng phân phối (chỉ hiện các hãng của NCC) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -584,7 +577,7 @@ const SupplierProposalCreatePage = () => {
                 </p>
               </div>
 
-              {/* Dung lượng mặc định */}
+              {/* Dung lượng */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Dung lượng <span className="text-rose-500">*</span>
@@ -592,6 +585,7 @@ const SupplierProposalCreatePage = () => {
                 <input
                   type="text"
                   maxLength={50}
+                  required
                   value={form.DungLuong}
                   onChange={(e) =>
                     handleFieldChange('DungLuong', e.target.value)
@@ -604,16 +598,7 @@ const SupplierProposalCreatePage = () => {
                     <button
                       key={opt}
                       type="button"
-                      onClick={() => {
-                        handleFieldChange('DungLuong', opt);
-                        setVariantRows((prev) =>
-                          prev.map((row) =>
-                            !row.DungLuong.trim()
-                              ? { ...row, DungLuong: opt }
-                              : row
-                          )
-                        );
-                      }}
+                      onClick={() => handleFieldChange('DungLuong', opt)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                         form.DungLuong === opt
                           ? 'bg-emerald-600 text-white border-emerald-600'
@@ -625,18 +610,57 @@ const SupplierProposalCreatePage = () => {
                   ))}
                 </div>
               </div>
+
+              {/* Đơn giá sỉ chào bán (VNĐ) dùng chung cho tất cả màu */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Đơn giá sỉ chào bán (VNĐ){' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    required
+                    value={form.GiaBaoGiaSi}
+                    onChange={(e) =>
+                      handleFieldChange('GiaBaoGiaSi', e.target.value)
+                    }
+                    placeholder="Nhập đơn giá sỉ (VNĐ)"
+                    className="w-full pr-8 pl-3.5 py-2.5 text-right text-sm font-bold bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                    ₫
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-1 min-h-[16px]">
+                  <span className="text-[11px] text-slate-400">
+                    Áp dụng chung cho {variantRows.length} màu bên dưới
+                  </span>
+                  {hasValidSharedPrice && (
+                    <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                      {formatVND(numericSharedPrice)}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Section 2: Danh sách phiên bản màu sắc, ảnh & giá sỉ */}
+          {/* Section 2: Danh sách phiên bản màu sắc & ảnh */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Layers className="w-4 h-4 text-emerald-600" />
                 <h3 className="text-sm font-extrabold text-slate-800">
-                  2. Phiên bản màu sắc, hình ảnh &amp; giá sỉ chào bán (
-                  {variantRows.length})
+                  2. Phiên bản màu sắc &amp; hình ảnh ({variantRows.length})
                 </h3>
+                {hasValidSharedPrice && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                    Giá sỉ chung: {formatVND(numericSharedPrice)}
+                  </span>
+                )}
               </div>
 
               <button
@@ -651,139 +675,61 @@ const SupplierProposalCreatePage = () => {
             </div>
 
             <div className="space-y-3">
-              {variantRows.map((row, idx) => {
-                const numericPrice = Number(row.GiaBaoGiaSi);
-                const hasValidPrice =
-                  String(row.GiaBaoGiaSi ?? '').trim() !== '' &&
-                  Number.isFinite(numericPrice) &&
-                  numericPrice > 0;
-
-                return (
-                  <div
-                    key={row.localId}
-                    className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
-                        <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] flex items-center justify-center">
-                          {idx + 1}
-                        </span>
-                        Phiên bản màu sắc #{idx + 1}
+              {variantRows.map((row, idx) => (
+                <div
+                  key={row.localId}
+                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                      <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] flex items-center justify-center">
+                        {idx + 1}
                       </span>
+                      Phiên bản màu sắc #{idx + 1}
+                    </span>
 
-                      <div className="flex items-center gap-2">
-                        {variantRows.length > 1 && hasValidPrice && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplyPriceToAllRows(row.GiaBaoGiaSi)
-                            }
-                            title="Áp dụng mức giá sỉ này cho tất cả các dòng màu"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-emerald-300 hover:text-emerald-700 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
-                          >
-                            <Copy className="w-3 h-3" />
-                            Áp giá cho tất cả màu
-                          </button>
-                        )}
+                    {variantRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveVariantRow(row.localId)}
+                        disabled={submitting}
+                        title="Xóa dòng màu sắc này"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Xóa
+                      </button>
+                    )}
+                  </div>
 
-                        {variantRows.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveVariantRow(row.localId)}
-                            disabled={submitting}
-                            title="Xóa dòng màu sắc này"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Xóa
-                          </button>
-                        )}
-                      </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                    {/* Tên màu */}
+                    <div className="md:col-span-4">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                        Tên màu <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        required
+                        value={row.MauSac}
+                        onChange={(e) =>
+                          handleVariantChange(
+                            row.localId,
+                            'MauSac',
+                            e.target.value
+                          )
+                        }
+                        placeholder="Nhập tên màu sắc"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                      />
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                      {/* Màu sắc */}
-                      <div className="md:col-span-4">
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                          Màu sắc <span className="text-rose-500">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={100}
-                          required
-                          value={row.MauSac}
-                          onChange={(e) =>
-                            handleVariantChange(
-                              row.localId,
-                              'MauSac',
-                              e.target.value
-                            )
-                          }
-                          placeholder="Nhập tên màu sắc"
-                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                        />
-                      </div>
-
-                      {/* Dung lượng dòng này */}
-                      <div className="md:col-span-3">
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                          Dung lượng dòng này
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={50}
-                          value={row.DungLuong}
-                          onChange={(e) =>
-                            handleVariantChange(
-                              row.localId,
-                              'DungLuong',
-                              e.target.value
-                            )
-                          }
-                          placeholder={
-                            form.DungLuong
-                              ? `Mặc định: ${form.DungLuong}`
-                              : 'Nhập dung lượng'
-                          }
-                          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                        />
-                      </div>
-
-                      {/* Giá sỉ chào bán */}
-                      <div className="md:col-span-5">
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                          Giá sỉ chào bán (VNĐ){' '}
-                          <span className="text-rose-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            min="1"
-                            step="any"
-                            required
-                            value={row.GiaBaoGiaSi}
-                            onChange={(e) =>
-                              handleVariantChange(
-                                row.localId,
-                                'GiaBaoGiaSi',
-                                e.target.value
-                              )
-                            }
-                            placeholder="Nhập đơn giá sỉ (VNĐ)"
-                            className="w-full pr-8 pl-3 py-2 text-right text-sm font-bold bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-                          />
-                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
-                            ₫
-                          </span>
-                        </div>
-                        <p className="text-[11px] mt-1 text-right font-semibold text-emerald-700 min-h-[16px]">
-                          {hasValidPrice ? formatVND(numericPrice) : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Upload / Dán link ảnh cho từng màu */}
-                    <div className="pt-2 border-t border-slate-200/70">
+                    {/* Ảnh màu sắc (Upload / Dán link ảnh) */}
+                    <div className="md:col-span-8">
+                      <span className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                        Ảnh màu sắc
+                      </span>
                       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                         {/* Preview */}
                         <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center relative">
@@ -812,9 +758,6 @@ const SupplierProposalCreatePage = () => {
 
                         <div className="flex-1 min-w-0 space-y-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-bold text-slate-600 mr-1">
-                              Ảnh phiên bản màu:
-                            </span>
                             <button
                               type="button"
                               onClick={() =>
@@ -886,8 +829,8 @@ const SupplierProposalCreatePage = () => {
                       </div>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           </div>
 
@@ -939,7 +882,17 @@ const SupplierProposalCreatePage = () => {
             <p className="text-xs text-slate-500">
               Sẽ gửi{' '}
               <strong className="text-slate-800">{variantRows.length}</strong>{' '}
-              phiên bản chào bán tới Admin SmartZone để xét duyệt.
+              phiên bản màu sắc
+              {hasValidSharedPrice ? (
+                <>
+                  {' '}
+                  với đơn giá sỉ chung{' '}
+                  <strong className="text-emerald-700">
+                    {formatVND(numericSharedPrice)}
+                  </strong>
+                </>
+              ) : null}{' '}
+              tới Admin SmartZone để xét duyệt.
             </p>
 
             <div className="flex items-center gap-2.5">

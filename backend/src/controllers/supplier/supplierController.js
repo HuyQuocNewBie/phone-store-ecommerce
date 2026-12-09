@@ -1497,6 +1497,17 @@ const formatProposalRow = (row) => {
   };
 };
 
+const parseWholesaleProposalPrice = (rawValue, prefix = '') => {
+  if (rawValue === undefined || rawValue === null || String(rawValue).trim() === '') {
+    return { error: `${prefix}Vui lòng nhập Đơn giá sỉ chào bán (giaBaoGiaSi)` };
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 9999999999999) {
+    return { error: `${prefix}Đơn giá sỉ chào bán phải là số dương hợp lệ lớn hơn 0` };
+  }
+  return { value: Math.round(parsed * 100) / 100 };
+};
+
 const parseMaybeJsonArray = (rawValue) => {
   if (Array.isArray(rawValue)) return rawValue;
   if (typeof rawValue === 'string') {
@@ -1632,7 +1643,8 @@ const getSupplierProposals = async (req, res, next) => {
 
 /**
  * 8. POST /api/v1/supplier/proposals
- * Cho phép Nhà cung cấp gửi đề xuất chào bán sản phẩm / phiên bản mới (1 hoặc nhiều phiên bản màu sắc/dung lượng cùng lúc).
+ * Cho phép Nhà cung cấp gửi đề xuất chào bán sản phẩm / phiên bản mới (1 phiên bản gồm nhiều màu sắc dùng chung 1 giá sỉ).
+ * - Nhận `giaBaoGiaSi` chung từ form và lưu đồng bộ cho tất cả các dòng màu được gửi lên.
  * - Kiểm tra MaNhaSanXuat phải thuộc danh sách hãng mà NCC được phép phân phối (nhacungcap_nhasanxuat).
  * - Lưu vào nhacungcap_sanpham_dexuat và bắn thông báo tới Admin (MaVaiTro = 1).
  */
@@ -1656,7 +1668,8 @@ const createSupplierProposals = async (req, res, next) => {
       NhomSanPham: body.NhomSanPham ?? body.nhomSanPham ?? '',
       DungLuong: body.DungLuong ?? body.dungLuong ?? '',
       ThongSoTomTat: body.ThongSoTomTat ?? body.thongSoTomTat ?? '',
-      GiaBaoGiaSi: body.GiaBaoGiaSi ?? body.giaBaoGiaSi ?? null,
+      GiaBaoGiaSi:
+        body.giaBaoGiaSi ?? body.GiaBaoGiaSi ?? body.giaBaoGia ?? body.GiaBaoGia ?? null,
       GhiChuNCC: body.GhiChuNCC ?? body.ghiChuNCC ?? body.ghiChu ?? '',
       AnhSanPham: body.AnhSanPham ?? body.anhSanPham ?? ''
     };
@@ -1693,6 +1706,25 @@ const createSupplierProposals = async (req, res, next) => {
       });
     }
 
+    const hasSharedPriceField =
+      !Array.isArray(req.body) &&
+      (body.giaBaoGiaSi !== undefined ||
+        body.GiaBaoGiaSi !== undefined ||
+        body.giaBaoGia !== undefined ||
+        body.GiaBaoGia !== undefined);
+
+    let sharedGiaBaoGiaSi = null;
+    if (hasSharedPriceField) {
+      const priceCheck = parseWholesaleProposalPrice(sharedHeader.GiaBaoGiaSi);
+      if (priceCheck.error) {
+        return res.status(400).json({
+          success: false,
+          message: priceCheck.error
+        });
+      }
+      sharedGiaBaoGiaSi = priceCheck.value;
+    }
+
     const authorizedBrands = await fetchSupplierAuthorizedBrands(supplier.MaNhaCungCap, connection);
     if (authorizedBrands.length === 0) {
       return res.status(403).json({
@@ -1707,6 +1739,7 @@ const createSupplierProposals = async (req, res, next) => {
 
     const normalizedProposals = [];
     const seenKeys = new Set();
+    const versionPriceMap = new Map();
     const isMulti = rawList.length > 1;
 
     for (let idx = 0; idx < rawList.length; idx += 1) {
@@ -1788,20 +1821,30 @@ const createSupplierProposals = async (req, res, next) => {
       }
       seenKeys.add(dedupeKey);
 
-      const rawPrice =
-        row.GiaBaoGiaSi ?? row.giaBaoGiaSi ?? row.GiaBaoGia ?? row.giaBaoGia ?? sharedHeader.GiaBaoGiaSi;
-      if (rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === '') {
-        return res.status(400).json({
-          success: false,
-          message: `${prefix}Vui lòng nhập Giá sỉ chào bán (GiaBaoGiaSi)`
-        });
+      let resolvedGiaBaoGiaSi = sharedGiaBaoGiaSi;
+      if (resolvedGiaBaoGiaSi === null) {
+        const rawPrice =
+          row.giaBaoGiaSi ?? row.GiaBaoGiaSi ?? row.giaBaoGia ?? row.GiaBaoGia;
+        const priceCheck = parseWholesaleProposalPrice(rawPrice, prefix);
+        if (priceCheck.error) {
+          return res.status(400).json({
+            success: false,
+            message: priceCheck.error
+          });
+        }
+        resolvedGiaBaoGiaSi = priceCheck.value;
       }
-      const parsedPrice = Number(rawPrice);
-      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > 9999999999999) {
-        return res.status(400).json({
-          success: false,
-          message: `${prefix}Giá sỉ chào bán phải là số dương hợp lệ lớn hơn 0`
-        });
+
+      const versionKey = `${maNhaSanXuat}::${tenSanPham.toLowerCase()}::${dungLuong.toLowerCase()}`;
+      if (versionPriceMap.has(versionKey)) {
+        if (versionPriceMap.get(versionKey) !== resolvedGiaBaoGiaSi) {
+          return res.status(400).json({
+            success: false,
+            message: `${prefix}Các màu sắc của cùng một phiên bản "${tenSanPham} (${dungLuong})" phải dùng chung một đơn giá sỉ chào bán`
+          });
+        }
+      } else {
+        versionPriceMap.set(versionKey, resolvedGiaBaoGiaSi);
       }
 
       const uploadedUrl =
@@ -1852,7 +1895,7 @@ const createSupplierProposals = async (req, res, next) => {
         MauSac: mauSac,
         AnhSanPham: rawImageUrl || null,
         ThongSoTomTat: thongSoTomTat || null,
-        GiaBaoGiaSi: Math.round(parsedPrice * 100) / 100,
+        GiaBaoGiaSi: resolvedGiaBaoGiaSi,
         GhiChuNCC: ghiChuNCC || null
       });
     }
