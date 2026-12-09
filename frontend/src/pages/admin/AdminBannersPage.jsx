@@ -26,8 +26,18 @@ import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
 
 const ITEMS_PER_PAGE = 6;
-const MAX_FILE_SIZE_MB = 10;
+const MAX_FILE_SIZE_MB = 5;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+const ALLOWED_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+const ALLOWED_IMAGE_MIMES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+];
+const TITLE_MIN_LENGTH = 3;
+const TITLE_MAX_LENGTH = 150;
 
 const BANNER_TYPE_META = {
   Chinh: {
@@ -52,11 +62,123 @@ const normalizeBannerType = (value) => {
   return String(value || '').trim().toLowerCase() === 'phu' ? 'Phu' : 'Chinh';
 };
 
+const parseStrictBannerType = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'chinh') return 'Chinh';
+  if (normalized === 'phu') return 'Phu';
+  return '';
+};
+
+const validateBannerTitle = (value) => {
+  const title = String(value ?? '').trim();
+  if (!title) return 'Tiêu đề banner không được để trống';
+  if (title.length < TITLE_MIN_LENGTH) {
+    return `Tiêu đề banner phải có ít nhất ${TITLE_MIN_LENGTH} ký tự`;
+  }
+  if (title.length > TITLE_MAX_LENGTH) {
+    return `Tiêu đề banner không được vượt quá ${TITLE_MAX_LENGTH} ký tự`;
+  }
+  return null;
+};
+
+const validateBannerLink = (value) => {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+
+  if (!/^(\/|https?:\/\/)/i.test(raw) || raw.startsWith('//')) {
+    return 'Đường dẫn liên kết phải bắt đầu bằng "/", "http://" hoặc "https://"';
+  }
+  if (/\s/.test(raw)) {
+    return 'Đường dẫn liên kết không được chứa khoảng trắng';
+  }
+  const isInternal = /^\/(?!\/)\S*$/.test(raw);
+  const isExternal = /^https?:\/\/[^\s/$.?#][^\s]*$/i.test(raw);
+  if (!isInternal && !isExternal) {
+    return 'Đường dẫn liên kết không hợp lệ (VD: /products hoặc https://example.com)';
+  }
+  return null;
+};
+
+const validateBannerOrder = (value, isBadInput = false) => {
+  if (isBadInput) {
+    return 'Thứ tự hiển thị phải là số nguyên >= 0';
+  }
+  const raw = String(value ?? '').trim();
+  if (!raw) {
+    return 'Thứ tự hiển thị không được để trống';
+  }
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    return 'Thứ tự hiển thị phải là số nguyên >= 0';
+  }
+  return null;
+};
+
+const validateBannerImageFile = (file) => {
+  if (!file) return 'Vui lòng chọn tệp hình ảnh';
+
+  const fileName = String(file.name || '');
+  const dotIndex = fileName.lastIndexOf('.');
+  const ext = dotIndex >= 0 ? fileName.slice(dotIndex + 1).toLowerCase() : '';
+  const mime = String(file.type || '').toLowerCase();
+
+  const isValidExt = ALLOWED_IMAGE_EXTENSIONS.includes(ext);
+  const isValidMime = !mime || ALLOWED_IMAGE_MIMES.includes(mime);
+
+  if (!isValidExt || !isValidMime) {
+    return 'Định dạng file không hợp lệ. Chỉ chấp nhận ảnh JPG, JPEG, PNG, WEBP hoặc GIF.';
+  }
+
+  if (file.size <= 0) {
+    return 'Tệp hình ảnh rỗng hoặc bị hỏng.';
+  }
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+    return `Dung lượng ảnh (${sizeMb}MB) vượt quá giới hạn tối đa ${MAX_FILE_SIZE_MB}MB.`;
+  }
+
+  return null;
+};
+
+const validateBannerImageUrl = (value) => {
+  const url = String(value ?? '').trim();
+  if (!url) {
+    return 'Vui lòng nhập URL hình ảnh hợp lệ';
+  }
+  if (/\s/.test(url)) {
+    return 'URL hình ảnh không được chứa khoảng trắng';
+  }
+  if (url.startsWith('/')) {
+    if (url.startsWith('//') || !/^\/(?!\/)\S+$/.test(url)) {
+      return 'Đường dẫn ảnh nội bộ không hợp lệ (VD: /images/banner.jpg)';
+    }
+    return null;
+  }
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const parsed = new URL(url);
+      if (
+        !parsed.hostname ||
+        ((!parsed.hostname.includes('.') ||
+          parsed.hostname.startsWith('.') ||
+          parsed.hostname.endsWith('.')) &&
+          parsed.hostname !== 'localhost')
+      ) {
+        return 'URL hình ảnh không hợp lệ (VD: https://example.com/banner.jpg)';
+      }
+      return null;
+    } catch {
+      return 'URL hình ảnh không hợp lệ (VD: https://example.com/banner.jpg)';
+    }
+  }
+  return 'URL ảnh phải bắt đầu bằng "http://", "https://" hoặc "/"';
+};
+
 const INITIAL_FORM = {
   TieuDe: '',
   MoTaNgan: '',
   LienKetDich: '',
-  LoaiBanner: 'Chinh',
+  LoaiBanner: '',
   ThuTuHienThi: '1',
   TrangThai: 1,
 };
@@ -84,13 +206,17 @@ const AdminBannersPage = () => {
   const [editingBanner, setEditingBanner] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [hasEditedOrder, setHasEditedOrder] = useState(false);
+  const [imageInputMode, setImageInputMode] = useState('file'); // 'file' | 'url'
   const [imageFile, setImageFile] = useState(null);
+  const [imageUrlInput, setImageUrlInput] = useState('');
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  const [imageLoadError, setImageLoadError] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   const fileInputRef = useRef(null);
+  const orderInputRef = useRef(null);
   const objectUrlRef = useRef('');
 
   const revokeObjectUrl = useCallback(() => {
@@ -217,6 +343,15 @@ const AdminBannersPage = () => {
     return filteredBanners.slice(start, start + ITEMS_PER_PAGE);
   }, [filteredBanners, currentPage]);
 
+  const clearFieldError = useCallback((field) => {
+    setFormErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }, []);
+
   // Đóng Modal Thêm/Sửa
   const handleCloseModal = () => {
     if (submitting) return;
@@ -225,8 +360,14 @@ const AdminBannersPage = () => {
     setEditingBanner(null);
     setFormData(INITIAL_FORM);
     setHasEditedOrder(false);
+    setImageInputMode('file');
     setImageFile(null);
+    setImageUrlInput('');
     setImagePreviewUrl('');
+    setImageLoadError(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     setFormErrors({});
     setIsDragging(false);
   };
@@ -234,8 +375,9 @@ const AdminBannersPage = () => {
   // Mở Modal Thêm mới
   const handleOpenCreateModal = () => {
     revokeObjectUrl();
-    const initialType = typeFilter === 'Phu' ? 'Phu' : 'Chinh';
-    const nextOrder = getNextOrderForType(initialType);
+    const initialType =
+      typeFilter === 'Phu' ? 'Phu' : typeFilter === 'Chinh' ? 'Chinh' : '';
+    const nextOrder = initialType ? getNextOrderForType(initialType) : 1;
     setEditingBanner(null);
     setFormData({
       ...INITIAL_FORM,
@@ -243,8 +385,14 @@ const AdminBannersPage = () => {
       ThuTuHienThi: String(nextOrder),
     });
     setHasEditedOrder(false);
+    setImageInputMode('file');
     setImageFile(null);
+    setImageUrlInput('');
     setImagePreviewUrl('');
+    setImageLoadError(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     setFormErrors({});
     setIsModalOpen(true);
   };
@@ -257,33 +405,63 @@ const AdminBannersPage = () => {
       TieuDe: banner.TieuDe || '',
       MoTaNgan: banner.MoTaNgan || '',
       LienKetDich: banner.LienKetDich || '',
-      LoaiBanner: normalizeBannerType(banner.LoaiBanner),
+      LoaiBanner: parseStrictBannerType(banner.LoaiBanner),
       ThuTuHienThi: String(banner.ThuTuHienThi ?? 1),
       TrangThai: Number(banner.TrangThai) === 1 ? 1 : 0,
     });
     setHasEditedOrder(true);
+    setImageInputMode('file');
     setImageFile(null);
+    setImageUrlInput('');
     setImagePreviewUrl(banner.HinhAnh || '');
+    setImageLoadError(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     setFormErrors({});
     setIsModalOpen(true);
   };
 
-  // Xử lý chọn file ảnh
+  // Chuyển chế độ Tải file / Nhập URL ảnh
+  const handleSwitchImageMode = (mode) => {
+    if (mode === imageInputMode) return;
+    setImageInputMode(mode);
+    setImageLoadError(false);
+    clearFieldError('HinhAnh');
+
+    if (mode === 'file') {
+      if (imageFile && objectUrlRef.current) {
+        setImagePreviewUrl(objectUrlRef.current);
+      } else {
+        setImagePreviewUrl(editingBanner?.HinhAnh || '');
+      }
+    } else {
+      const trimmedUrl = imageUrlInput.trim();
+      if (trimmedUrl) {
+        const isPreviewable = /^(\/(?!\/)\S+|https?:\/\/\S+)$/i.test(trimmedUrl);
+        setImagePreviewUrl(isPreviewable ? trimmedUrl : '');
+      } else {
+        setImagePreviewUrl(editingBanner?.HinhAnh || '');
+      }
+    }
+  };
+
+  // Xử lý chọn file ảnh từ máy (kiểm tra định dạng + dung lượng ngay lập tức)
   const handleSelectImageFile = (file) => {
     if (!file) return;
 
-    if (!file.type || !file.type.startsWith('image/')) {
+    const fileError = validateBannerImageFile(file);
+    if (fileError) {
+      revokeObjectUrl();
+      setImageFile(null);
+      setImagePreviewUrl(editingBanner?.HinhAnh || '');
+      setImageLoadError(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       setFormErrors((prev) => ({
         ...prev,
-        HinhAnh: 'Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP...)',
-      }));
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setFormErrors((prev) => ({
-        ...prev,
-        HinhAnh: `Dung lượng ảnh tối đa ${MAX_FILE_SIZE_MB}MB`,
+        HinhAnh: fileError,
       }));
       return;
     }
@@ -291,19 +469,33 @@ const AdminBannersPage = () => {
     revokeObjectUrl();
     const previewUrl = URL.createObjectURL(file);
     objectUrlRef.current = previewUrl;
+    setImageInputMode('file');
     setImageFile(file);
     setImagePreviewUrl(previewUrl);
-    setFormErrors((prev) => {
-      const next = { ...prev };
-      delete next.HinhAnh;
-      return next;
-    });
+    setImageLoadError(false);
+    clearFieldError('HinhAnh');
+  };
+
+  const handleImageUrlChange = (rawUrl) => {
+    setImageUrlInput(rawUrl);
+    setImageLoadError(false);
+    clearFieldError('HinhAnh');
+
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      setImagePreviewUrl(editingBanner?.HinhAnh || '');
+      return;
+    }
+    const isPreviewable = /^(\/(?!\/)\S+|https?:\/\/\S+)$/i.test(trimmed);
+    setImagePreviewUrl(isPreviewable ? trimmed : '');
   };
 
   const handleClearSelectedFile = () => {
     revokeObjectUrl();
     setImageFile(null);
     setImagePreviewUrl(editingBanner?.HinhAnh || '');
+    setImageLoadError(false);
+    clearFieldError('HinhAnh');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -314,34 +506,81 @@ const AdminBannersPage = () => {
     const nextErrors = {};
 
     if (!['Chinh', 'Phu'].includes(formData.LoaiBanner)) {
-      nextErrors.LoaiBanner = 'Vui lòng chọn loại hiển thị hợp lệ';
+      nextErrors.LoaiBanner = 'Vui lòng chọn loại banner (Banner chính hoặc Banner phụ)';
     }
 
-    if (!formData.TieuDe.trim()) {
-      nextErrors.TieuDe = 'Tiêu đề banner không được để trống';
+    if (imageInputMode === 'file') {
+      if (!imageFile && !editingBanner?.HinhAnh) {
+        nextErrors.HinhAnh = 'Vui lòng chọn tệp hình ảnh banner (hoặc chuyển sang nhập URL ảnh)';
+      }
+    } else {
+      const trimmedUrl = imageUrlInput.trim();
+      if (!editingBanner?.HinhAnh || trimmedUrl !== '') {
+        const urlErr = trimmedUrl
+          ? validateBannerImageUrl(trimmedUrl)
+          : 'Vui lòng nhập URL ảnh hợp lệ hoặc tải ảnh từ máy';
+        if (urlErr) {
+          nextErrors.HinhAnh = urlErr;
+        }
+      }
     }
 
-    const orderVal = Number(formData.ThuTuHienThi);
-    if (
-      formData.ThuTuHienThi === '' ||
-      !Number.isInteger(orderVal) ||
-      orderVal < 0
-    ) {
-      nextErrors.ThuTuHienThi = 'Thứ tự hiển thị phải là số nguyên >= 0';
+    const titleErr = validateBannerTitle(formData.TieuDe);
+    if (titleErr) {
+      nextErrors.TieuDe = titleErr;
     }
 
-    if (!editingBanner && !imageFile) {
-      nextErrors.HinhAnh = 'Vui lòng tải lên hình ảnh banner';
+    const linkErr = validateBannerLink(formData.LienKetDich);
+    if (linkErr) {
+      nextErrors.LienKetDich = linkErr;
+    }
+
+    const orderErr = validateBannerOrder(
+      formData.ThuTuHienThi,
+      Boolean(orderInputRef.current?.validity?.badInput)
+    );
+    if (orderErr) {
+      nextErrors.ThuTuHienThi = orderErr;
     }
 
     setFormErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      const fieldIdMap = {
+        LoaiBanner: 'banner-type-select',
+        HinhAnh: imageInputMode === 'url' ? 'banner-image-url-input' : 'banner-image-dropzone',
+        TieuDe: 'banner-title-input',
+        LienKetDich: 'banner-link-input',
+        ThuTuHienThi: 'banner-order-input',
+      };
+      const firstErrorKey = ['LoaiBanner', 'HinhAnh', 'TieuDe', 'LienKetDich', 'ThuTuHienThi'].find(
+        (key) => nextErrors[key]
+      );
+      if (firstErrorKey) {
+        requestAnimationFrame(() => {
+          const el = document.getElementById(fieldIdMap[firstErrorKey]);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (typeof el.focus === 'function' && firstErrorKey !== 'HinhAnh') {
+              el.focus();
+            }
+          }
+        });
+      }
+    }
+
     return Object.keys(nextErrors).length === 0;
   };
 
   // Submit Thêm / Sửa Banner
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (!validateForm()) {
+      toast.error('Vui lòng kiểm tra lại các trường thông tin bị lỗi', {
+        id: 'banner-validate-err',
+      });
+      return;
+    }
 
     const payload = new FormData();
     payload.append('TieuDe', formData.TieuDe.trim());
@@ -350,8 +589,10 @@ const AdminBannersPage = () => {
     payload.append('LoaiBanner', normalizeBannerType(formData.LoaiBanner));
     payload.append('ThuTuHienThi', String(Number(formData.ThuTuHienThi)));
     payload.append('TrangThai', String(formData.TrangThai));
-    if (imageFile) {
+    if (imageInputMode === 'file' && imageFile) {
       payload.append('HinhAnh', imageFile);
+    } else if (imageInputMode === 'url' && imageUrlInput.trim()) {
+      payload.append('HinhAnh', imageUrlInput.trim());
     }
 
     setSubmitting(true);
@@ -383,8 +624,15 @@ const AdminBannersPage = () => {
       setEditingBanner(null);
       setFormData(INITIAL_FORM);
       setHasEditedOrder(false);
+      setImageInputMode('file');
       setImageFile(null);
+      setImageUrlInput('');
       setImagePreviewUrl('');
+      setImageLoadError(false);
+      setFormErrors({});
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       await fetchBanners();
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể lưu banner. Vui lòng thử lại.';
@@ -897,7 +1145,9 @@ const AdminBannersPage = () => {
                       {editingBanner ? 'Chỉnh sửa Banner' : 'Thêm Banner Mới'}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      {BANNER_TYPE_META[normalizeBannerType(formData.LoaiBanner)].hint}
+                      {formData.LoaiBanner
+                        ? BANNER_TYPE_META[normalizeBannerType(formData.LoaiBanner)].hint
+                        : 'Chọn Banner chính (Slider lớn) hoặc Banner phụ (Khung dọc bên phải).'}
                     </p>
                   </div>
                 </div>
@@ -913,120 +1163,247 @@ const AdminBannersPage = () => {
               </div>
 
               {/* Modal Body / Form */}
-              <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+              <form
+                noValidate
+                onSubmit={handleSubmit}
+                className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
+              >
                 {/* Loại hiển thị (Banner chính / Banner phụ) */}
                 <div className="space-y-1.5">
                   <label
                     htmlFor="banner-type-select"
                     className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
                   >
-                    Loại hiển thị <span className="text-rose-500">*</span>
+                    Loại banner <span className="text-rose-500">*</span>
                   </label>
                   <select
                     id="banner-type-select"
                     value={formData.LoaiBanner}
                     onChange={(e) => {
-                      const nextType = normalizeBannerType(e.target.value);
+                      const nextType = parseStrictBannerType(e.target.value);
                       setFormData((prev) => ({
                         ...prev,
                         LoaiBanner: nextType,
                         ThuTuHienThi:
-                          !editingBanner && !hasEditedOrder
+                          !editingBanner && !hasEditedOrder && nextType
                             ? String(getNextOrderForType(nextType))
                             : prev.ThuTuHienThi,
                       }));
-                      if (formErrors.LoaiBanner) {
-                        setFormErrors((prev) => ({ ...prev, LoaiBanner: undefined }));
-                      }
+                      clearFieldError('LoaiBanner');
                     }}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer ${
                       formErrors.LoaiBanner
-                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
                         : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
                     }`}
                   >
+                    <option value="">-- Chọn loại banner --</option>
                     <option value="Chinh">{BANNER_TYPE_META.Chinh.optionLabel}</option>
                     <option value="Phu">{BANNER_TYPE_META.Phu.optionLabel}</option>
                   </select>
-                  <p className="text-[11px] text-slate-500">
-                    {formData.LoaiBanner === 'Phu'
-                      ? 'Banner phụ sẽ nằm ở 2 khung dọc bên phải slider chính trên Trang chủ.'
-                      : 'Banner chính chạy trong khung Slider lớn bên trái trên Trang chủ.'}
-                  </p>
-                  {formErrors.LoaiBanner && (
-                    <p className="text-xs text-rose-600 font-medium">{formErrors.LoaiBanner}</p>
+                  {formErrors.LoaiBanner ? (
+                    <p
+                      role="alert"
+                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{formErrors.LoaiBanner}</span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      {formData.LoaiBanner === 'Phu'
+                        ? 'Banner phụ sẽ nằm ở 2 khung dọc bên phải slider chính trên Trang chủ.'
+                        : formData.LoaiBanner === 'Chinh'
+                          ? 'Banner chính chạy trong khung Slider lớn bên trái trên Trang chủ.'
+                          : 'Bắt buộc chọn Banner chính hoặc Banner phụ trước khi lưu.'}
+                    </p>
                   )}
                 </div>
 
-                {/* Upload & Preview ảnh */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                {/* Upload / URL & Preview ảnh */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                       Hình ảnh Banner {!editingBanner && <span className="text-rose-500">*</span>}
                     </label>
-                    {imageFile && (
-                      <button
-                        type="button"
-                        onClick={handleClearSelectedFile}
-                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
-                      >
-                        Bỏ ảnh mới chọn
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {imageInputMode === 'file' && imageFile && (
+                        <button
+                          type="button"
+                          onClick={handleClearSelectedFile}
+                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          Bỏ ảnh mới chọn
+                        </button>
+                      )}
+                      {imageInputMode === 'url' && imageUrlInput.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => handleImageUrlChange('')}
+                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          Xóa URL mới
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Preview Box */}
+                  {/* Mode switcher: Chọn file từ máy | Nhập URL ảnh */}
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchImageMode('file')}
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        imageInputMode === 'file'
+                          ? 'bg-white text-blue-600 border border-slate-200 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <UploadCloud className="w-3.5 h-3.5" />
+                      <span>Tải ảnh từ máy</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchImageMode('url')}
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        imageInputMode === 'url'
+                          ? 'bg-white text-blue-600 border border-slate-200 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Nhập URL ảnh</span>
+                    </button>
+                  </div>
+
+                  {/* URL Input khi chọn mode nhập URL */}
+                  {imageInputMode === 'url' && (
+                    <div className="relative">
+                      <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="banner-image-url-input"
+                        type="text"
+                        value={imageUrlInput}
+                        onChange={(e) => handleImageUrlChange(e.target.value)}
+                        placeholder={
+                          editingBanner
+                            ? 'Nhập URL ảnh mới (để trống để giữ ảnh hiện tại)'
+                            : 'VD: https://example.com/banner.jpg hoặc /images/banner.jpg'
+                        }
+                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 transition-all ${
+                          formErrors.HinhAnh
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {/* Preview / Dropzone Box */}
                   <div
+                    id="banner-image-dropzone"
                     onDragOver={(e) => {
+                      if (imageInputMode !== 'file') return;
                       e.preventDefault();
                       setIsDragging(true);
                     }}
-                    onDragLeave={() => setIsDragging(false)}
+                    onDragLeave={() => {
+                      if (imageInputMode !== 'file') return;
+                      setIsDragging(false);
+                    }}
                     onDrop={(e) => {
+                      if (imageInputMode !== 'file') return;
                       e.preventDefault();
                       setIsDragging(false);
                       const droppedFile = e.dataTransfer.files?.[0];
                       if (droppedFile) handleSelectImageFile(droppedFile);
                     }}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => {
+                      if (imageInputMode === 'file') {
+                        fileInputRef.current?.click();
+                      }
+                    }}
                     className={`relative w-full ${
                       formData.LoaiBanner === 'Phu' ? 'aspect-[16/7]' : 'aspect-[16/5]'
-                    } rounded-xl border-2 border-dashed overflow-hidden cursor-pointer transition-all group ${
+                    } rounded-xl border-2 border-dashed overflow-hidden transition-all group ${
+                      imageInputMode === 'file' ? 'cursor-pointer' : 'cursor-default'
+                    } ${
                       isDragging
                         ? 'border-blue-500 bg-blue-50'
                         : formErrors.HinhAnh
                           ? 'border-rose-400 bg-rose-50/40'
-                          : 'border-slate-300 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/30'
+                          : imageInputMode === 'file'
+                            ? 'border-slate-300 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/30'
+                            : 'border-slate-200 bg-slate-50'
                     }`}
                   >
                     {imagePreviewUrl ? (
                       <>
-                        <img
-                          src={imagePreviewUrl}
-                          alt="Xem trước banner"
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-1.5">
-                          <UploadCloud className="w-7 h-7" />
-                          <span className="text-xs font-semibold">
-                            Bấm hoặc kéo thả ảnh khác để thay thế
+                        {!imageLoadError ? (
+                          <img
+                            src={imagePreviewUrl}
+                            alt="Xem trước banner"
+                            className="w-full h-full object-cover"
+                            onLoad={() => setImageLoadError(false)}
+                            onError={() => setImageLoadError(true)}
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-amber-700 bg-amber-50/60 px-4 text-center gap-1.5">
+                            <AlertTriangle className="w-6 h-6 text-amber-500" />
+                            <p className="text-xs font-semibold">
+                              Không thể tải ảnh xem trước từ đường dẫn này
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Badge phân biệt Ảnh hiện tại / Ảnh mới xem trước */}
+                        {(imageFile ||
+                          (imageInputMode === 'url' && imageUrlInput.trim()) ||
+                          editingBanner?.HinhAnh) && (
+                          <span
+                            className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm backdrop-blur-xs ${
+                              imageFile || (imageInputMode === 'url' && imageUrlInput.trim())
+                                ? 'bg-emerald-600/90 text-white'
+                                : 'bg-slate-900/75 text-white'
+                            }`}
+                          >
+                            {imageFile || (imageInputMode === 'url' && imageUrlInput.trim())
+                              ? 'Ảnh mới (xem trước)'
+                              : 'Ảnh hiện tại'}
                           </span>
-                        </div>
+                        )}
+
+                        {imageInputMode === 'file' && (
+                          <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-1.5">
+                            <UploadCloud className="w-7 h-7" />
+                            <span className="text-xs font-semibold">
+                              Bấm hoặc kéo thả ảnh khác để thay thế
+                            </span>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 px-4 text-center">
                         <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center text-blue-600 mb-2">
-                          <UploadCloud className="w-6 h-6" />
+                          {imageInputMode === 'file' ? (
+                            <UploadCloud className="w-6 h-6" />
+                          ) : (
+                            <ImageIcon className="w-6 h-6" />
+                          )}
                         </div>
                         <p className="text-sm font-semibold text-slate-700">
-                          Bấm để chọn hoặc kéo thả ảnh banner vào đây
+                          {imageInputMode === 'file'
+                            ? 'Bấm để chọn hoặc kéo thả ảnh banner vào đây'
+                            : 'Khung xem trước ảnh banner từ URL'}
                         </p>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Hỗ trợ JPG, PNG, WEBP — Tối đa {MAX_FILE_SIZE_MB}MB (
-                          {formData.LoaiBanner === 'Phu'
-                            ? 'Tỷ lệ khuyến nghị ~16:7'
-                            : 'Tỷ lệ khuyến nghị 16:5'}
-                          )
+                          {imageInputMode === 'file'
+                            ? `Hỗ trợ JPG, JPEG, PNG, WEBP, GIF — Tối đa ${MAX_FILE_SIZE_MB}MB (${
+                                formData.LoaiBanner === 'Phu'
+                                  ? 'Tỷ lệ khuyến nghị ~16:7'
+                                  : 'Tỷ lệ khuyến nghị 16:5'
+                              })`
+                            : 'Nhập URL hợp lệ (https://... hoặc /...) ở ô phía trên để xem trước'}
                         </p>
                       </div>
                     )}
@@ -1034,59 +1411,90 @@ const AdminBannersPage = () => {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif"
                       className="hidden"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) handleSelectImageFile(file);
+                        e.target.value = '';
                       }}
                     />
                   </div>
 
-                  {imageFile && (
+                  {imageInputMode === 'file' && imageFile && !formErrors.HinhAnh && (
                     <p className="text-xs text-emerald-600 font-medium flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Đã chọn: {imageFile.name} ({(imageFile.size / (1024 * 1024)).toFixed(2)} MB)
                     </p>
                   )}
 
+                  {imageInputMode === 'url' && imageUrlInput.trim() && imageLoadError && !formErrors.HinhAnh && (
+                    <p className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>URL chưa tải được ảnh xem trước — vui lòng kiểm tra lại đường dẫn nếu cần.</span>
+                    </p>
+                  )}
+
                   {formErrors.HinhAnh && (
-                    <p className="text-xs text-rose-600 font-medium">{formErrors.HinhAnh}</p>
+                    <p
+                      role="alert"
+                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{formErrors.HinhAnh}</span>
+                    </p>
                   )}
                 </div>
 
                 {/* Tiêu đề */}
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <label
+                    htmlFor="banner-title-input"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                  >
                     Tiêu đề Banner <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    id="banner-title-input"
                     type="text"
                     value={formData.TieuDe}
                     onChange={(e) => {
                       setFormData((prev) => ({ ...prev, TieuDe: e.target.value }));
-                      if (formErrors.TieuDe) {
-                        setFormErrors((prev) => ({ ...prev, TieuDe: undefined }));
-                      }
+                      clearFieldError('TieuDe');
                     }}
                     placeholder="VD: Siêu Sale iPhone 16 Pro Max — Giảm đến 5 triệu"
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 focus:outline-none focus:ring-2 transition-all ${
                       formErrors.TieuDe
-                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
                         : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
                     }`}
                   />
-                  {formErrors.TieuDe && (
-                    <p className="text-xs text-rose-600 font-medium">{formErrors.TieuDe}</p>
+                  {formErrors.TieuDe ? (
+                    <p
+                      role="alert"
+                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{formErrors.TieuDe}</span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      Tối thiểu {TITLE_MIN_LENGTH} ký tự, tối đa {TITLE_MAX_LENGTH} ký tự (
+                      {formData.TieuDe.trim().length}/{TITLE_MAX_LENGTH})
+                    </p>
                   )}
                 </div>
 
                 {/* Mô tả ngắn */}
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <label
+                    htmlFor="banner-desc-input"
+                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                  >
                     Mô tả ngắn
                   </label>
                   <textarea
+                    id="banner-desc-input"
                     rows={2}
                     value={formData.MoTaNgan}
                     onChange={(e) => setFormData((prev) => ({ ...prev, MoTaNgan: e.target.value }))}
@@ -1098,29 +1506,54 @@ const AdminBannersPage = () => {
                 {/* Liên kết đích & Thứ tự hiển thị */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2 space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      Liên kết đích
+                    <label
+                      htmlFor="banner-link-input"
+                      className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                    >
+                      Đường dẫn liên kết
                     </label>
                     <div className="relative">
                       <ExternalLink className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
+                        id="banner-link-input"
                         type="text"
                         value={formData.LienKetDich}
-                        onChange={(e) =>
-                          setFormData((prev) => ({ ...prev, LienKetDich: e.target.value }))
-                        }
-                        placeholder="VD: /vouchers, /products"
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 font-mono focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                        onChange={(e) => {
+                          setFormData((prev) => ({ ...prev, LienKetDich: e.target.value }));
+                          clearFieldError('LienKetDich');
+                        }}
+                        placeholder="VD: /vouchers, /products hoặc https://..."
+                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 transition-all ${
+                          formErrors.LienKetDich
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                        }`}
                       />
                     </div>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
+                    {formErrors.LienKetDich ? (
+                      <p
+                        role="alert"
+                        className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{formErrors.LienKetDich}</span>
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">
+                        Tùy chọn — bắt đầu bằng <code className="font-mono">/</code>,{' '}
+                        <code className="font-mono">http://</code> hoặc{' '}
+                        <code className="font-mono">https://</code>
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {['/products', '/vouchers', '/products?search=iPhone'].map((preset) => (
                         <button
                           key={preset}
                           type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({ ...prev, LienKetDich: preset }))
-                          }
+                          onClick={() => {
+                            setFormData((prev) => ({ ...prev, LienKetDich: preset }));
+                            clearFieldError('LienKetDich');
+                          }}
                           className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-50 text-[11px] font-mono text-slate-600 hover:text-blue-600 transition-colors cursor-pointer"
                         >
                           {preset}
@@ -1130,10 +1563,15 @@ const AdminBannersPage = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    <label
+                      htmlFor="banner-order-input"
+                      className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                    >
                       Thứ tự hiển thị
                     </label>
                     <input
+                      id="banner-order-input"
+                      ref={orderInputRef}
                       type="number"
                       min={0}
                       step={1}
@@ -1141,20 +1579,24 @@ const AdminBannersPage = () => {
                       onChange={(e) => {
                         setHasEditedOrder(true);
                         setFormData((prev) => ({ ...prev, ThuTuHienThi: e.target.value }));
-                        if (formErrors.ThuTuHienThi) {
-                          setFormErrors((prev) => ({ ...prev, ThuTuHienThi: undefined }));
-                        }
+                        clearFieldError('ThuTuHienThi');
                       }}
                       className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-semibold focus:outline-none focus:ring-2 transition-all ${
                         formErrors.ThuTuHienThi
-                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
                           : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
                       }`}
                     />
-                    {formErrors.ThuTuHienThi && (
-                      <p className="text-xs text-rose-600 font-medium">
-                        {formErrors.ThuTuHienThi}
+                    {formErrors.ThuTuHienThi ? (
+                      <p
+                        role="alert"
+                        className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{formErrors.ThuTuHienThi}</span>
                       </p>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">Số nguyên &gt;= 0</p>
                     )}
                   </div>
                 </div>
@@ -1168,7 +1610,9 @@ const AdminBannersPage = () => {
                     <p className="text-[11px] text-slate-500">
                       {formData.LoaiBanner === 'Phu'
                         ? 'Bật để banner xuất hiện ở khung dọc bên phải Trang chủ ngay sau khi lưu'
-                        : 'Bật để banner xuất hiện trong Slider chính Trang chủ ngay sau khi lưu'}
+                        : formData.LoaiBanner === 'Chinh'
+                          ? 'Bật để banner xuất hiện trong Slider chính Trang chủ ngay sau khi lưu'
+                          : 'Bật để banner hiển thị ngay trên Trang chủ sau khi lưu'}
                     </p>
                   </div>
                   <button
