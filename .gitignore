@@ -33,3 +33,15 @@ Thumbs.db
 
 uploads/
 temp/
+
+# Database
+database/
+backend/database/
+*.sql
+
+# AI Skills & Agent configs
+.agents/
+.agent/
+.impeccable/
+.impeccable*
+AGENTS.md
