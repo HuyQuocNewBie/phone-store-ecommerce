@@ -32,7 +32,7 @@ import api from '../../services/api';
 import { formatVND, formatDateTime } from '../../utils/formatters';
 
 const QUOTE_FILTER_TABS = [
-  { id: 'ALL', label: 'Tất cả SKU' },
+  { id: 'ALL', label: 'Tất cả phiên bản' },
   { id: 'QUOTED', label: 'Đã báo giá' },
   { id: 'UNQUOTED', label: 'Chưa báo giá' },
 ];
@@ -99,7 +99,7 @@ const isRowDirty = (item, draft) => {
 const buildDraftsFromItems = (catalogItems = []) => {
   const next = {};
   for (const item of catalogItems) {
-    next[item.MaBienThe] = {
+    next[item.MaSanPham] = {
       GiaBaoGia: toPriceInputString(item.GiaBaoGia),
       GhiChu: item.GhiChu || '',
     };
@@ -180,14 +180,14 @@ const SupplierCatalogPage = () => {
       const res = await api.get('/supplier/catalog');
       const loadedItems = Array.isArray(res.data?.data) ? res.data.data : [];
       const prevItemsMap = new Map(
-        itemsRef.current.map((prev) => [Number(prev.MaBienThe), prev])
+        itemsRef.current.map((prev) => [Number(prev.MaSanPham), prev])
       );
       itemsRef.current = loadedItems;
       setItems(loadedItems);
       setDrafts((prevDrafts) => {
         const next = buildDraftsFromItems(loadedItems);
         for (const loaded of loadedItems) {
-          const id = loaded.MaBienThe;
+          const id = loaded.MaSanPham;
           const prevItem = prevItemsMap.get(Number(id));
           const prevDraft = prevDrafts[id];
           if (prevItem && prevDraft && isRowDirty(prevItem, prevDraft)) {
@@ -317,18 +317,23 @@ const SupplierCatalogPage = () => {
 
   // ── Tab 1 Derived Data ──
   const catalogSummary = useMemo(() => {
-    const totalSkus = items.length;
+    const totalProducts = items.length;
+    const totalVariants = items.reduce(
+      (sum, item) => sum + (Array.isArray(item.variants) ? item.variants.length : 0),
+      0
+    );
     const quotedCount = items.filter((item) => item.DaBaoGia).length;
     return {
-      ALL: totalSkus,
+      ALL: totalProducts,
       QUOTED: quotedCount,
-      UNQUOTED: totalSkus - quotedCount,
+      UNQUOTED: totalProducts - quotedCount,
+      totalVariants,
       brandCount: brands.length,
     };
   }, [items, brands]);
 
   const dirtyItems = useMemo(
-    () => items.filter((item) => isRowDirty(item, drafts[item.MaBienThe])),
+    () => items.filter((item) => isRowDirty(item, drafts[item.MaSanPham])),
     [items, drafts]
   );
 
@@ -346,15 +351,20 @@ const SupplierCatalogPage = () => {
       }
 
       if (q) {
-        const matched =
+        const matchProduct =
           (item.TenSanPham || '').toLowerCase().includes(q) ||
           (item.NhomSanPham || '').toLowerCase().includes(q) ||
-          (item.MaSKU || '').toLowerCase().includes(q) ||
-          (item.MauSac || '').toLowerCase().includes(q) ||
           (item.DungLuong || '').toLowerCase().includes(q) ||
           (item.TenNhaSanXuat || '').toLowerCase().includes(q) ||
           (item.GhiChu || '').toLowerCase().includes(q);
-        if (!matched) return false;
+
+        const matchVariant = (item.variants || []).some(
+          (v) =>
+            (v.MauSac || '').toLowerCase().includes(q) ||
+            (v.MaSKU || '').toLowerCase().includes(q)
+        );
+
+        if (!matchProduct && !matchVariant) return false;
       }
 
       return true;
@@ -409,11 +419,11 @@ const SupplierCatalogPage = () => {
   }, [proposals, proposalStatusFilter, proposalBrandFilter, proposalSearchTerm]);
 
   // ── Tab 1 Handlers ──
-  const handleDraftChange = (maBienThe, field, value) => {
+  const handleDraftChange = (maSanPham, field, value) => {
     setDrafts((prev) => ({
       ...prev,
-      [maBienThe]: {
-        ...(prev[maBienThe] || { GiaBaoGia: '', GhiChu: '' }),
+      [maSanPham]: {
+        ...(prev[maSanPham] || { GiaBaoGia: '', GhiChu: '' }),
         [field]: value,
       },
     }));
@@ -427,7 +437,7 @@ const SupplierCatalogPage = () => {
   const handleResetRow = (item) => {
     setDrafts((prev) => ({
       ...prev,
-      [item.MaBienThe]: {
+      [item.MaSanPham]: {
         GiaBaoGia: toPriceInputString(item.GiaBaoGia),
         GhiChu: item.GhiChu || '',
       },
@@ -435,32 +445,43 @@ const SupplierCatalogPage = () => {
   };
 
   const applySavedItems = (savedList) => {
-    const updatedMap = new Map(savedList.map((u) => [Number(u.MaBienThe), u]));
+    const updatedMap = new Map(savedList.map((u) => [Number(u.MaSanPham), u]));
+    const updatedByVariantMap = new Map();
+    for (const u of savedList) {
+      if (Array.isArray(u.variants)) {
+        for (const v of u.variants) {
+          if (v?.MaBienThe) {
+            updatedByVariantMap.set(Number(v.MaBienThe), u);
+          }
+        }
+      }
+    }
+
     setItems((prev) => {
-      const next = prev.map((item) => updatedMap.get(Number(item.MaBienThe)) || item);
+      const next = prev.map((item) => updatedMap.get(Number(item.MaSanPham)) || item);
       itemsRef.current = next;
       return next;
     });
     setDrafts((prev) => {
       const next = { ...prev };
       for (const updated of savedList) {
-        next[updated.MaBienThe] = {
+        next[updated.MaSanPham] = {
           GiaBaoGia: toPriceInputString(updated.GiaBaoGia),
           GhiChu: updated.GhiChu || '',
         };
       }
       return next;
     });
-    // Đồng bộ giá sỉ hiện tại sang Tab 2 ngay lập tức nếu biến thể xuất phát từ đề xuất
+    // Đồng bộ giá sỉ hiện tại sang Tab 2 ngay lập tức nếu phiên bản xuất phát từ đề xuất
     setProposals((prev) =>
       prev.map((p) => {
-        if (!p.MaBienTheDaTao) return p;
-        const updated = updatedMap.get(Number(p.MaBienTheDaTao));
+        const updated =
+          (p.MaSanPhamDaTao && updatedMap.get(Number(p.MaSanPhamDaTao))) ||
+          (p.MaBienTheDaTao && updatedByVariantMap.get(Number(p.MaBienTheDaTao)));
         if (!updated) return p;
         return {
           ...p,
           GiaBaoGiaHienTai: updated.GiaBaoGia,
-          MaBaoGia: updated.MaBaoGia ?? p.MaBaoGia,
           NgayCapNhatBaoGia: updated.NgayCapNhat ?? p.NgayCapNhatBaoGia,
         };
       })
@@ -468,25 +489,29 @@ const SupplierCatalogPage = () => {
   };
 
   const handleSaveRow = async (item) => {
-    const draft = drafts[item.MaBienThe] || { GiaBaoGia: '', GhiChu: '' };
+    const draft = drafts[item.MaSanPham] || { GiaBaoGia: '', GhiChu: '' };
     const rawPrice = String(draft.GiaBaoGia ?? '').trim();
     const parsedPrice = Number(rawPrice);
 
     if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      toast.error(`Vui lòng nhập đơn giá báo giá sỉ (> 0 ₫) cho SKU ${item.MaSKU}`);
+      toast.error(
+        `Vui lòng nhập đơn giá báo giá sỉ (> 0 ₫) cho phiên bản ${item.TenSanPham}`
+      );
       return;
     }
 
     const trimmedNote = String(draft.GhiChu ?? '').trim();
     if (trimmedNote.length > 255) {
-      toast.error(`Ghi chú của SKU ${item.MaSKU} không được vượt quá 255 ký tự`);
+      toast.error(
+        `Ghi chú của phiên bản ${item.TenSanPham} không được vượt quá 255 ký tự`
+      );
       return;
     }
 
-    setSavingIds((prev) => ({ ...prev, [item.MaBienThe]: true }));
+    setSavingIds((prev) => ({ ...prev, [item.MaSanPham]: true }));
     try {
       const res = await api.post('/supplier/catalog/quote', {
-        MaBienThe: item.MaBienThe,
+        MaSanPham: item.MaSanPham,
         GiaBaoGia: parsedPrice,
         GhiChu: trimmedNote,
       });
@@ -494,18 +519,20 @@ const SupplierCatalogPage = () => {
       if (saved) {
         applySavedItems(Array.isArray(saved) ? saved : [saved]);
       }
+      const colorCount = item.variants?.length || 0;
       toast.success(
-        res.data?.message || `Đã lưu báo giá sỉ cho SKU ${item.MaSKU}`
+        res.data?.message ||
+          `Đã lưu báo giá sỉ cho ${item.TenSanPham} (${colorCount} màu sắc)`
       );
     } catch (err) {
       toast.error(
         err.response?.data?.message ||
-          `Không thể lưu báo giá cho SKU ${item.MaSKU}`
+          `Không thể lưu báo giá cho phiên bản ${item.TenSanPham}`
       );
     } finally {
       setSavingIds((prev) => {
         const next = { ...prev };
-        delete next[item.MaBienThe];
+        delete next[item.MaSanPham];
         return next;
       });
     }
@@ -516,13 +543,13 @@ const SupplierCatalogPage = () => {
 
     const payload = [];
     for (const item of dirtyItems) {
-      const draft = drafts[item.MaBienThe] || { GiaBaoGia: '', GhiChu: '' };
+      const draft = drafts[item.MaSanPham] || { GiaBaoGia: '', GhiChu: '' };
       const rawPrice = String(draft.GiaBaoGia ?? '').trim();
       const parsedPrice = Number(rawPrice);
 
       if (!rawPrice || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
         toast.error(
-          `SKU ${item.MaSKU} (${item.TenSanPham}): Đơn giá báo giá sỉ phải lớn hơn 0`
+          `${item.TenSanPham}: Đơn giá báo giá sỉ phải lớn hơn 0`
         );
         return;
       }
@@ -530,13 +557,13 @@ const SupplierCatalogPage = () => {
       const trimmedNote = String(draft.GhiChu ?? '').trim();
       if (trimmedNote.length > 255) {
         toast.error(
-          `SKU ${item.MaSKU}: Ghi chú không được vượt quá 255 ký tự`
+          `${item.TenSanPham}: Ghi chú không được vượt quá 255 ký tự`
         );
         return;
       }
 
       payload.push({
-        MaBienThe: item.MaBienThe,
+        MaSanPham: item.MaSanPham,
         GiaBaoGia: parsedPrice,
         GhiChu: trimmedNote,
       });
@@ -553,7 +580,7 @@ const SupplierCatalogPage = () => {
       }
       toast.success(
         res.data?.message ||
-          `Đã lưu bảng giá sỉ cho ${payload.length} biến thể SKU`
+          `Đã lưu bảng giá sỉ cho ${payload.length} phiên bản sản phẩm`
       );
     } catch (err) {
       toast.error(
@@ -627,8 +654,8 @@ const SupplierCatalogPage = () => {
                 disabled={dirtyItems.length === 0 || batchSaving || loadingCatalog}
                 title={
                   dirtyItems.length > 0
-                    ? `Lưu ${dirtyItems.length} biến thể đã thay đổi vào bảng báo giá`
-                    : 'Nhập hoặc chỉnh sửa đơn giá của một hoặc nhiều biến thể để lưu hàng loạt'
+                    ? `Lưu ${dirtyItems.length} phiên bản đã thay đổi vào bảng báo giá`
+                    : 'Nhập hoặc chỉnh sửa đơn giá của một hoặc nhiều phiên bản để lưu hàng loạt'
                 }
                 className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
                   dirtyItems.length > 0
@@ -797,7 +824,7 @@ const SupplierCatalogPage = () => {
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-slate-500">
-                  Tổng SKU phân phối
+                  Tổng phiên bản phân phối
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
                   <Package className="w-4 h-4" />
@@ -807,7 +834,9 @@ const SupplierCatalogPage = () => {
                 {catalogSummary.ALL}
               </p>
               <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Biến thể thuộc hãng được gán
+                {catalogSummary.totalVariants > 0
+                  ? `Gồm ${catalogSummary.totalVariants} biến thể màu thuộc hãng được gán`
+                  : 'Phiên bản thuộc hãng được gán'}
               </p>
             </button>
 
@@ -942,7 +971,7 @@ const SupplierCatalogPage = () => {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Tìm tên máy, mã SKU, dung lượng, màu sắc..."
+                  placeholder="Tìm tên phiên bản, dung lượng, màu sắc, mã SKU..."
                   className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                 />
                 {searchTerm && (
@@ -963,7 +992,7 @@ const SupplierCatalogPage = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
                 <span className="inline-flex items-center gap-2 font-semibold text-amber-800">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  Bạn đang có <strong>{dirtyItems.length}</strong> biến thể thay
+                  Bạn đang có <strong>{dirtyItems.length}</strong> phiên bản thay
                   đổi đơn giá hoặc ghi chú chưa lưu vào bảng giá sỉ.
                 </span>
                 <div className="flex items-center gap-2">
@@ -1013,7 +1042,7 @@ const SupplierCatalogPage = () => {
               <p className="text-sm text-slate-500 max-w-lg mx-auto">
                 {brands.length === 0
                   ? 'Đơn vị của bạn hiện chưa được gắn thương hiệu phân phối trên hệ thống SmartZone. Vui lòng liên hệ Quản trị viên để cấu hình hãng phân phối.'
-                  : 'Các thương hiệu bạn phân phối hiện chưa có biến thể SKU đang kinh doanh. Bạn có thể chủ động chào bán sản phẩm mới cho SmartZone!'}
+                  : 'Các thương hiệu bạn phân phối hiện chưa có phiên bản sản phẩm đang kinh doanh. Bạn có thể chủ động chào bán sản phẩm mới cho SmartZone!'}
               </p>
               {brands.length > 0 && (
                 <button
@@ -1033,7 +1062,7 @@ const SupplierCatalogPage = () => {
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-800">
-                  Không tìm thấy biến thể phù hợp
+                  Không tìm thấy phiên bản sản phẩm phù hợp
                 </h3>
                 <p className="text-sm text-slate-500 mt-1">
                   Thử thay đổi từ khóa tìm kiếm, hãng sản xuất hoặc bộ lọc trạng thái báo giá.
@@ -1063,14 +1092,16 @@ const SupplierCatalogPage = () => {
                       <th className="py-3.5 px-5 min-w-[260px]">
                         Sản phẩm / Phiên bản
                       </th>
-                      <th className="py-3.5 px-4 min-w-[165px]">Mã SKU</th>
+                      <th className="py-3.5 px-4 min-w-[230px]">
+                        Phân loại màu sắc (SKU)
+                      </th>
                       <th className="py-3.5 px-4 min-w-[210px]">
                         Đơn giá báo giá sỉ (VNĐ)
                       </th>
-                      <th className="py-3.5 px-4 min-w-[230px]">
+                      <th className="py-3.5 px-4 min-w-[220px]">
                         Ghi chú chào giá
                       </th>
-                      <th className="py-3.5 px-4 min-w-[155px]">Trạng thái</th>
+                      <th className="py-3.5 px-4 min-w-[145px]">Trạng thái</th>
                       <th className="py-3.5 px-5 text-right min-w-[140px]">
                         Thao tác
                       </th>
@@ -1078,43 +1109,62 @@ const SupplierCatalogPage = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {filteredItems.map((item) => {
-                      const draft = drafts[item.MaBienThe] || {
+                      const draft = drafts[item.MaSanPham] || {
                         GiaBaoGia: '',
                         GhiChu: '',
                       };
                       const dirty = isRowDirty(item, draft);
                       const isSaving =
-                        Boolean(savingIds[item.MaBienThe]) || batchSaving;
+                        Boolean(savingIds[item.MaSanPham]) || batchSaving;
                       const numericDraftPrice = Number(draft.GiaBaoGia);
                       const hasValidDraftPrice =
                         String(draft.GiaBaoGia ?? '').trim() !== '' &&
                         Number.isFinite(numericDraftPrice) &&
                         numericDraftPrice > 0;
+                      const retailPrice =
+                        Number(item.GiaBanLe ?? item.GiaBan) || 0;
+                      const variants = Array.isArray(item.variants)
+                        ? item.variants
+                        : [];
+                      const normalizedQuery = searchTerm.trim().toLowerCase();
 
                       return (
                         <tr
-                          key={item.MaBienThe}
+                          key={item.MaSanPham}
                           className={`transition-colors ${
                             dirty
                               ? 'bg-amber-50/45 hover:bg-amber-50/70'
                               : 'hover:bg-slate-50/60'
                           }`}
                         >
-                          {/* Ảnh, Tên máy, Dung lượng, Màu sắc */}
-                          <td className="py-3.5 px-5 align-top">
+                          {/* Ảnh, Tên phiên bản, Hãng, Dung lượng, Giá bán lẻ tham chiếu */}
+                          <td className="py-4 px-5 align-top">
                             <div className="flex items-start gap-3">
-                              <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                              <div className="w-13 h-13 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center shadow-2xs">
                                 {item.Anh ? (
                                   <img
                                     src={formatImageUrl(item.Anh)}
                                     alt={item.TenSanPham}
                                     className="w-full h-full object-contain p-1"
+                                    onError={(e) => {
+                                      e.currentTarget.onerror = null;
+                                      e.currentTarget.style.display = 'none';
+                                      if (e.currentTarget.nextSibling) {
+                                        e.currentTarget.nextSibling.style.display =
+                                          'flex';
+                                      }
+                                    }}
                                   />
-                                ) : (
-                                  <Package className="w-5 h-5 text-slate-300" />
-                                )}
+                                ) : null}
+                                <div
+                                  className={`w-full h-full items-center justify-center text-slate-300 ${
+                                    item.Anh ? 'hidden' : 'flex'
+                                  }`}
+                                >
+                                  <Package className="w-5 h-5" />
+                                </div>
                               </div>
-                              <div className="min-w-0 space-y-1">
+                              <div className="min-w-0 space-y-1.5">
                                 <p className="font-bold text-slate-900 leading-snug">
                                   {item.TenSanPham}
                                 </p>
@@ -1125,64 +1175,120 @@ const SupplierCatalogPage = () => {
                                     </span>
                                   )}
                                   {item.DungLuong && (
-                                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-semibold">
+                                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/60 text-[11px] font-semibold">
                                       {item.DungLuong}
-                                    </span>
-                                  )}
-                                  {item.MauSac && (
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
-                                      {item.MauSac}
-                                    </span>
-                                  )}
-                                  {item.TrangThaiBienThe === 'HetHang' && (
-                                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[11px] font-semibold">
-                                      SmartZone hết hàng
                                     </span>
                                   )}
                                   {item.TuDeXuatMoi && (
                                     <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200/70 text-[11px] font-semibold">
-                                      Từ đề xuất #{item.MaDeXuatNguon}
+                                      Từ đề xuất mới
                                     </span>
                                   )}
-                                  {(item.TrangThaiBienThe === 'NgungBan' ||
-                                    item.TrangThaiSanPham === 'NgungBan') && (
+                                  {item.TrangThaiSanPham === 'NgungBan' && (
                                     <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70 text-[11px] font-semibold">
                                       Mới duyệt • Chờ nhập kho
                                     </span>
                                   )}
                                 </div>
-                                {item.GiaBan > 0 && (
-                                  <p className="text-[11px] text-slate-400">
+                                {retailPrice > 0 && (
+                                  <p className="text-[11px] text-slate-500">
                                     Giá bán lẻ SmartZone:{' '}
-                                    {formatVND(item.GiaBan)}
+                                    <span className="font-semibold text-slate-700">
+                                      {formatVND(retailPrice)}
+                                    </span>
                                   </p>
                                 )}
                               </div>
                             </div>
                           </td>
 
-                          {/* Mã SKU */}
-                          <td className="py-3.5 px-4 align-top">
-                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">
-                              <Barcode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span>{item.MaSKU}</span>
-                            </span>
+                          {/* Danh sách toàn bộ badge màu sắc thuộc phiên bản (kèm SKU khi hover) */}
+                          <td className="py-4 px-4 align-top">
+                            {variants.length === 0 ? (
+                              <span className="text-xs text-slate-400 italic">
+                                Chưa cấu hình màu sắc
+                              </span>
+                            ) : (
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {variants.map((variant, vIdx) => {
+                                    const colorName =
+                                      variant.MauSac ||
+                                      variant.MaSKU ||
+                                      'Mặc định';
+                                    const skuCode = variant.MaSKU || 'N/A';
+                                    const isMatchedVariant =
+                                      normalizedQuery !== '' &&
+                                      ((variant.MauSac || '')
+                                        .toLowerCase()
+                                        .includes(normalizedQuery) ||
+                                        (variant.MaSKU || '')
+                                          .toLowerCase()
+                                          .includes(normalizedQuery));
+
+                                    return (
+                                      <div
+                                        key={variant.MaBienThe ?? vIdx}
+                                        title={`Mã SKU: ${skuCode}`}
+                                        className={`group/sku relative inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs transition-colors shadow-2xs ${
+                                          isMatchedVariant
+                                            ? 'border-emerald-400 bg-emerald-50/80 text-emerald-900 ring-1 ring-emerald-200'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30'
+                                        }`}
+                                      >
+                                        {variant.AnhBienThe && (
+                                          <img
+                                            src={formatImageUrl(
+                                              variant.AnhBienThe
+                                            )}
+                                            alt={colorName}
+                                            className="w-4 h-4 rounded object-cover border border-slate-200 shrink-0"
+                                            onError={(e) => {
+                                              e.currentTarget.style.display =
+                                                'none';
+                                            }}
+                                          />
+                                        )}
+                                        <span className="font-medium leading-none">
+                                          {colorName}
+                                        </span>
+
+                                        {/* Tooltip hiển thị mã SKU tức thì khi hover */}
+                                        <div className="pointer-events-none opacity-0 group-hover/sku:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-20 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-mono font-semibold text-white shadow-lg">
+                                          <span className="inline-flex items-center gap-1">
+                                            <Barcode className="w-3 h-3 text-emerald-300 shrink-0" />
+                                            {skuCode}
+                                          </span>
+                                          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                                <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                                  <Layers className="w-3 h-3 text-slate-400 shrink-0" />
+                                  {variants.length > 1
+                                    ? `Áp dụng chung 1 giá cho ${variants.length} màu sắc (di chuột để xem SKU)`
+                                    : `1 phân loại màu • SKU: ${variants[0]?.MaSKU || 'N/A'}`}
+                                </p>
+                              </div>
+                            )}
                           </td>
 
-                          {/* Đơn giá báo giá sỉ (VNĐ) */}
-                          <td className="py-3.5 px-4 align-top">
+                          {/* Đơn giá báo giá sỉ (VNĐ) dùng chung cho tất cả các màu */}
+                          <td className="py-4 px-4 align-top">
                             <div className="space-y-1">
                               <div className="relative">
                                 <input
                                   type="number"
                                   min="1"
                                   step="any"
-                                  aria-label={`Đơn giá báo giá sỉ cho ${item.MaSKU}`}
+                                  aria-label={`Đơn giá báo giá sỉ cho ${item.TenSanPham}`}
                                   value={draft.GiaBaoGia}
                                   disabled={isSaving}
                                   onChange={(e) =>
                                     handleDraftChange(
-                                      item.MaBienThe,
+                                      item.MaSanPham,
                                       'GiaBaoGia',
                                       e.target.value
                                     )
@@ -1215,8 +1321,8 @@ const SupplierCatalogPage = () => {
                                   </span>
                                 )}
                                 {hasValidDraftPrice &&
-                                  item.GiaBan > 0 &&
-                                  numericDraftPrice >= item.GiaBan && (
+                                  retailPrice > 0 &&
+                                  numericDraftPrice >= retailPrice && (
                                     <span className="text-amber-600 font-semibold">
                                       ≥ giá lẻ
                                     </span>
@@ -1225,17 +1331,17 @@ const SupplierCatalogPage = () => {
                             </div>
                           </td>
 
-                          {/* Ghi chú */}
-                          <td className="py-3.5 px-4 align-top">
+                          {/* Ghi chú chào giá dùng chung cho phiên bản */}
+                          <td className="py-4 px-4 align-top">
                             <input
                               type="text"
                               maxLength={255}
-                              aria-label={`Ghi chú báo giá cho ${item.MaSKU}`}
+                              aria-label={`Ghi chú báo giá cho ${item.TenSanPham}`}
                               value={draft.GhiChu}
                               disabled={isSaving}
                               onChange={(e) =>
                                 handleDraftChange(
-                                  item.MaBienThe,
+                                  item.MaSanPham,
                                   'GhiChu',
                                   e.target.value
                                 )
@@ -1259,7 +1365,7 @@ const SupplierCatalogPage = () => {
                           </td>
 
                           {/* Trạng thái & Thời gian cập nhật */}
-                          <td className="py-3.5 px-4 align-top space-y-1.5">
+                          <td className="py-4 px-4 align-top space-y-1.5">
                             {item.DaBaoGia ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold whitespace-nowrap">
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1288,7 +1394,7 @@ const SupplierCatalogPage = () => {
                           </td>
 
                           {/* Thao tác */}
-                          <td className="py-3.5 px-5 align-top text-right">
+                          <td className="py-4 px-5 align-top text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">
                               {dirty && (
                                 <button
