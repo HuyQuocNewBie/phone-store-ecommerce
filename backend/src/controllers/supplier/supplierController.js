@@ -1197,7 +1197,8 @@ const getSupplierCatalog = async (req, res, next) => {
 /**
  * 6. POST /api/v1/supplier/catalog/quote
  * Nhà cung cấp niêm yết hoặc cập nhật đơn giá báo giá sỉ (GiaBaoGia) và ghi chú (GhiChu)
- * vào bảng `nhacungcap_banggia` cho một hoặc nhiều biến thể SKU được phép phân phối.
+ * theo phiên bản sản phẩm (MaSanPham), tự động đồng bộ vào bảng `nhacungcap_banggia`
+ * cho toàn bộ các biến thể màu sắc (MaBienThe) thuộc phiên bản đó.
  */
 const upsertSupplierCatalogQuote = async (req, res, next) => {
   const connection = await pool.getConnection();
@@ -1228,32 +1229,32 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
     if (rawQuotes.length === 0) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng cung cấp ít nhất 1 biến thể SKU và đơn giá báo giá sỉ'
+        message: 'Vui lòng cung cấp ít nhất 1 phiên bản sản phẩm và đơn giá báo giá sỉ'
       });
     }
 
     const normalizedQuotes = [];
-    const seenVariantIds = new Set();
+    const seenProductIds = new Set();
 
     for (let idx = 0; idx < rawQuotes.length; idx += 1) {
       const row = rawQuotes[idx] || {};
       const prefix = isBatch ? `Dòng #${idx + 1}: ` : '';
 
-      const maBienThe = Number(row.MaBienThe ?? row.maBienThe);
-      if (!Number.isInteger(maBienThe) || maBienThe <= 0) {
+      const maSanPham = Number(row.MaSanPham ?? row.maSanPham);
+      if (!Number.isInteger(maSanPham) || maSanPham <= 0) {
         return res.status(400).json({
           success: false,
-          message: `${prefix}Mã biến thể (MaBienThe) không hợp lệ`
+          message: `${prefix}Mã sản phẩm (MaSanPham) không hợp lệ`
         });
       }
 
-      if (seenVariantIds.has(maBienThe)) {
+      if (seenProductIds.has(maSanPham)) {
         return res.status(400).json({
           success: false,
-          message: `${prefix}Biến thể #${maBienThe} bị trùng lặp trong yêu cầu cập nhật`
+          message: `${prefix}Phiên bản sản phẩm #${maSanPham} bị trùng lặp trong yêu cầu cập nhật`
         });
       }
-      seenVariantIds.add(maBienThe);
+      seenProductIds.add(maSanPham);
 
       const rawPrice = row.GiaBaoGia ?? row.giaBaoGia;
       if (rawPrice === undefined || rawPrice === null || String(rawPrice).trim() === '') {
@@ -1282,21 +1283,37 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
       }
 
       normalizedQuotes.push({
-        MaBienThe: maBienThe,
+        MaSanPham: maSanPham,
         GiaBaoGia: Math.round(parsedPrice * 100) / 100,
         GhiChu: trimmedNote || null
       });
     }
 
-    const variantIds = normalizedQuotes.map((q) => q.MaBienThe);
+    const productIds = normalizedQuotes.map((q) => q.MaSanPham);
+    const [productRows] = await connection.query(
+      `SELECT
+         sp.MaSanPham,
+         sp.TenSanPham,
+         sp.DungLuong,
+         sp.TrangThai AS TrangThaiSanPham,
+         sp.MaNhaSanXuat,
+         nn.MaNhaCungCap AS AuthorizedSupplierId
+       FROM sanpham sp
+       LEFT JOIN nhacungcap_nhasanxuat nn
+         ON sp.MaNhaSanXuat = nn.MaNhaSanXuat
+        AND nn.MaNhaCungCap = ?
+       WHERE sp.MaSanPham IN (?)`,
+      [supplier.MaNhaCungCap, productIds]
+    );
+
+    const productMap = new Map(productRows.map((p) => [Number(p.MaSanPham), p]));
+
     const [variantRows] = await connection.query(
       `SELECT
          bt.MaBienThe,
+         bt.MaSanPham,
          bt.MaSKU,
          bt.TrangThai AS TrangThaiBienThe,
-         sp.TenSanPham,
-         sp.TrangThai AS TrangThaiSanPham,
-         nn.MaNhaCungCap AS AuthorizedSupplierId,
          EXISTS (
            SELECT 1
            FROM nhacungcap_sanpham_dexuat dx_app
@@ -1305,49 +1322,69 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
              AND dx_app.TrangThai = 'DaDuyet'
          ) AS HasApprovedProposal
        FROM sanpham_bienthe bt
-       INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-       LEFT JOIN nhacungcap_nhasanxuat nn
-         ON sp.MaNhaSanXuat = nn.MaNhaSanXuat
-        AND nn.MaNhaCungCap = ?
-       WHERE bt.MaBienThe IN (?)`,
-      [supplier.MaNhaCungCap, supplier.MaNhaCungCap, variantIds]
+       WHERE bt.MaSanPham IN (?)
+       ORDER BY bt.MaBienThe ASC`,
+      [supplier.MaNhaCungCap, productIds]
     );
 
-    const variantMap = new Map(variantRows.map((v) => [Number(v.MaBienThe), v]));
+    const variantsByProductId = new Map();
+    for (const v of variantRows) {
+      const pid = Number(v.MaSanPham);
+      if (!variantsByProductId.has(pid)) {
+        variantsByProductId.set(pid, []);
+      }
+      variantsByProductId.get(pid).push(v);
+    }
+
+    const upsertValues = [];
 
     for (const q of normalizedQuotes) {
-      const info = variantMap.get(q.MaBienThe);
-      if (!info) {
+      const productInfo = productMap.get(q.MaSanPham);
+      if (!productInfo) {
         return res.status(404).json({
           success: false,
-          message: `Không tìm thấy biến thể SKU (#${q.MaBienThe}) trong hệ thống`
+          message: `Không tìm thấy phiên bản sản phẩm (#${q.MaSanPham}) trong hệ thống`
         });
       }
-      if (
-        (info.TrangThaiBienThe === 'NgungBan' || info.TrangThaiSanPham === 'NgungBan') &&
-        !info.HasApprovedProposal
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: `Sản phẩm "${info.TenSanPham}" (${info.MaSKU}) đã ngừng kinh doanh`
-        });
-      }
-      if (!info.AuthorizedSupplierId) {
+
+      if (!productInfo.AuthorizedSupplierId) {
         return res.status(403).json({
           success: false,
-          message: `Nhà cung cấp của bạn chưa được cấp quyền phân phối hãng của "${info.TenSanPham}" (${info.MaSKU})`
+          message: `Nhà cung cấp của bạn chưa được cấp quyền phân phối hãng của "${productInfo.TenSanPham}"`
         });
+      }
+
+      const productVariants = variantsByProductId.get(q.MaSanPham) || [];
+      if (productVariants.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Phiên bản "${productInfo.TenSanPham}" chưa có biến thể màu sắc (SKU) nào trong hệ thống`
+        });
+      }
+
+      const hasActiveOrApprovedVariant = productVariants.some(
+        (v) =>
+          (v.TrangThaiBienThe !== 'NgungBan' && productInfo.TrangThaiSanPham !== 'NgungBan') ||
+          Boolean(v.HasApprovedProposal)
+      );
+      if (!hasActiveOrApprovedVariant) {
+        return res.status(400).json({
+          success: false,
+          message: `Sản phẩm "${productInfo.TenSanPham}" đã ngừng kinh doanh`
+        });
+      }
+
+      for (const variant of productVariants) {
+        upsertValues.push([
+          supplier.MaNhaCungCap,
+          Number(variant.MaBienThe),
+          q.GiaBaoGia,
+          q.GhiChu
+        ]);
       }
     }
 
     await connection.beginTransaction();
-
-    const upsertValues = normalizedQuotes.map((q) => [
-      supplier.MaNhaCungCap,
-      q.MaBienThe,
-      q.GiaBaoGia,
-      q.GhiChu
-    ]);
 
     await connection.query(
       `INSERT INTO nhacungcap_banggia (MaNhaCungCap, MaBienThe, GiaBaoGia, GhiChu)
@@ -1362,7 +1399,7 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
     await connection.commit();
 
     const updatedItems = await fetchSupplierCatalogItems(supplier.MaNhaCungCap, {
-      variantIds
+      productIds
     });
 
     const firstItem = updatedItems[0];
@@ -1388,9 +1425,10 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
         updatedItems.length === 1
           ? firstVariant?.MaSKU && firstItem.variants.length === 1
             ? `Đã cập nhật giá sỉ cho SKU ${firstVariant.MaSKU}`
-            : `Đã cập nhật giá sỉ cho phiên bản ${firstItem.TenSanPham}`
+            : `Đã cập nhật giá sỉ cho phiên bản ${firstItem.TenSanPham} (${firstItem.variants?.length || 0} biến thể màu)`
           : `Đã cập nhật bảng giá sỉ cho ${updatedItems.length} phiên bản sản phẩm`,
       updatedCount: updatedItems.length,
+      updatedVariantCount: upsertValues.length,
       data: isBatch ? updatedItems : firstItem
     });
   } catch (error) {
