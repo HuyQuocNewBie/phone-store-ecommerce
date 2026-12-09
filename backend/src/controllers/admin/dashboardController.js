@@ -1,4 +1,5 @@
 const { pool } = require('../../../config/db');
+const { ensureReturnRefundColumns } = require('../../utils/variantStockHelper');
 
 const COMPLETED_STATUSES = ['Đã hoàn thành', 'DaGiao', 'Đã giao', 'HoanTat'];
 const RETURN_ORDER_STATUSES = ['YeuCauDoiTra', 'DaHoanTien', 'Yêu cầu đổi trả', 'Đã hoàn tiền'];
@@ -105,6 +106,8 @@ const getDashboardCards = async (req, res, next) => {
        FROM sanpham`
     );
 
+    await ensureReturnRefundColumns(pool);
+
     // 4. Tổng đơn đổi trả (gộp từ phieudoitra và donhang trạng thái đổi trả để không sót hoặc trùng)
     const [returnUnionRows] = await pool.query(
       `SELECT COUNT(DISTINCT MaDonHang) AS tongDonDoiTra
@@ -119,8 +122,8 @@ const getDashboardCards = async (req, res, next) => {
     const [returnStatsRows] = await pool.query(
       `SELECT
          COUNT(*) AS tongPhieuDoiTra,
-         SUM(CASE WHEN TrangThaiHoanTien = 'ChoDuyet' THEN 1 ELSE 0 END) AS choXuLyDoiTra,
-         SUM(CASE WHEN KetQuaKiemDinh = 'Dat' AND TrangThaiHoanTien = 'ChoDuyet' THEN 1 ELSE 0 END) AS choHoanTien,
+         SUM(CASE WHEN TrangThaiHoanTien IN ('ChoDuyet', 'ChoDuyetHoanTien') AND LoaiYeuCau = 'HuyDonOnline' THEN 1 ELSE 0 END) AS choXuLyDoiTra,
+         SUM(CASE WHEN TrangThaiHoanTien IN ('ChoDuyet', 'ChoDuyetHoanTien') AND LoaiYeuCau = 'HuyDonOnline' THEN 1 ELSE 0 END) AS choHoanTien,
          SUM(CASE WHEN TrangThaiHoanTien = 'DaHoanTien' THEN 1 ELSE 0 END) AS daHoanTienCount
        FROM phieudoitra`
     );

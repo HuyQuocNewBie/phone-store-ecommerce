@@ -37,7 +37,7 @@ const HISTORY_TYPES = [
   { id: 'NhapKho', label: 'Nhập kho' },
   { id: 'XuatBan', label: 'Xuất bán' },
   { id: 'HuyDon', label: 'Hoàn tồn hủy đơn' },
-  { id: 'CapNhatThuCong', label: 'Điều chỉnh kiểm kê' },
+  { id: 'CapNhatThuCong', label: 'Điều chỉnh kho' },
 ];
 
 const formatImageUrl = (url) => {
@@ -184,7 +184,7 @@ const getMovementBadge = (type) => {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
           <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
-          Điều chỉnh kiểm kê
+          Điều chỉnh kho
         </span>
       );
   }

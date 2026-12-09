@@ -701,6 +701,10 @@ const AdminBannersPage = () => {
     }
   };
 
+  const hasNewImagePreview =
+    (imageInputMode === 'file' && Boolean(imageFile)) ||
+    (imageInputMode === 'url' && Boolean(imageUrlInput.trim()));
+
   return (
     <div className="flex-1 p-6 space-y-6 overflow-auto">
       {/* ── Top Header & Action Bar ── */}
@@ -1357,19 +1361,15 @@ const AdminBannersPage = () => {
                         )}
 
                         {/* Badge phân biệt Ảnh hiện tại / Ảnh mới xem trước */}
-                        {(imageFile ||
-                          (imageInputMode === 'url' && imageUrlInput.trim()) ||
-                          editingBanner?.HinhAnh) && (
+                        {(hasNewImagePreview || editingBanner?.HinhAnh) && (
                           <span
                             className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm backdrop-blur-xs ${
-                              imageFile || (imageInputMode === 'url' && imageUrlInput.trim())
+                              hasNewImagePreview
                                 ? 'bg-emerald-600/90 text-white'
                                 : 'bg-slate-900/75 text-white'
                             }`}
                           >
-                            {imageFile || (imageInputMode === 'url' && imageUrlInput.trim())
-                              ? 'Ảnh mới (xem trước)'
-                              : 'Ảnh hiện tại'}
+                            {hasNewImagePreview ? 'Ảnh mới (xem trước)' : 'Ảnh hiện tại'}
                           </span>
                         )}
 

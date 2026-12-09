@@ -348,7 +348,7 @@ const ensureOrderDeliveryColumns = async (conn) => {
 
 /**
  * Đảm bảo bảng `phieudoitra` có đủ các cột & giá trị ENUM phục vụ nghiệp vụ hoàn tiền hủy đơn Online (VNPay/ZaloPay):
- * - LoaiYeuCau: enum('DoiTraSauGiao','HuyDonOnline')
+ * - LoaiYeuCau: enum('HuyDonOnline')
  * - TrangThaiHoanTien: bao gồm 'ChoDuyetHoanTien'
  * - TenNganHang, SoTaiKhoan, ChuTaiKhoan, SoTienHoan, AnhQRHoanTien, AnhBienLaiHoanTien
  */
@@ -368,7 +368,7 @@ const ensureReturnRefundColumns = async (conn) => {
 
   if (!colMap.has('LoaiYeuCau')) {
     alters.push(
-      `ADD COLUMN LoaiYeuCau ENUM('DoiTraSauGiao','HuyDonOnline') NOT NULL DEFAULT 'DoiTraSauGiao' COMMENT 'Phân loại yêu cầu hoàn tiền' AFTER MaNguoiDung_User`
+      `ADD COLUMN LoaiYeuCau ENUM('HuyDonOnline') NOT NULL DEFAULT 'HuyDonOnline' COMMENT 'Phân loại yêu cầu hoàn tiền khi hủy đơn thanh toán online (VNPay/ZaloPay)' AFTER MaNguoiDung_User`
     );
   }
   if (!colMap.has('AnhQRHoanTien')) {

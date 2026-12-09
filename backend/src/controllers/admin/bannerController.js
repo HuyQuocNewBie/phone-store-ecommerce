@@ -481,7 +481,7 @@ const updateBanner = async (req, res, next) => {
       updatedImage = req.file.path;
     } else {
       const rawImage = pickField(req.body, 'HinhAnh', 'AnhBanner');
-      if (rawImage !== undefined && String(rawImage).trim() !== '') {
+      if (rawImage !== undefined && rawImage !== null && String(rawImage).trim() !== '') {
         const imgUrl = String(rawImage).trim();
         if (!isValidImageUrl(imgUrl)) {
           return res.status(400).json({ success: false, message: 'URL ảnh banner không hợp lệ' });
