@@ -60,7 +60,7 @@ const navGroups = [
       },
       { icon: ClipboardList,  label: 'Đặt hàng nhập (PO)',    path: '/admin/purchase-orders' },
       { icon: ClipboardCheck, label: 'Duyệt phiếu nhập kho',  path: '/admin/inventory/adjustments' },
-      { icon: RotateCcw,      label: 'Duyệt hoàn tiền', path: '/admin/returns' },
+      { icon: RotateCcw,      label: 'Hoàn tiền hủy đơn Online', path: '/admin/returns' },
     ],
   },
 ];

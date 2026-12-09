@@ -602,7 +602,7 @@ const UserEditPage = () => {
                     <span className="text-sm font-bold text-slate-800">Nhân viên Kho</span>
                   </div>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Truy cập cổng Kho vận: đóng gói, nhập kho, báo lệch kho và kiểm định hàng đổi trả.
+                    Truy cập cổng Kho vận: đóng gói, nhập kho và quản lý tồn kho.
                   </p>
                 </div>
               </label>

@@ -6,7 +6,6 @@ import {
   Truck,
   PackagePlus,
   History,
-  RotateCcw,
   Warehouse,
   LogOut,
   LayoutDashboard,
@@ -45,11 +44,6 @@ const WAREHOUSE_NAV_ITEMS = [
     label: 'Lịch sử nhập – xuất kho',
     path: '/warehouse/history',
   },
-  {
-    icon: RotateCcw,
-    label: 'Kiểm định Đổi trả',
-    path: '/warehouse/returns',
-  },
 ];
 
 // ─── Route → Header Metadata Mapping ──────────────────────────────────────────
@@ -78,11 +72,6 @@ const ROUTE_META = {
     title: 'Lịch sử nhập – xuất kho',
     badge: 'Nhật ký kho',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
-  '/warehouse/returns': {
-    title: 'Kiểm định Đổi trả',
-    badge: 'Kiểm định',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
   },
 };
 

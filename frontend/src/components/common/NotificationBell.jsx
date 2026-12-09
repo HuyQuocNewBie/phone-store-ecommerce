@@ -29,7 +29,7 @@ const NOTIFICATION_TYPE_CONFIG = {
   DoiTra: {
     icon: RotateCcw,
     bgClass: 'bg-rose-50 text-rose-600 border-rose-100',
-    label: 'Đổi trả',
+    label: 'Hoàn tiền',
   },
   DanhGia: {
     icon: Star,

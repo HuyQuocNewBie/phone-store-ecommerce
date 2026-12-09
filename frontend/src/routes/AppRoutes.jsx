@@ -55,7 +55,6 @@ import PaymentReturnPage from '../pages/user/PaymentReturnPage';
 import ZaloCallbackPage from '../pages/user/ZaloCallbackPage';
 import WarehouseFulfillmentPage from '../pages/warehouse/WarehouseFulfillmentPage';
 import WarehouseInventoryPage from '../pages/warehouse/WarehouseInventoryPage';
-import WarehouseReturnsPage from '../pages/warehouse/WarehouseReturnsPage';
 import SupplierOrdersPage from '../pages/supplier/SupplierOrdersPage';
 import SupplierCatalogPage from '../pages/supplier/SupplierCatalogPage';
 import SupplierProposalCreatePage from '../pages/supplier/SupplierProposalCreatePage';
@@ -211,7 +210,6 @@ const AppRoutes = () => {
         <Route path="incoming-orders" element={<WarehouseInventoryPage section="incoming_pos" />} />
         <Route path="import-receipts" element={<WarehouseInventoryPage section="import_receipts" />} />
         <Route path="history" element={<WarehouseInventoryPage section="history" />} />
-        <Route path="returns" element={<WarehouseReturnsPage />} />
         <Route
           path="*"
           element={<WarehousePlaceholder title="Cổng Quản lý Kho SmartZone" />}

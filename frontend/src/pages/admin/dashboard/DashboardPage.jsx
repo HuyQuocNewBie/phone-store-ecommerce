@@ -394,7 +394,7 @@ const DashboardPage = () => {
       },
       {
         id: 'tong-don-doi-tra',
-        label: 'Tổng đơn đổi trả',
+        label: 'Hoàn tiền hủy đơn Online',
         value: `${returnCount.toLocaleString('vi-VN')} đơn`,
         subtext: `Đã hoàn tiền: ${refundedCount} · Chờ hoàn: ${pendingRefundCount}`,
         icon: RotateCcw,
@@ -405,7 +405,7 @@ const DashboardPage = () => {
           pendingRefundCount > 0
             ? 'bg-rose-100 text-rose-700 border border-rose-300'
             : 'bg-rose-50 text-rose-600 border border-rose-200',
-        badgeText: pendingRefundCount > 0 ? `${pendingRefundCount} chờ duyệt` : 'Đổi trả',
+        badgeText: pendingRefundCount > 0 ? `${pendingRefundCount} chờ duyệt` : 'Hoàn tiền',
         onClick: () => navigate('/admin/returns'),
       },
     ];
@@ -457,7 +457,7 @@ const DashboardPage = () => {
             Tổng quan Hoạt động Kinh doanh
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Theo dõi doanh thu, đơn hàng thành công, cảnh báo tồn kho và đổi trả toàn hệ thống
+            Theo dõi doanh thu, đơn hàng thành công, cảnh báo tồn kho và hoàn tiền hủy đơn Online toàn hệ thống
           </p>
         </div>
 

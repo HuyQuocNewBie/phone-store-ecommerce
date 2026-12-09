@@ -20,7 +20,6 @@ const ORDER_TABS = [
   { id: 'PROCESSING', label: 'Đang xử lý',     icon: 'inventory_2' },
   { id: 'SHIPPING',   label: 'Đang giao',      icon: 'local_shipping' },
   { id: 'DELIVERED',  label: 'Hoàn thành',     icon: 'task_alt' },
-  { id: 'RETURN',     label: 'Đổi trả',        icon: 'assignment_return' },
   { id: 'CANCELLED',  label: 'Đã hủy',         icon: 'cancel' },
 ];
 
@@ -33,18 +32,7 @@ const TIMELINE_STEPS = [
   { step: 5, label: 'Hoàn tất',       subLabel: 'Giao thành công', icon: 'task_alt' },
 ];
 
-/* ─── Lý Do Đổi Trả / Bảo Hành ───────────────────────────────────────────── */
-const RETURN_REASONS = [
-  'Sản phẩm bị lỗi kỹ thuật / Không hoạt động',
-  'Sản phẩm bị trầy xước, móp méo khi nhận hàng',
-  'Giao sai mẫu mã / Màu sắc / Dung lượng',
-  'Thiếu phụ kiện hoặc quà tặng kèm theo',
-  'Lỗi màn hình / Pin / Phần mềm cần bảo hành',
-  'Lý do khác',
-];
-
-const MAX_RETURN_PROOF_FILES = 5;
-const MAX_RETURN_PROOF_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+const MAX_QR_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ORDERS_PER_PAGE = 5;
 
 const getVisiblePageNumbers = (currentPage, totalPages) => {
@@ -110,19 +98,6 @@ const isOrderOnlinePaid = (order) => {
 const isOrderDelivered = (status) =>
   ['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status);
 
-const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-
-const canRequestReturn = (status) =>
-  ['DaGiao', 'Đã giao', 'Đã hoàn thành', 'HoanTat'].includes(status);
-
-const isWithinSevenDayReturnWindow = (order) => {
-  if (!order || !canRequestReturn(order.TrangThaiDonHang)) return false;
-  if (!order.NgayGiaoThanhCong) return true;
-  const deliveredMs = new Date(order.NgayGiaoThanhCong).getTime();
-  if (Number.isNaN(deliveredMs)) return true;
-  return Date.now() - deliveredMs <= RETURN_WINDOW_MS;
-};
-
 const isOrderFailedDelivery = (status) =>
   ['GiaoThatBai', 'Giao thất bại', 'Hoàn hàng'].includes(status);
 
@@ -155,10 +130,7 @@ const getTabKeyForStatus = (status) => {
   if (['Đã giao', 'DaGiao', 'Đã hoàn thành', 'HoanTat'].includes(status)) {
     return 'DELIVERED';
   }
-  if (['YeuCauDoiTra', 'Yêu cầu đổi trả', 'DaHoanTien', 'Đã hoàn tiền'].includes(status)) {
-    return 'RETURN';
-  }
-  if (['Đã hủy', 'DaHuy', 'GiaoThatBai', 'Giao thất bại', 'Hoàn hàng'].includes(status)) {
+  if (['Đã hủy', 'DaHuy', 'GiaoThatBai', 'Giao thất bại', 'Hoàn hàng', 'DaHoanTien', 'Đã hoàn tiền'].includes(status)) {
     return 'CANCELLED';
   }
   return 'ALL';
@@ -239,24 +211,6 @@ const getTimelineProgress = (status) => {
       hint: 'Shipper đã xác nhận giao hàng thành công',
     };
   }
-  if (['YeuCauDoiTra', 'Yêu cầu đổi trả'].includes(status)) {
-    return {
-      step: 5,
-      isCancelled: false,
-      isCompleted: true,
-      returnStatus: 'YeuCauDoiTra',
-      hint: 'Đơn hàng đã giao — đang xử lý yêu cầu Đổi trả / Bảo hành',
-    };
-  }
-  if (['DaHoanTien', 'Đã hoàn tiền'].includes(status)) {
-    return {
-      step: 5,
-      isCancelled: false,
-      isCompleted: true,
-      returnStatus: 'DaHoanTien',
-      hint: 'Đơn hàng đã được phê duyệt đổi trả và hoàn tiền thành công',
-    };
-  }
   return {
     step: 1,
     isCancelled: false,
@@ -334,14 +288,6 @@ const getStatusInfo = (status) => {
         badgeClass: 'bg-rose-500/15 text-rose-700 border border-rose-500/30',
         dotClass: 'bg-rose-500',
       };
-    case 'YeuCauDoiTra':
-    case 'Yêu cầu đổi trả':
-      return {
-        label: 'YÊU CẦU ĐỔI TRẢ',
-        icon: 'assignment_return',
-        badgeClass: 'bg-orange-500/10 text-orange-700 border border-orange-500/25',
-        dotClass: 'bg-orange-500 animate-pulse',
-      };
     case 'DaHoanTien':
     case 'Đã hoàn tiền':
       return {
@@ -370,7 +316,7 @@ const getStatusInfo = (status) => {
 
 /* ─── OrderTimelineStepper (5 Bước Trực Quan) ────────────────────────────── */
 const OrderTimelineStepper = ({ status }) => {
-  const { step: currentStep, isCancelled, isFailedDelivery, isCompleted, returnStatus, hint } = getTimelineProgress(status);
+  const { step: currentStep, isCancelled, isFailedDelivery, isCompleted, hint } = getTimelineProgress(status);
   const progressPercent = isCancelled ? 0 : Math.min(100, Math.max(0, ((currentStep - 1) / 4) * 100));
 
   return (
@@ -395,10 +341,6 @@ const OrderTimelineStepper = ({ status }) => {
           className={`text-xs font-medium ${
             isCancelled
               ? 'text-error'
-              : returnStatus === 'YeuCauDoiTra'
-              ? 'text-orange-700'
-              : returnStatus === 'DaHoanTien'
-              ? 'text-teal-700'
               : isCompleted
               ? 'text-emerald-700'
               : 'text-primary'
@@ -547,29 +489,6 @@ const OrderTimelineStepper = ({ status }) => {
             })}
           </div>
         </>
-      )}
-
-      {/* Return / Refund Status Callout */}
-      {returnStatus === 'YeuCauDoiTra' && (
-        <div className="mt-4 p-3 rounded-xl bg-orange-500/10 border border-orange-500/25 text-orange-800 text-xs flex items-center gap-2.5">
-          <span className="material-symbols-outlined text-lg leading-none text-orange-600 shrink-0">
-            assignment_return
-          </span>
-          <span>
-            <strong>Yêu cầu Đổi trả / Bảo hành đã được tiếp nhận.</strong> Nhân viên kho đang tiến hành kiểm định sản phẩm và ảnh minh họa của bạn.
-          </span>
-        </div>
-      )}
-
-      {returnStatus === 'DaHoanTien' && (
-        <div className="mt-4 p-3 rounded-xl bg-teal-500/10 border border-teal-500/25 text-teal-800 text-xs flex items-center gap-2.5">
-          <span className="material-symbols-outlined text-lg leading-none text-teal-600 shrink-0">
-            currency_exchange
-          </span>
-          <span>
-            <strong>Đã phê duyệt hoàn tiền.</strong> Yêu cầu đổi trả / bảo hành của bạn đã được Admin xác nhận hoàn tất.
-          </span>
-        </div>
       )}
     </div>
   );
@@ -854,7 +773,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
       toast.error(`File "${file.name}" không phải định dạng ảnh hợp lệ.`);
       return;
     }
-    if (file.size > MAX_RETURN_PROOF_SIZE_BYTES) {
+    if (file.size > MAX_QR_IMAGE_SIZE_BYTES) {
       toast.error(`Ảnh "${file.name}" vượt quá giới hạn 10MB.`);
       return;
     }
@@ -1592,696 +1511,6 @@ const OrderAccordionDetail = ({ order, user }) => {
   );
 };
 
-/* ─── ReturnRequestModal (Modal Yêu Cầu Đổi Trả / Bảo Hành) ───────────────── */
-const ReturnRequestModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
-  const items = useMemo(
-    () => (order ? order.ChiTietDonHang || order.chitietdonhang || [] : []),
-    [order]
-  );
-
-  const isCOD = useMemo(() => {
-    if (!order) return false;
-    if (typeof order.isCOD === 'boolean') return order.isCOD;
-    const method = String(
-      order.PhuongThucThanhToan ||
-      order.phuongThucThanhToan ||
-      order.paymentMethod ||
-      'COD'
-    ).toUpperCase();
-    return !method.includes('VNPAY') && !method.includes('VN PAY') && !method.includes('ZALO');
-  }, [order]);
-
-  const [selectedProductId, setSelectedProductId] = useState('');
-  const [selectedReason, setSelectedReason] = useState(RETURN_REASONS[0]);
-  const [description, setDescription] = useState('');
-  const [proofImage, setProofImage] = useState(null); // { file, previewUrl, name, size }
-  const [qrImage, setQrImage] = useState(null);       // { file, previewUrl, name, size }
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
-
-  const proofInputRef = useRef(null);
-  const qrInputRef = useRef(null);
-  const proofRef = useRef(null);
-  const qrRef = useRef(null);
-
-  useEffect(() => {
-    proofRef.current = proofImage;
-  }, [proofImage]);
-
-  useEffect(() => {
-    qrRef.current = qrImage;
-  }, [qrImage]);
-
-  const cleanupPreviews = useCallback(() => {
-    if (proofRef.current?.previewUrl) {
-      URL.revokeObjectURL(proofRef.current.previewUrl);
-    }
-    if (qrRef.current?.previewUrl) {
-      URL.revokeObjectURL(qrRef.current.previewUrl);
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      cleanupPreviews();
-    };
-  }, [cleanupPreviews]);
-
-  useEffect(() => {
-    if (isOpen && order) {
-      const firstItem = items[0];
-      setSelectedProductId(firstItem?.MaSanPham ? String(firstItem.MaSanPham) : '');
-      setSelectedReason(RETURN_REASONS[0]);
-      setDescription('');
-      setFieldErrors({});
-      setFormError('');
-      setIsSubmitting(false);
-
-      if (proofRef.current?.previewUrl) {
-        URL.revokeObjectURL(proofRef.current.previewUrl);
-      }
-      if (qrRef.current?.previewUrl) {
-        URL.revokeObjectURL(qrRef.current.previewUrl);
-      }
-      setProofImage(null);
-      setQrImage(null);
-
-      if (proofInputRef.current) proofInputRef.current.value = '';
-      if (qrInputRef.current) qrInputRef.current.value = '';
-    }
-  }, [isOpen, order, items]);
-
-  if (!isOpen || !order) return null;
-
-  const handleProofSelected = (file) => {
-    if (!file) return;
-    if (!file.type || !file.type.startsWith('image/')) {
-      toast.error(`File "${file.name}" không phải định dạng ảnh hợp lệ.`);
-      return;
-    }
-    if (file.size > MAX_RETURN_PROOF_SIZE_BYTES) {
-      toast.error(`Ảnh "${file.name}" vượt quá giới hạn 10MB.`);
-      return;
-    }
-
-    if (proofImage?.previewUrl) {
-      URL.revokeObjectURL(proofImage.previewUrl);
-    }
-
-    setProofImage({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      name: file.name,
-      size: file.size,
-    });
-    setFieldErrors((prev) => ({ ...prev, proofImage: '' }));
-    if (proofInputRef.current) proofInputRef.current.value = '';
-  };
-
-  const handleRemoveProof = () => {
-    if (proofImage?.previewUrl) {
-      URL.revokeObjectURL(proofImage.previewUrl);
-    }
-    setProofImage(null);
-    if (proofInputRef.current) proofInputRef.current.value = '';
-  };
-
-  const handleQrSelected = (file) => {
-    if (!file) return;
-    if (!file.type || !file.type.startsWith('image/')) {
-      toast.error(`File "${file.name}" không phải định dạng ảnh hợp lệ.`);
-      return;
-    }
-    if (file.size > MAX_RETURN_PROOF_SIZE_BYTES) {
-      toast.error(`Ảnh "${file.name}" vượt quá giới hạn 10MB.`);
-      return;
-    }
-
-    if (qrImage?.previewUrl) {
-      URL.revokeObjectURL(qrImage.previewUrl);
-    }
-
-    setQrImage({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      name: file.name,
-      size: file.size,
-    });
-    setFieldErrors((prev) => ({ ...prev, qrImage: '' }));
-    if (qrInputRef.current) qrInputRef.current.value = '';
-  };
-
-  const handleRemoveQr = () => {
-    if (qrImage?.previewUrl) {
-      URL.revokeObjectURL(qrImage.previewUrl);
-    }
-    setQrImage(null);
-    if (qrInputRef.current) qrInputRef.current.value = '';
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setFormError('');
-
-    const errors = {};
-    const trimmedDesc = description.trim();
-
-    // 1. Bắt buộc nhập Mô tả chi tiết lỗi (tối thiểu 10 ký tự)
-    if (!trimmedDesc) {
-      errors.description = 'Vui lòng nhập mô tả chi tiết lỗi (tối thiểu 10 ký tự)';
-    } else if (trimmedDesc.length < 10) {
-      errors.description = `Mô tả chi tiết lỗi phải có ít nhất 10 ký tự (hiện có ${trimmedDesc.length}/10 ký tự)`;
-    }
-
-    // 2. Bắt buộc chọn Ảnh minh họa lỗi
-    if (!proofImage?.file) {
-      errors.proofImage = 'Vui lòng chọn ảnh minh họa lỗi';
-    }
-
-    // 3. Với đơn COD: Bắt buộc chọn Ảnh mã QR ngân hàng nhận hoàn tiền
-    if (isCOD && !qrImage?.file) {
-      errors.qrImage = 'Đơn hàng COD bắt buộc phải tải lên ảnh mã QR ngân hàng nhận hoàn tiền';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      toast.error('Vui lòng kiểm tra và hoàn thiện các trường bắt buộc');
-      return;
-    }
-
-    const finalLyDo =
-      selectedReason === 'Lý do khác'
-        ? trimmedDesc
-        : `${selectedReason} — ${trimmedDesc}`;
-
-    const formData = new FormData();
-    formData.append('maDonHang', String(order.MaDonHang));
-    if (selectedProductId) {
-      formData.append('maSanPham', String(selectedProductId));
-    }
-    formData.append('lyDo', finalLyDo);
-    formData.append('moTa', trimmedDesc);
-    formData.append('hinhAnhProof', proofImage.file);
-
-    if (isCOD && qrImage?.file) {
-      formData.append('anhQRHoanTien', qrImage.file);
-    }
-
-    setIsSubmitting(true);
-    try {
-      const res = await api.post('/user/returns', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        timeout: 30000,
-      });
-
-      if (res.data?.success) {
-        toast.success(res.data?.message || 'Gửi yêu cầu đổi trả thành công!');
-        cleanupPreviews();
-        setProofImage(null);
-        setQrImage(null);
-        if (onSubmitSuccess) {
-          onSubmitSuccess(order.MaDonHang, res.data.data);
-        }
-        onClose();
-      } else {
-        const msg = res.data?.message || 'Không thể gửi yêu cầu đổi trả.';
-        setFormError(msg);
-        toast.error(msg);
-      }
-    } catch (error) {
-      const msg =
-        error.response?.data?.message ||
-        'Gửi yêu cầu đổi trả thất bại. Vui lòng thử lại!';
-      setFormError(msg);
-      toast.error(msg);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="return-request-modal-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fade-in"
-      onClick={() => !isSubmitting && onClose()}
-    >
-      <div
-        className="relative w-full max-w-xl bg-surface-container-lowest border border-surface-container rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-surface-container flex items-center justify-between bg-gradient-to-r from-orange-50 via-surface-container-lowest to-surface-container-low shrink-0">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 bg-orange-500/15 border border-orange-500/20 px-2.5 py-0.5 rounded-full">
-                <span className="material-symbols-outlined text-sm leading-none">assignment_return</span>
-                Đơn hàng #{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
-              </span>
-              {isCOD ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 rounded-full">
-                  <span className="material-symbols-outlined text-xs leading-none">payments</span>
-                  Thanh toán COD
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full">
-                  <span className="material-symbols-outlined text-xs leading-none">credit_card</span>
-                  {order.PhuongThucThanhToan || 'Thanh toán Online'}
-                </span>
-              )}
-            </div>
-            <h3
-              id="return-request-modal-title"
-              className="font-title-card text-title-card font-bold text-on-surface"
-            >
-              Yêu cầu Đổi trả / Bảo hành
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            aria-label="Đóng modal yêu cầu đổi trả"
-            className="p-2 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container transition-colors disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-xl leading-none">close</span>
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
-            {/* 1. Chọn sản phẩm trong đơn */}
-            {items.length > 0 && (
-              <div className="space-y-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                  Sản phẩm cần đổi trả / bảo hành
-                </label>
-                <div className="space-y-2">
-                  {items.map((item, idx) => {
-                    const itemProdId = String(item.MaSanPham || '');
-                    const isChecked = selectedProductId === itemProdId;
-                    const itemImg = getOrderItemImage(item);
-                    return (
-                      <label
-                        key={item.MaChiTietDonHang || idx}
-                        className={`flex items-center gap-3 p-3 rounded-2xl border transition-all cursor-pointer ${
-                          isChecked
-                            ? 'border-primary bg-primary-fixed/25 shadow-xs'
-                            : 'border-surface-container bg-surface-container-low/60 hover:bg-surface-container-low'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="returnProductId"
-                          value={itemProdId}
-                          checked={isChecked}
-                          onChange={(e) => setSelectedProductId(e.target.value)}
-                          disabled={isSubmitting}
-                          className="accent-primary w-4 h-4 shrink-0"
-                        />
-                        <div className="w-12 h-12 rounded-xl bg-surface-container-lowest border border-surface-container p-1 shrink-0 flex items-center justify-center">
-                          {itemImg ? (
-                            <img
-                              src={itemImg}
-                              alt={item.TenSanPham || 'Sản phẩm'}
-                              className="w-full h-full object-contain"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                            />
-                          ) : (
-                            <span className="material-symbols-outlined text-outline text-lg">
-                              phone_iphone
-                            </span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-on-surface truncate">
-                            {item.TenSanPham || 'Sản phẩm SmartZone'}
-                          </p>
-                          <p className="text-xs text-on-surface-variant mt-0.5">
-                            {item.MauSac || 'Tiêu chuẩn'} · {item.DungLuong || 'Tiêu chuẩn'} · SL: x{item.SoLuong}
-                          </p>
-                        </div>
-                        <span className="text-xs font-bold text-primary shrink-0">
-                          {formatVND(item.TongGia || item.DonGia * item.SoLuong)}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 2. Chọn lý do đổi trả */}
-            <div className="space-y-2">
-              <label
-                htmlFor="return-reason-select"
-                className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
-              >
-                Lý do đổi trả / bảo hành <span className="text-error">*</span>
-              </label>
-              <select
-                id="return-reason-select"
-                value={selectedReason}
-                onChange={(e) => {
-                  setSelectedReason(e.target.value);
-                  setFormError('');
-                }}
-                disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
-              >
-                {RETURN_REASONS.map((reason) => (
-                  <option key={reason} value={reason}>
-                    {reason}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* 3. Mô tả chi tiết lỗi (Bắt buộc tối thiểu 10 ký tự) */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="return-description-input"
-                className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-on-surface-variant"
-              >
-                <span>
-                  Mô tả chi tiết lỗi <span className="text-error">*</span>
-                </span>
-                <span className={`text-[11px] font-medium ${description.trim().length >= 10 ? 'text-emerald-600' : 'text-outline'}`}>
-                  {description.trim().length}/500 (tối thiểu 10 ký tự)
-                </span>
-              </label>
-              <textarea
-                id="return-description-input"
-                rows={3}
-                value={description}
-                onChange={(e) => {
-                  const val = e.target.value.slice(0, 500);
-                  setDescription(val);
-                  setFormError('');
-                  if (fieldErrors.description && val.trim().length >= 10) {
-                    setFieldErrors((prev) => ({ ...prev, description: '' }));
-                  }
-                }}
-                disabled={isSubmitting}
-                placeholder="Mô tả chi tiết tình trạng lỗi (ví dụ: máy không lên nguồn, sọc màn hình, liệt cảm ứng góc phải...) để kỹ thuật viên kiểm định nhanh chóng."
-                className={`w-full border rounded-xl p-3 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 transition-all resize-none ${
-                  fieldErrors.description
-                    ? 'border-error bg-error-container/10 focus:ring-error/30 focus:border-error'
-                    : 'border-outline-variant/60 bg-surface-container-low/50 focus:ring-primary/30 focus:bg-surface-container-lowest focus:border-primary'
-                }`}
-              />
-              {fieldErrors.description && (
-                <p className="text-xs text-error font-medium flex items-center gap-1.5 pt-0.5 animate-fade-in">
-                  <span className="material-symbols-outlined text-sm leading-none shrink-0">error</span>
-                  <span>{fieldErrors.description}</span>
-                </p>
-              )}
-            </div>
-
-            {/* 4. Chọn ảnh minh họa lỗi (Bắt buộc) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                  Ảnh minh họa lỗi <span className="text-error">*</span>
-                </label>
-                <span className="text-xs font-semibold text-outline">
-                  Tối đa 10MB (JPG, PNG, WEBP)
-                </span>
-              </div>
-
-              {!proofImage ? (
-                <div
-                  onClick={() => !isSubmitting && proofInputRef.current?.click()}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!isSubmitting && e.dataTransfer.files?.[0]) {
-                      handleProofSelected(e.dataTransfer.files[0]);
-                    }
-                  }}
-                  className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all group ${
-                    fieldErrors.proofImage
-                      ? 'border-error/70 bg-error-container/10 hover:border-error'
-                      : 'border-primary/35 hover:border-primary bg-primary-fixed/15 hover:bg-primary-fixed/25'
-                  }`}
-                >
-                  <div className={`w-11 h-11 mx-auto mb-2 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform ${
-                    fieldErrors.proofImage ? 'bg-error/15 text-error' : 'bg-primary/10 text-primary'
-                  }`}>
-                    <span className="material-symbols-outlined text-2xl leading-none">
-                      add_photo_alternate
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold text-on-surface">
-                    Bấm để chọn ảnh minh họa lỗi hoặc kéo thả vào đây
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-1">
-                    Chụp rõ vết trầy xước, tem vỡ, màn hình hoặc phụ kiện đi kèm
-                  </p>
-                </div>
-              ) : (
-                <div className="relative flex items-center gap-3 p-3 rounded-2xl border border-surface-container bg-surface-container-low/70 shadow-xs">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-surface-container shrink-0 border border-surface-container">
-                    <img
-                      src={proofImage.previewUrl}
-                      alt="Ảnh minh họa lỗi"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-emerald-600 text-sm leading-none">
-                        check_circle
-                      </span>
-                      <p className="text-xs font-bold text-on-surface truncate">
-                        {proofImage.name || 'Ảnh minh họa lỗi'}
-                      </p>
-                    </div>
-                    <p className="text-[11px] text-on-surface-variant mt-0.5">
-                      {proofImage.size ? `${(proofImage.size / (1024 * 1024)).toFixed(2)} MB` : 'Đã chọn'} · Sẵn sàng gửi
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => !isSubmitting && proofInputRef.current?.click()}
-                      disabled={isSubmitting}
-                      className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                    >
-                      Đổi ảnh
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRemoveProof}
-                      disabled={isSubmitting}
-                      title="Xóa ảnh"
-                      className="w-7 h-7 rounded-lg text-outline hover:text-error hover:bg-error-container/20 flex items-center justify-center transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-base leading-none">delete</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <input
-                ref={proofInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  if (e.target.files?.[0]) {
-                    handleProofSelected(e.target.files[0]);
-                  }
-                }}
-                disabled={isSubmitting}
-                className="hidden"
-              />
-
-              {fieldErrors.proofImage && (
-                <p className="text-xs text-error font-medium flex items-center gap-1.5 pt-0.5 animate-fade-in">
-                  <span className="material-symbols-outlined text-sm leading-none shrink-0">error</span>
-                  <span>{fieldErrors.proofImage}</span>
-                </p>
-              )}
-            </div>
-
-            {/* 5. Khung upload Ảnh mã QR ngân hàng nhận hoàn tiền (Bắt buộc với đơn COD) */}
-            {isCOD && (
-              <div className="space-y-2 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-amber-700 text-lg leading-none shrink-0">
-                    qr_code_2
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label className="text-xs font-bold uppercase tracking-wider text-amber-950">
-                        Ảnh mã QR ngân hàng nhận hoàn tiền <span className="text-error">*</span>
-                      </label>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-900 border border-amber-300">
-                        Đơn hàng COD
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-amber-800/90 mt-0.5">
-                      Đơn thanh toán khi nhận hàng (COD) cần cung cấp mã QR ngân hàng để shop chuyển khoản hoàn tiền sau kiểm định.
-                    </p>
-                  </div>
-                </div>
-
-                {!qrImage ? (
-                  <div
-                    onClick={() => !isSubmitting && qrInputRef.current?.click()}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (!isSubmitting && e.dataTransfer.files?.[0]) {
-                        handleQrSelected(e.dataTransfer.files[0]);
-                      }
-                    }}
-                    className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all group bg-surface-container-lowest/80 ${
-                      fieldErrors.qrImage
-                        ? 'border-error bg-error-container/10 hover:border-error'
-                        : 'border-amber-400 hover:border-amber-600 hover:bg-amber-100/40'
-                    }`}
-                  >
-                    <div className={`w-10 h-10 mx-auto mb-1.5 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform ${
-                      fieldErrors.qrImage ? 'bg-error/15 text-error' : 'bg-amber-500/15 text-amber-700'
-                    }`}>
-                      <span className="material-symbols-outlined text-2xl leading-none">
-                        qr_code_scanner
-                      </span>
-                    </div>
-                    <p className="text-xs font-bold text-on-surface">
-                      Tải lên ảnh mã QR ngân hàng nhận hoàn tiền
-                    </p>
-                    <p className="text-[11px] text-on-surface-variant mt-0.5">
-                      Hỗ trợ ảnh QR VietQR, MoMo, ZaloPay hoặc hình chụp mã QR tài khoản ngân hàng
-                    </p>
-                  </div>
-                ) : (
-                  <div className="relative flex items-center gap-3 p-3 rounded-xl border border-amber-300 bg-surface-container-lowest shadow-xs">
-                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-white shrink-0 border border-surface-container flex items-center justify-center p-1">
-                      <img
-                        src={qrImage.previewUrl}
-                        alt="Mã QR nhận hoàn tiền"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-emerald-600 text-sm leading-none">
-                          check_circle
-                        </span>
-                        <p className="text-xs font-bold text-on-surface truncate">
-                          {qrImage.name || 'Ảnh mã QR hoàn tiền'}
-                        </p>
-                      </div>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5">
-                        {qrImage.size ? `${(qrImage.size / (1024 * 1024)).toFixed(2)} MB` : 'Đã chọn'} · Đã sẵn sàng
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => !isSubmitting && qrInputRef.current?.click()}
-                        disabled={isSubmitting}
-                        className="px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 rounded-lg transition-colors"
-                      >
-                        Đổi ảnh
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRemoveQr}
-                        disabled={isSubmitting}
-                        title="Xóa mã QR"
-                        className="w-7 h-7 rounded-lg text-outline hover:text-error hover:bg-error-container/20 flex items-center justify-center transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-base leading-none">delete</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <input
-                  ref={qrInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) {
-                      handleQrSelected(e.target.files[0]);
-                    }
-                  }}
-                  disabled={isSubmitting}
-                  className="hidden"
-                />
-
-                {fieldErrors.qrImage && (
-                  <p className="text-xs text-error font-medium flex items-center gap-1.5 pt-0.5 animate-fade-in">
-                    <span className="material-symbols-outlined text-sm leading-none shrink-0">error</span>
-                    <span>{fieldErrors.qrImage}</span>
-                  </p>
-                )}
-              </div>
-            )}
-
-            {formError && (
-              <div className="p-3 rounded-xl bg-error-container/25 border border-error/25 text-error text-xs font-medium flex items-center gap-2">
-                <span className="material-symbols-outlined text-base leading-none shrink-0">
-                  error
-                </span>
-                <span>{formError}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="px-6 py-4 border-t border-surface-container bg-surface-container-low/60 flex items-center justify-end gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-semibold text-on-surface-variant hover:text-on-surface bg-surface-container-lowest border border-surface-container hover:bg-surface-container transition-colors disabled:opacity-50"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl font-body-md text-body-md font-bold text-white bg-orange-600 hover:bg-orange-700 shadow-sm transition-all flex items-center gap-2 active:scale-95 disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  <span>Đang gửi yêu cầu...</span>
-                </>
-              ) : (
-                <>
-                  <span className="material-symbols-outlined text-base leading-none">send</span>
-                  <span>Gửi yêu cầu đổi trả</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
-  );
-};
-
 /* ─── EmptyOrderState ────────────────────────────────────────────────────── */
 const EmptyOrderState = ({ activeTab }) => {
   const currentTab = ORDER_TABS.find((t) => t.id === activeTab);
@@ -2331,7 +1560,6 @@ const OrderHistoryPage = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [returnTargetOrder, setReturnTargetOrder] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
   const [reorderingOrderId, setReorderingOrderId] = useState(null);
   const [retryingPaymentOrderId, setRetryingPaymentOrderId] = useState(null);
@@ -2349,7 +1577,7 @@ const OrderHistoryPage = () => {
     setCurrentPage(1);
   }, [validTab]);
 
-  /* ── 1. Fetch Toàn Bộ Danh Sách Đơn Hàng (Đồng bộ mọi trạng thái Kho & Đổi trả) ── */
+  /* ── 1. Fetch Toàn Bộ Danh Sách Đơn Hàng ── */
   const fetchOrders = useCallback(async ({ silent = false, force = false } = {}) => {
     if (silent && !force && isFetchingRef.current) {
       return;
@@ -2430,20 +1658,18 @@ const OrderHistoryPage = () => {
 
   // Khóa cuộn body khi có bất kỳ modal nào đang mở
   useEffect(() => {
-    const hasOpenModal = !!(returnTargetOrder || reviewOrder || cancelTargetOrder);
+    const hasOpenModal = !!(reviewOrder || cancelTargetOrder);
     document.body.style.overflow = hasOpenModal ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [returnTargetOrder, reviewOrder, cancelTargetOrder]);
+  }, [reviewOrder, cancelTargetOrder]);
 
   // Đóng modal trên cùng bằng phím Escape
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
-      if (returnTargetOrder) {
-        setReturnTargetOrder(null);
-      } else if (cancelTargetOrder && !isCancelling) {
+      if (cancelTargetOrder && !isCancelling) {
         setCancelTargetOrder(null);
       } else if (reviewOrder) {
         setReviewOrder(null);
@@ -2451,7 +1677,7 @@ const OrderHistoryPage = () => {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [returnTargetOrder, cancelTargetOrder, isCancelling, reviewOrder]);
+  }, [cancelTargetOrder, isCancelling, reviewOrder]);
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
@@ -2469,7 +1695,6 @@ const OrderHistoryPage = () => {
       PROCESSING: 0,
       SHIPPING: 0,
       DELIVERED: 0,
-      RETURN: 0,
       CANCELLED: 0,
     };
     allOrdersForCounts.forEach((o) => {
@@ -2642,28 +1867,6 @@ const OrderHistoryPage = () => {
     } finally {
       setIsCancelling(false);
     }
-  };
-
-  /* ── 9. Callback sau khi gửi Yêu cầu Đổi trả thành công ── */
-  const handleReturnSuccess = async (orderId) => {
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.MaDonHang === orderId ? { ...o, TrangThaiDonHang: 'YeuCauDoiTra' } : o
-      )
-    );
-    setAllOrdersForCounts((prev) =>
-      prev.map((o) =>
-        o.MaDonHang === orderId ? { ...o, TrangThaiDonHang: 'YeuCauDoiTra' } : o
-      )
-    );
-
-    if (activeTab === 'DELIVERED') {
-      setActiveTab('RETURN');
-      setSearchParams({ tab: 'return' });
-    }
-    notifyOrderStatusChanged({ orderId, status: 'YeuCauDoiTra', source: 'user' });
-
-    await fetchOrders({ silent: true, force: true });
   };
 
   return (
@@ -2983,28 +2186,6 @@ const OrderHistoryPage = () => {
                             </button>
                           )}
 
-                          {/* Yêu cầu Đổi trả / Bảo hành khi đơn đã giao trong vòng 7 ngày */}
-                          {canRequestReturn(order.TrangThaiDonHang) && (
-                            isWithinSevenDayReturnWindow(order) ? (
-                              <button
-                                type="button"
-                                onClick={() => setReturnTargetOrder(order)}
-                                className="px-unit-md py-unit-xs bg-orange-500/15 hover:bg-orange-500/25 text-orange-700 border border-orange-500/30 font-body-md text-body-md font-bold rounded-xl transition-colors flex items-center gap-unit-2xs shadow-xs"
-                              >
-                                <span className="material-symbols-outlined text-base leading-none">assignment_return</span>
-                                Yêu cầu Đổi trả / Bảo hành
-                              </button>
-                            ) : (
-                              <span
-                                className="px-unit-md py-unit-xs bg-surface-container-low text-outline border border-surface-container font-body-sm text-body-sm font-medium rounded-xl flex items-center gap-unit-2xs"
-                                title="Đã quá thời hạn đổi trả 7 ngày kể từ ngày giao thành công"
-                              >
-                                <span className="material-symbols-outlined text-base leading-none">event_busy</span>
-                                Hết hạn đổi trả (7 ngày)
-                              </span>
-                            )
-                          )}
-
                           {/* Đánh giá khi Đã giao */}
                           {isOrderDelivered(order.TrangThaiDonHang) && (
                             <button
@@ -3105,13 +2286,6 @@ const OrderHistoryPage = () => {
       </div>
 
       {/* ── Modals ── */}
-      <ReturnRequestModal
-        isOpen={!!returnTargetOrder}
-        onClose={() => setReturnTargetOrder(null)}
-        order={returnTargetOrder}
-        onSubmitSuccess={handleReturnSuccess}
-      />
-
       <ReviewModal
         isOpen={!!reviewOrder}
         onClose={() => setReviewOrder(null)}

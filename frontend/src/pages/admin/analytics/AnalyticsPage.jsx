@@ -406,9 +406,9 @@ const AnalyticsPage = () => {
       },
       {
         id: 'tong-don-doi-tra',
-        label: 'Tổng đơn đổi trả',
+        label: 'Hoàn tiền hủy đơn Online',
         value: `${donDoiTra.toLocaleString('vi-VN')} đơn`,
-        subtext: `Toàn hệ thống: ${donDoiTraHeThong.toLocaleString('vi-VN')} đơn đổi trả`,
+        subtext: `Toàn hệ thống: ${donDoiTraHeThong.toLocaleString('vi-VN')} yêu cầu hoàn tiền`,
         icon: RotateCcw,
         cardBg: 'from-rose-50/90 via-white to-white',
         border: 'border-rose-200/80 hover:border-rose-300',
@@ -1057,7 +1057,6 @@ const AnalyticsPage = () => {
                 { id: 'ALL', label: 'Tất cả' },
                 { id: 'COMPLETED', label: 'Thành công' },
                 { id: 'PROCESSING', label: 'Đang xử lý / Giao' },
-                { id: 'RETURN', label: 'Đổi trả' },
                 { id: 'CANCELLED', label: 'Đã hủy' },
               ].map((st) => (
                 <button

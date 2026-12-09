@@ -36,20 +36,14 @@ const Footer = () => {
             </div>
           </div>
 
-          {/* Cột 2: Chính sách & Bảo hành */}
+          {/* Cột 2: Chính sách & Hỗ trợ */}
           <div className="flex flex-col gap-unit-sm">
-            <h4 className="font-title-card text-title-card text-on-surface font-semibold">Chính sách &amp; Bảo hành</h4>
+            <h4 className="font-title-card text-title-card text-on-surface font-semibold">Chính sách &amp; Hỗ trợ</h4>
             <ul className="flex flex-col gap-unit-xs font-body-md text-body-md text-on-surface-variant">
               <li>
                 <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
                   <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Chính sách 1 đổi 1 trong 30 ngày
-                </Link>
-              </li>
-              <li>
-                <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
-                  <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Bảo hành chính hãng 12 tháng
+                  Sản phẩm chính hãng 100%
                 </Link>
               </li>
               <li>
@@ -61,13 +55,13 @@ const Footer = () => {
               <li>
                 <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
                   <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Chính sách bảo mật thông tin
+                  Chính sách hủy đơn &amp; Hoàn tiền Online
                 </Link>
               </li>
               <li>
                 <Link to="/products" className="hover:text-primary transition-colors flex items-center gap-unit-2xs">
                   <span className="material-symbols-outlined text-sm leading-none text-primary">check_circle</span>
-                  Tra cứu thông tin bảo hành
+                  Chính sách bảo mật thông tin
                 </Link>
               </li>
             </ul>

@@ -12,18 +12,15 @@ import {
   User,
   Phone,
   Calendar,
-  Eye,
   ZoomIn,
   X,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  ClipboardCheck,
   MessageSquareQuote,
   Banknote,
   ShieldCheck,
   Loader2,
-  ImageOff,
   CreditCard,
   Landmark,
   Wallet,
@@ -56,12 +53,6 @@ const REFUND_TABS = [
   { id: 'DaHoanTien', label: 'Đã hoàn tiền' },
 ];
 
-const REFUND_TYPE_FILTERS = [
-  { id: 'ALL', label: 'Tất cả loại' },
-  { id: 'HuyDonOnline', label: 'Hoàn tiền hủy đơn Online (VNPay/ZaloPay)' },
-  { id: 'DoiTraSauGiao', label: 'Đổi trả sau giao' },
-];
-
 const formatImageUrl = (url) => {
   if (!url) return '';
   const trimmed = String(url).trim();
@@ -81,27 +72,8 @@ const formatImageUrl = (url) => {
   return `${base}${cleanPath}`;
 };
 
-const parseProofImages = (item) => {
-  if (Array.isArray(item?.HinhAnhProofList) && item.HinhAnhProofList.length > 0) {
-    return item.HinhAnhProofList;
-  }
-  if (!item?.HinhAnhProof) return [];
-  try {
-    const parsed = JSON.parse(item.HinhAnhProof);
-    if (Array.isArray(parsed)) {
-      return parsed.map((u) => String(u).trim()).filter(Boolean);
-    }
-  } catch {
-    // Fallback comma-separated or single URL
-  }
-  return String(item.HinhAnhProof)
-    .split(',')
-    .map((u) => u.trim())
-    .filter(Boolean);
-};
-
 /**
- * Phân tích và hiển thị thông tin kênh hoàn tiền chuẩn thực tế
+ * Phân tích và hiển thị thông tin kênh hoàn tiền hủy đơn Online (VNPay / ZaloPay)
  */
 const resolveChannelInfo = (item) => {
   const method = String(
@@ -110,115 +82,21 @@ const resolveChannelInfo = (item) => {
   const upper = method.toUpperCase();
   const isVnpay = upper.includes('VNPAY') || upper.includes('VN PAY');
   const isZalopay = upper.includes('ZALO');
-
-  if (isCancelOnlineRefund(item)) {
-    const gatewayName = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'VNPay/ZaloPay';
-    return {
-      key: isVnpay ? 'VNPAY_CANCEL' : isZalopay ? 'ZALOPAY_CANCEL' : 'ONLINE_CANCEL',
-      gatewayName,
-      label: `Hoàn tiền hủy đơn Online (${gatewayName})`,
-      shortLabel: `Hủy đơn ${gatewayName}`,
-      channelBadgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
-      icon: isZalopay ? Wallet : CreditCard,
-      isAuto: false,
-      description: `Khách hủy đơn đã thanh toán qua ${gatewayName} ở trạng thái Chờ xác nhận. Admin kiểm tra thông tin ngân hàng / VietQR của khách, chuyển khoản hoàn trả và tải ảnh biên lai xác nhận.`,
-      guideNote:
-        'Admin kiểm tra thông tin tài khoản ngân hàng hoặc quét mã VietQR của khách để chuyển khoản hoàn trả 100% số tiền đã thanh toán, sau đó nhập Mã giao dịch ngân hàng và tải lên ảnh biên lai xác nhận hoàn tất.',
-      refPrefix: isVnpay ? 'VNP-CANCEL' : 'ZLP-CANCEL',
-    };
-  }
-
-  if (isVnpay) {
-    return {
-      key: 'VNPAY',
-      gatewayName: 'VNPay',
-      label: 'Hoàn tự động về cổng VNPay',
-      shortLabel: 'Cổng VNPay',
-      channelBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-      icon: CreditCard,
-      isAuto: true,
-      description: 'Đơn thanh toán online qua VNPay. Lệnh hoàn sẽ được kích hoạt về thẻ/tài khoản VNPay của khách.',
-      guideNote:
-        'Admin thực hiện đối soát hoàn tiền qua Cổng quản trị VNPay Merchant hoặc chuyển khoản, sau đó nhập Mã giao dịch hoàn tiền (Refund Transaction ID) và tải ảnh biên lai (nếu có) để đối soát.',
-      refPrefix: 'VNP-REF',
-    };
-  }
-
-  if (isZalopay) {
-    return {
-      key: 'ZALOPAY',
-      gatewayName: 'ZaloPay',
-      label: 'Hoàn tự động về cổng ZaloPay',
-      shortLabel: 'Ví ZaloPay',
-      channelBadgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-      icon: Wallet,
-      isAuto: true,
-      description: 'Đơn thanh toán online qua ZaloPay. Lệnh hoàn sẽ chuyển trả về ví ZaloPay của khách.',
-      guideNote:
-        'Admin thực hiện đối soát hoàn tiền qua Cổng đối tác ZaloPay Merchant, sau đó nhập Mã giao dịch hoàn trả của ZaloPay để đối soát.',
-      refPrefix: 'ZLP-REF',
-    };
-  }
+  const gatewayName = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'VNPay/ZaloPay';
 
   return {
-    key: 'COD',
-    gatewayName: 'COD',
-    label: 'Chuyển khoản ngân hàng cho đơn COD',
-    shortLabel: 'Chuyển khoản (COD)',
-    channelBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    icon: Landmark,
+    key: isVnpay ? 'VNPAY_CANCEL' : isZalopay ? 'ZALOPAY_CANCEL' : 'ONLINE_CANCEL',
+    gatewayName,
+    label: `Hoàn tiền hủy đơn Online (${gatewayName})`,
+    shortLabel: `Hủy đơn ${gatewayName}`,
+    channelBadgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    icon: isZalopay ? Wallet : CreditCard,
     isAuto: false,
-    description: 'Đơn thanh toán tiền mặt khi nhận hàng (COD). Admin thực hiện chuyển khoản ngân hàng trực tiếp cho khách.',
+    description: `Khách hủy đơn đã thanh toán qua ${gatewayName} ở trạng thái Chờ xác nhận. Admin kiểm tra thông tin ngân hàng / VietQR của khách, chuyển khoản hoàn trả và tải ảnh biên lai xác nhận.`,
     guideNote:
-      'Admin thực hiện Chuyển khoản ngân hàng (Internet Banking) tới tài khoản của khách hàng, sau đó nhập Mã tham chiếu ngân hàng (FT... / REF...) và tải ảnh biên lai (nếu có) để đối soát.',
-    refPrefix: 'REF-BANK',
+      'Admin kiểm tra thông tin tài khoản ngân hàng hoặc quét mã VietQR của khách để chuyển khoản hoàn trả 100% số tiền đã thanh toán, sau đó nhập Mã giao dịch ngân hàng và tải lên ảnh biên lai xác nhận hoàn tất.',
+    refPrefix: isVnpay ? 'VNP-CANCEL' : 'ZLP-CANCEL',
   };
-};
-
-const ProofImageTile = ({ imgUrl, index, isSingle, onOpen }) => {
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [imgUrl]);
-
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={`group relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50 cursor-pointer shadow-2xs hover:shadow-md hover:border-blue-400 transition-all text-left ${
-        isSingle ? 'w-full max-w-sm h-44 sm:h-48' : 'w-full h-28 sm:h-32'
-      }`}
-      title="Bấm vào ảnh để phóng to"
-    >
-      {hasError ? (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-slate-400 p-2 text-center">
-          <ImageOff className="w-5 h-5" />
-          <span className="text-[11px] font-medium">Không tải được ảnh</span>
-        </div>
-      ) : (
-        <img
-          src={formatImageUrl(imgUrl)}
-          alt={`Ảnh minh họa lỗi ${index + 1}`}
-          onError={() => setHasError(true)}
-          className={`w-full h-full transition-transform duration-200 group-hover:scale-[1.03] ${
-            isSingle ? 'object-contain p-1.5' : 'object-cover'
-          }`}
-        />
-      )}
-      <div className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-semibold backdrop-blur-sm">
-          <ZoomIn className="w-3.5 h-3.5" />
-          Phóng to
-        </span>
-      </div>
-      {!isSingle && (
-        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-mono">
-          #{index + 1}
-        </span>
-      )}
-    </button>
-  );
 };
 
 const AdminRefundsPage = () => {
@@ -227,7 +105,6 @@ const AdminRefundsPage = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [refundFilter, setRefundFilter] = useState('ALL');
-  const [typeFilter, setTypeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 5;
@@ -264,7 +141,7 @@ const AdminRefundsPage = () => {
   const [lightboxImages, setLightboxImages] = useState([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
-  // Fetch danh sách phiếu đổi trả từ Admin API (hoặc fallback sang Warehouse)
+  // Fetch danh sách yêu cầu hoàn tiền hủy đơn Online (HuyDonOnline) từ Admin API
   const fetchPassedReturns = useCallback(async ({ silent = false } = {}) => {
     if (silent) {
       setRefreshing(true);
@@ -274,25 +151,14 @@ const AdminRefundsPage = () => {
     setError(null);
 
     try {
-      let res;
-      try {
-        res = await api.get('/admin/returns');
-      } catch {
-        // Fallback sang /warehouse/returns nếu route /admin/returns chưa load
-        res = await api.get('/warehouse/returns', {
-          params: { ketQua: 'Dat' },
-        });
-      }
-
+      const res = await api.get('/admin/returns');
       const rawData = Array.isArray(res.data?.data) ? res.data.data : [];
-      const eligibleOnly = rawData.filter(
-        (r) => r.KetQuaKiemDinh === 'Dat' || isCancelOnlineRefund(r)
-      );
-      setReturnsList(eligibleOnly);
+      const cancelOnlineOnly = rawData.filter((r) => isCancelOnlineRefund(r));
+      setReturnsList(cancelOnlineOnly);
     } catch (err) {
       const msg =
         err.response?.data?.message ||
-        'Không thể tải danh sách phiếu đổi trả đạt kiểm định';
+        'Không thể tải danh sách yêu cầu hoàn tiền hủy đơn Online';
       setError(msg);
       if (silent) {
         toast.error(msg, { id: 'admin-refunds-fetch-err' });
@@ -344,8 +210,6 @@ const AdminRefundsPage = () => {
     const pendingList = returnsList.filter((r) => isPendingRefundStatus(r.TrangThaiHoanTien));
     const processingList = returnsList.filter((r) => r.TrangThaiHoanTien === 'DangHoanTien');
     const refundedList = returnsList.filter((r) => r.TrangThaiHoanTien === 'DaHoanTien');
-    const cancelOnlineCount = returnsList.filter((r) => isCancelOnlineRefund(r)).length;
-    const postDeliveryReturnCount = returnsList.length - cancelOnlineCount;
 
     const getRefundAmt = (r) => Number(r.SoTienHoan ?? r.TongTien) || 0;
     const pendingAmount = pendingList.reduce((sum, r) => sum + getRefundAmt(r), 0);
@@ -354,8 +218,6 @@ const AdminRefundsPage = () => {
 
     return {
       total: returnsList.length,
-      cancelOnlineCount,
-      postDeliveryReturnCount,
       pendingCount: pendingList.length,
       pendingAmount,
       processingCount: processingList.length,
@@ -370,13 +232,6 @@ const AdminRefundsPage = () => {
     const keyword = searchQuery.trim().toLowerCase();
 
     return returnsList.filter((item) => {
-      if (typeFilter === 'HuyDonOnline' && !isCancelOnlineRefund(item)) {
-        return false;
-      }
-      if (typeFilter === 'DoiTraSauGiao' && isCancelOnlineRefund(item)) {
-        return false;
-      }
-
       if (refundFilter !== 'ALL') {
         if (refundFilter === 'ChoDuyet') {
           if (!isPendingRefundStatus(item.TrangThaiHoanTien)) return false;
@@ -395,7 +250,6 @@ const AdminRefundsPage = () => {
       const email = String(item.Email || '').toLowerCase();
       const sdt = String(item.SoDienThoai || '').toLowerCase();
       const lyDo = String(item.LyDo || '').toLowerCase();
-      const ghiChuKho = String(item.GhiChuKho || '').toLowerCase();
       const maGiaoDich = String(item.MaGiaoDichHoanTien || '').toLowerCase();
       const kenhHoan = String(item.PhuongThucHoanTien || item.KenhHoanTien || '').toLowerCase();
       const pttt = String(item.PhuongThucThanhToan || '').toLowerCase();
@@ -410,19 +264,18 @@ const AdminRefundsPage = () => {
         email.includes(keyword) ||
         sdt.includes(keyword) ||
         lyDo.includes(keyword) ||
-        ghiChuKho.includes(keyword) ||
         maGiaoDich.includes(keyword) ||
         kenhHoan.includes(keyword) ||
         pttt.includes(keyword) ||
         bankInfo.includes(keyword)
       );
     });
-  }, [returnsList, refundFilter, typeFilter, searchQuery]);
+  }, [returnsList, refundFilter, searchQuery]);
 
   // Reset về trang 1 khi đổi bộ lọc hoặc từ khóa tìm kiếm
   useEffect(() => {
     setCurrentPage(1);
-  }, [refundFilter, typeFilter, searchQuery]);
+  }, [refundFilter, searchQuery]);
 
   const totalPages = Math.ceil(filteredReturns.length / ITEMS_PER_PAGE) || 1;
   const paginatedReturns = useMemo(() => {
@@ -625,10 +478,10 @@ const AdminRefundsPage = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight flex items-center gap-2.5">
             <Banknote className="w-7 h-7 text-emerald-600" />
-            Phê duyệt &amp; Đối soát Hoàn tiền (Đổi trả &amp; Hủy đơn Online)
+            Hoàn tiền hủy đơn Online
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Xử lý hoàn tiền đổi trả sau kiểm định và hoàn tiền hủy đơn Online (VNPay/ZaloPay): kiểm tra ngân hàng/VietQR, chuyển khoản &amp; tải ảnh biên lai xác nhận.
+            Phê duyệt &amp; đối soát hoàn tiền cho các đơn hàng thanh toán Online (VNPay/ZaloPay) bị khách hủy: kiểm tra ngân hàng/VietQR, chuyển khoản &amp; tải ảnh biên lai xác nhận.
           </p>
         </div>
 
@@ -668,7 +521,7 @@ const AdminRefundsPage = () => {
             </p>
             <h3 className="text-2xl font-bold text-slate-800 mt-1">{metrics.total}</h3>
             <span className="text-[11px] text-slate-400 mt-0.5 block">
-              {metrics.cancelOnlineCount} hủy Online · {metrics.postDeliveryReturnCount} đổi trả
+              Đơn hủy thanh toán VNPay / ZaloPay
             </span>
           </div>
           <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
@@ -756,7 +609,7 @@ const AdminRefundsPage = () => {
       </div>
 
       {/* ── Filter Tabs & Search Bar ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {REFUND_TABS.map((tab) => {
@@ -817,46 +670,6 @@ const AdminRefundsPage = () => {
             )}
           </div>
         </div>
-
-        {/* Bộ lọc theo loại yêu cầu: Hủy đơn Online vs Đổi trả sau giao */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-            Phân loại:
-          </span>
-          {REFUND_TYPE_FILTERS.map((tf) => {
-            const active = typeFilter === tf.id;
-            const count =
-              tf.id === 'ALL'
-                ? metrics.total
-                : tf.id === 'HuyDonOnline'
-                ? metrics.cancelOnlineCount
-                : metrics.postDeliveryReturnCount;
-
-            return (
-              <button
-                key={tf.id}
-                type="button"
-                onClick={() => setTypeFilter(tf.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                  active
-                    ? tf.id === 'HuyDonOnline'
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                      : 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <span>{tf.label}</span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* ── Main Content List ── */}
@@ -864,7 +677,7 @@ const AdminRefundsPage = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
           <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-700">
-            Đang tải danh sách phiếu đổi trả đạt kiểm định...
+            Đang tải danh sách yêu cầu hoàn tiền hủy đơn Online...
           </p>
         </div>
       ) : error ? (
@@ -885,9 +698,9 @@ const AdminRefundsPage = () => {
             <RotateCcw className="w-7 h-7" />
           </div>
           <h3 className="text-base font-bold text-slate-800">
-            Không tìm thấy yêu cầu hoàn tiền phù hợp
+            Không tìm thấy yêu cầu hoàn tiền hủy đơn Online phù hợp
           </h3>
-          {(searchQuery || refundFilter !== 'ALL' || typeFilter !== 'ALL') && (
+          {(searchQuery || refundFilter !== 'ALL') && (
             <div className="mt-2 space-y-3">
               <p className="text-xs text-slate-500">
                 Không tìm thấy yêu cầu hoàn tiền khớp với bộ lọc hiện tại.
@@ -897,7 +710,6 @@ const AdminRefundsPage = () => {
                 onClick={() => {
                   setSearchQuery('');
                   setRefundFilter('ALL');
-                  setTypeFilter('ALL');
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               >
@@ -911,7 +723,6 @@ const AdminRefundsPage = () => {
         <div className="space-y-4">
           <div className="space-y-4">
             {paginatedReturns.map((item) => {
-            const isCancelOnline = isCancelOnlineRefund(item);
             const isPendingApproval = isPendingRefundStatus(item.TrangThaiHoanTien);
             const isProcessingRefund = item.TrangThaiHoanTien === 'DangHoanTien';
             const isRefunded = item.TrangThaiHoanTien === 'DaHoanTien';
@@ -923,7 +734,6 @@ const AdminRefundsPage = () => {
             const channel = resolveChannelInfo(item);
             const ChannelIcon = channel.icon;
 
-            const proofImages = parseProofImages(item);
             const orderCode =
               item.CodeDonHang ||
               formatOrderCode(item.MaDonHang, item.donhang?.NgayMuaHang || item.NgayTao);
@@ -948,9 +758,7 @@ const AdminRefundsPage = () => {
                 key={item.MaPhieuDoiTra}
                 className={`bg-white rounded-2xl border transition-all shadow-xs overflow-hidden ${
                   isPendingApproval
-                    ? isCancelOnline
-                      ? 'border-rose-300 ring-1 ring-rose-200/80'
-                      : 'border-amber-300 ring-1 ring-amber-200/80'
+                    ? 'border-rose-300 ring-1 ring-rose-200/80'
                     : isProcessingRefund
                     ? 'border-indigo-300 ring-1 ring-indigo-200/80'
                     : 'border-emerald-200'
@@ -974,18 +782,10 @@ const AdminRefundsPage = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Nhãn phân biệt: Hoàn tiền hủy đơn Online (VNPay/ZaloPay) vs Đổi trả sau giao */}
-                    {isCancelOnline ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                        <Ban className="w-3.5 h-3.5 text-rose-600" />
-                        <span>Hoàn tiền hủy đơn Online (VNPay/ZaloPay)</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Kiểm định Kho: Đạt</span>
-                      </span>
-                    )}
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      <Ban className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Hoàn tiền hủy đơn Online (VNPay/ZaloPay)</span>
+                    </span>
 
                     {/* Badge Trạng thái 2 giai đoạn */}
                     {isPendingApproval ? (
@@ -1149,22 +949,14 @@ const AdminRefundsPage = () => {
                       }`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-800 flex items-center gap-2 flex-wrap">
-                            <ChannelIcon className={`w-4 h-4 ${
-                              isCancelOnline
-                                ? 'text-rose-600'
-                                : channel.key === 'COD'
-                                ? 'text-emerald-600'
-                                : 'text-blue-600'
-                            }`} />
+                            <ChannelIcon className="w-4 h-4 text-rose-600" />
                             <span>Kênh hoàn tiền:</span>
                             <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${channel.channelBadgeClass}`}>
                               {channel.label}
                             </span>
-                            {isCancelOnline && (
-                              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                Cổng gốc: {item.PhuongThucThanhToan || channel.gatewayName}
-                              </span>
-                            )}
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                              Cổng gốc: {item.PhuongThucThanhToan || channel.gatewayName}
+                            </span>
                           </span>
                         </div>
 
@@ -1251,85 +1043,26 @@ const AdminRefundsPage = () => {
                         ) : null}
                       </div>
 
-                      {/* Lý do của khách hàng */}
+                      {/* Lý do hủy đơn của khách hàng */}
                       <div>
                         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1">
                           <MessageSquareQuote className="w-3.5 h-3.5 text-blue-600" />
-                          <span>
-                            {isCancelOnline
-                              ? 'Lý do hủy đơn của khách hàng:'
-                              : 'Lý do đổi trả của khách hàng:'}
-                          </span>
+                          <span>Lý do hủy đơn của khách hàng:</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed italic">
                           &ldquo;{item.LyDo || 'Không có mô tả chi tiết'}&rdquo;
                         </div>
                       </div>
 
-                      {/* Đối với Đổi trả sau giao: Ảnh minh họa lỗi + Biên bản kiểm định Kho */}
-                      {!isCancelOnline ? (
-                        <>
-                          {/* Ảnh chứng minh lỗi */}
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                                <Eye className="w-3.5 h-3.5 text-slate-500" />
-                                Ảnh minh họa của khách ({proofImages.length})
-                              </span>
-                              {proofImages.length > 0 && (
-                                <span className="text-[11px] text-slate-400">
-                                  Bấm vào ảnh để phóng to
-                                </span>
-                              )}
-                            </div>
-                            {proofImages.length === 0 ? (
-                              <div className="p-2.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400 text-center">
-                                Khách hàng không đính kèm ảnh
-                              </div>
-                            ) : proofImages.length === 1 ? (
-                              <ProofImageTile
-                                imgUrl={proofImages[0]}
-                                index={0}
-                                isSingle
-                                onOpen={() => handleOpenLightbox(proofImages, 0)}
-                              />
-                            ) : (
-                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                {proofImages.map((imgUrl, idx) => (
-                                  <ProofImageTile
-                                    key={idx}
-                                    imgUrl={imgUrl}
-                                    index={idx}
-                                    isSingle={false}
-                                    onOpen={() => handleOpenLightbox(proofImages, idx)}
-                                  />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Biên bản kiểm định Kho */}
-                          <div>
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 mb-1">
-                              <ClipboardCheck className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Biên bản kiểm định của Kho:</span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs text-emerald-900 leading-relaxed whitespace-pre-line">
-                              {item.GhiChuKho || 'Kho xác nhận sản phẩm đạt điều kiện đổi trả.'}
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
-                          <ShieldCheck className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                          <div>
-                            <p className="font-bold">Đơn hủy Online ở trạng thái Chờ xác nhận</p>
-                            <p className="text-[11px] text-rose-800/90 mt-0.5">
-                              Đơn hàng chưa xuất kho; tồn kho biến thể và voucher đã được hệ thống tự động hoàn lại. Admin chỉ cần kiểm tra thông tin ngân hàng / VietQR, chuyển khoản hoàn tiền và tải ảnh biên lai xác nhận.
-                            </p>
-                          </div>
+                      <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                        <ShieldCheck className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold">Đơn hủy Online ở trạng thái Chờ xác nhận</p>
+                          <p className="text-[11px] text-rose-800/90 mt-0.5">
+                            Đơn hàng chưa xuất kho; tồn kho biến thể và voucher đã được hệ thống tự động hoàn lại. Admin chỉ cần kiểm tra thông tin ngân hàng / VietQR, chuyển khoản hoàn tiền và tải ảnh biên lai xác nhận.
+                          </p>
                         </div>
-                      )}
+                      </div>
                     </div>
                   </div>
 
@@ -1338,7 +1071,7 @@ const AdminRefundsPage = () => {
                     <div className="text-xs text-slate-500 flex items-center gap-2">
                       <span>Trạng thái đơn hàng:</span>
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">
-                        {item.TrangThaiDonHang || 'YeuCauDoiTra'}
+                        {item.TrangThaiDonHang || 'DaHuy'}
                       </span>
                     </div>
 
@@ -1426,10 +1159,8 @@ const AdminRefundsPage = () => {
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Loại yêu cầu:</span>
-                    <span className={`font-bold ${isCancelOnlineRefund(stage1ModalItem) ? 'text-rose-700' : 'text-emerald-700'}`}>
-                      {isCancelOnlineRefund(stage1ModalItem)
-                        ? 'Hoàn tiền hủy đơn Online (VNPay/ZaloPay)'
-                        : 'Đổi trả sau giao'}
+                    <span className="font-bold text-rose-700">
+                      Hoàn tiền hủy đơn Online (VNPay/ZaloPay)
                     </span>
                   </div>
                   <div className="flex justify-between">
