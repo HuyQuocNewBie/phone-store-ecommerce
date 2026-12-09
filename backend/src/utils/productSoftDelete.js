@@ -75,7 +75,7 @@ const safeCount = async (conn, sql, params) => {
 const getProductTransactionStats = async (conn, productId, variantIds = []) => {
   const ids = variantIds.length > 0 ? variantIds : [-1];
 
-  const [donHang, donDatHangNcc, phieuNhap, dieuChinhKho, lichSuTonKho, doiTra] = await Promise.all([
+  const [donHang, donDatHangNcc, phieuNhap, lichSuTonKho, doiTra] = await Promise.all([
     safeCount(
       conn,
       `SELECT COUNT(*) AS total FROM chitietdonhang WHERE MaSanPham = ? OR MaBienThe IN (?)`,
@@ -93,11 +93,6 @@ const getProductTransactionStats = async (conn, productId, variantIds = []) => {
     ),
     safeCount(
       conn,
-      `SELECT COUNT(*) AS total FROM phieudieuchinhkho WHERE MaSanPham = ? OR MaBienThe IN (?)`,
-      [productId, ids]
-    ),
-    safeCount(
-      conn,
       `SELECT COUNT(*) AS total FROM lichsutonkho WHERE MaSanPham = ? OR MaBienThe IN (?)`,
       [productId, ids]
     ),
@@ -108,7 +103,7 @@ const getProductTransactionStats = async (conn, productId, variantIds = []) => {
     )
   ]);
 
-  const stats = { donHang, donDatHangNcc, phieuNhap, dieuChinhKho, lichSuTonKho, doiTra };
+  const stats = { donHang, donDatHangNcc, phieuNhap, lichSuTonKho, doiTra };
   const total = Object.values(stats).reduce((sum, n) => sum + n, 0);
   return { ...stats, total, hasTransactions: total > 0 };
 };
@@ -117,16 +112,15 @@ const getProductTransactionStats = async (conn, productId, variantIds = []) => {
  * Thống kê giao dịch đã phát sinh của 1 biến thể SKU.
  */
 const getVariantTransactionStats = async (conn, variantId) => {
-  const [donHang, donDatHangNcc, phieuNhap, dieuChinhKho, lichSuTonKho, doiTra] = await Promise.all([
+  const [donHang, donDatHangNcc, phieuNhap, lichSuTonKho, doiTra] = await Promise.all([
     safeCount(conn, `SELECT COUNT(*) AS total FROM chitietdonhang WHERE MaBienThe = ?`, [variantId]),
     safeCount(conn, `SELECT COUNT(*) AS total FROM chitiet_dondathang_ncc WHERE MaBienThe = ?`, [variantId]),
     safeCount(conn, `SELECT COUNT(*) AS total FROM chitietphieunhap WHERE MaBienThe = ?`, [variantId]),
-    safeCount(conn, `SELECT COUNT(*) AS total FROM phieudieuchinhkho WHERE MaBienThe = ?`, [variantId]),
     safeCount(conn, `SELECT COUNT(*) AS total FROM lichsutonkho WHERE MaBienThe = ?`, [variantId]),
     safeCount(conn, `SELECT COUNT(*) AS total FROM phieudoitra WHERE MaBienThe = ?`, [variantId])
   ]);
 
-  const stats = { donHang, donDatHangNcc, phieuNhap, dieuChinhKho, lichSuTonKho, doiTra };
+  const stats = { donHang, donDatHangNcc, phieuNhap, lichSuTonKho, doiTra };
   const total = Object.values(stats).reduce((sum, n) => sum + n, 0);
   return { ...stats, total, hasTransactions: total > 0 };
 };

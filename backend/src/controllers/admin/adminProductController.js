@@ -965,26 +965,17 @@ const updateProduct = async (req, res, next) => {
             });
           }
 
-          // Kiểm tra phiếu nhập hoặc phiếu điều chỉnh đang chờ duyệt của biến thể này
-          const [[pendingImport], [pendingAdjust]] = await Promise.all([
-            connection.query(
-              `SELECT ctpn.MaChiTietNhap
-               FROM chitietphieunhap ctpn
-               INNER JOIN phieunhapkho pnk ON ctpn.MaPhieuNhap = pnk.MaPhieuNhap
-               WHERE ctpn.MaBienThe = ? AND pnk.TrangThai = 'ChoDuyet'
-               LIMIT 1`,
-              [oldId]
-            ),
-            connection.query(
-              `SELECT MaPhieuAdjust
-               FROM phieudieuchinhkho
-               WHERE MaBienThe = ? AND TrangThai = 'ChoDuyet'
-               LIMIT 1`,
-              [oldId]
-            )
-          ]);
+          // Kiểm tra phiếu nhập đang chờ duyệt của biến thể này
+          const [pendingImport] = await connection.query(
+            `SELECT ctpn.MaChiTietNhap
+             FROM chitietphieunhap ctpn
+             INNER JOIN phieunhapkho pnk ON ctpn.MaPhieuNhap = pnk.MaPhieuNhap
+             WHERE ctpn.MaBienThe = ? AND pnk.TrangThai = 'ChoDuyet'
+             LIMIT 1`,
+            [oldId]
+          );
 
-          if (pendingImport.length > 0 || pendingAdjust.length > 0) {
+          if (pendingImport.length > 0) {
             await connection.rollback();
             return res.status(400).json({
               success: false,
@@ -1234,19 +1225,12 @@ const deleteProduct = async (req, res, next) => {
     const variantIdParam = variantIds.length > 0 ? variantIds : [-1];
 
     // Chặn xóa khi còn chứng từ kho / đơn đặt hàng NCC đang xử lý (tránh nhập hàng vào sản phẩm đã ẩn)
-    const [[pendingImport], [pendingAdjust], [pendingPurchase]] = await Promise.all([
+    const [[pendingImport], [pendingPurchase]] = await Promise.all([
       connection.query(
         `SELECT ctpn.MaChiTietNhap
          FROM chitietphieunhap ctpn
          INNER JOIN phieunhapkho pnk ON ctpn.MaPhieuNhap = pnk.MaPhieuNhap
          WHERE (ctpn.MaSanPham = ? OR ctpn.MaBienThe IN (?)) AND pnk.TrangThai = 'ChoDuyet'
-         LIMIT 1`,
-        [productId, variantIdParam]
-      ),
-      connection.query(
-        `SELECT MaPhieuAdjust
-         FROM phieudieuchinhkho
-         WHERE (MaSanPham = ? OR MaBienThe IN (?)) AND TrangThai = 'ChoDuyet'
          LIMIT 1`,
         [productId, variantIdParam]
       ),
@@ -1260,12 +1244,12 @@ const deleteProduct = async (req, res, next) => {
       )
     ]);
 
-    if (pendingImport.length > 0 || pendingAdjust.length > 0 || pendingPurchase.length > 0) {
+    if (pendingImport.length > 0 || pendingPurchase.length > 0) {
       await connection.rollback();
       return res.status(400).json({
         success: false,
         message:
-          'Sản phẩm đang có phiếu nhập kho, phiếu điều chỉnh kho hoặc đơn đặt hàng NCC chưa hoàn tất. Vui lòng xử lý xong các chứng từ này trước khi xóa'
+          'Sản phẩm đang có phiếu nhập kho hoặc đơn đặt hàng NCC chưa hoàn tất. Vui lòng xử lý xong các chứng từ này trước khi xóa'
       });
     }
 

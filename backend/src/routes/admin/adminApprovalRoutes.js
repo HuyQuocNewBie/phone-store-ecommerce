@@ -19,14 +19,6 @@ router.put(
   adminApprovalController.approveInventoryImport
 );
 
-// PUT /api/v1/admin/inventory/adjustments/:id/approve - Admin phê duyệt hoặc từ chối phiếu lệch kho
-router.put(
-  '/inventory/adjustments/:id/approve',
-  verifyToken,
-  verifyRole(1, 'Admin'),
-  adminApprovalController.approveInventoryAdjustment
-);
-
 // GET /api/v1/admin/returns - Admin lấy danh sách phiếu đổi trả hoàn tiền (đạt kiểm định kho)
 router.get(
   '/returns',

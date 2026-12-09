@@ -15,9 +15,6 @@ router.get('/stock-list', warehouseInventoryController.getWarehouseStockList);
 // GET /api/v1/warehouse/inventory/history - Lấy lịch sử biến động nhập/xuất kho theo biến thể SKU
 router.get('/history', warehouseInventoryController.getInventoryHistory);
 
-// GET /api/v1/warehouse/inventory/adjust-requests - Lấy danh sách phiếu báo lệch kho
-router.get('/adjust-requests', warehouseInventoryController.getAdjustRequests);
-
 // GET /api/v1/warehouse/inventory/import-receipts - Lấy danh sách phiếu nhập kho
 router.get('/import-receipts', warehouseInventoryController.getImportReceipts);
 
@@ -35,8 +32,5 @@ router.post('/import', (req, res) =>
     message: 'API nhập kho tự do đã bị khóa. Vui lòng nhập kho thông qua đơn đặt hàng PO.'
   })
 );
-
-// POST /api/v1/warehouse/inventory/adjust-request - Lập phiếu đề nghị điều chỉnh lệch kho theo biến thể
-router.post('/adjust-request', warehouseInventoryController.createAdjustRequest);
 
 module.exports = router;
