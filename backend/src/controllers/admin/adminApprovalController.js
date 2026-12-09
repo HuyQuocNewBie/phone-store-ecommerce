@@ -248,54 +248,34 @@ const parseProofImages = (rawProof) => {
 };
 
 /**
- * Helper: Xác định kênh hoàn tiền & loại kênh dựa trên phương thức thanh toán và loại yêu cầu
+ * Loại yêu cầu hoàn tiền duy nhất còn được hỗ trợ: Hoàn tiền khi khách hủy đơn Online (VNPay/ZaloPay)
+ * đã thanh toán ở trạng thái Chờ xác nhận. Nghiệp vụ Đổi trả / Bảo hành sau giao hàng đã bị loại bỏ.
  */
-const resolveRefundChannel = (paymentMethodName, loaiYeuCau = 'DoiTraSauGiao') => {
+const CANCEL_ONLINE_REFUND_TYPE = 'HuyDonOnline';
+
+/**
+ * Helper: Xác định kênh hoàn tiền cho phiếu hoàn tiền hủy đơn Online dựa trên phương thức thanh toán
+ */
+const resolveRefundChannel = (paymentMethodName) => {
   const norm = String(paymentMethodName || '').toUpperCase().trim();
   const isVnpay = norm.includes('VNPAY') || norm.includes('VN PAY');
   const isZalopay = norm.includes('ZALO');
-
-  if (loaiYeuCau === 'HuyDonOnline') {
-    const gw = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'VNPay/ZaloPay';
-    return {
-      tenKenh: `Hoàn tiền hủy đơn Online (${gw})`,
-      loaiKenh: `HuyDonOnline_${gw}`,
-      isAutoGateway: false,
-      moTa: `Chuyển khoản ngân hàng / VietQR hoàn trả khách hàng do hủy đơn đã thanh toán qua ${gw}`
-    };
-  }
-
-  if (isVnpay) {
-    return {
-      tenKenh: 'Hoàn tự động về cổng VNPay',
-      loaiKenh: 'VNPay',
-      isAutoGateway: true,
-      moTa: 'Hoàn tự động về tài khoản/thẻ liên kết cổng VNPay của khách hàng'
-    };
-  }
-  if (isZalopay) {
-    return {
-      tenKenh: 'Hoàn tự động về cổng ZaloPay',
-      loaiKenh: 'ZaloPay',
-      isAutoGateway: true,
-      moTa: 'Hoàn tự động về ví ZaloPay của khách hàng'
-    };
-  }
+  const gw = isVnpay ? 'VNPay' : isZalopay ? 'ZaloPay' : 'VNPay/ZaloPay';
   return {
-    tenKenh: 'Chuyển khoản ngân hàng cho đơn COD',
-    loaiKenh: 'COD_BankTransfer',
+    tenKenh: `Hoàn tiền hủy đơn Online (${gw})`,
+    loaiKenh: `HuyDonOnline_${gw}`,
     isAutoGateway: false,
-    moTa: 'Chuyển khoản ngân hàng trực tiếp cho đơn thanh toán COD'
+    moTa: `Chuyển khoản ngân hàng / VietQR hoàn trả khách hàng do hủy đơn đã thanh toán qua ${gw}`
   };
 };
 
 /**
- * Helper: format 1 bản ghi phiếu đổi trả / hoàn tiền hủy đơn Online kèm thông tin đơn hàng, sản phẩm & khách hàng
+ * Helper: format 1 bản ghi phiếu hoàn tiền hủy đơn Online kèm thông tin đơn hàng, sản phẩm & khách hàng
  */
 const formatReturnRecord = (row) => {
   const pttt = row.PhuongThucThanhToan || 'COD';
-  const loaiYeuCau = row.LoaiYeuCau || 'DoiTraSauGiao';
-  const channelInfo = resolveRefundChannel(pttt, loaiYeuCau);
+  const loaiYeuCau = row.LoaiYeuCau || CANCEL_ONLINE_REFUND_TYPE;
+  const channelInfo = resolveRefundChannel(pttt);
   const kenh = row.PhuongThucHoanTien || channelInfo.tenKenh;
   const soTienHoan =
     row.SoTienHoan !== null && row.SoTienHoan !== undefined
@@ -389,7 +369,9 @@ const formatReturnRecord = (row) => {
 
 /**
  * 2. POST /api/v1/admin/returns/:id/refund
- * Quy trình Hoàn tiền đổi trả chuẩn nghiệp vụ thanh toán thực tế (2 Giai đoạn)
+ * Quy trình Hoàn tiền (2 Giai đoạn) cho phiếu hoàn tiền hủy đơn Online VNPay/ZaloPay (LoaiYeuCau = 'HuyDonOnline'):
+ * - Giai đoạn 1: Duyệt lệnh hoàn (ChoDuyetHoanTien -> DangHoanTien)
+ * - Giai đoạn 2: Xác nhận chuyển khoản kèm mã giao dịch & ảnh biên lai (DangHoanTien -> DaHoanTien)
  */
 const confirmReturnRefund = async (req, res, next) => {
   let connection;
@@ -453,29 +435,20 @@ const confirmReturnRefund = async (req, res, next) => {
          p.NgayTao,
          p.NgayCapNhat
        FROM phieudoitra p
-       WHERE p.MaPhieuDoiTra = ?
+       WHERE p.MaPhieuDoiTra = ? AND p.LoaiYeuCau = ?
        FOR UPDATE`,
-      [returnId]
+      [returnId, CANCEL_ONLINE_REFUND_TYPE]
     );
 
     if (returnRows.length === 0) {
       await connection.rollback();
       return res.status(404).json({
         success: false,
-        message: 'Phiếu hoàn tiền không tồn tại'
+        message: 'Phiếu hoàn tiền hủy đơn Online không tồn tại'
       });
     }
 
     const returnRecord = returnRows[0];
-    const isCancelOnline = returnRecord.LoaiYeuCau === 'HuyDonOnline';
-
-    if (!isCancelOnline && returnRecord.KetQuaKiemDinh !== 'Dat') {
-      await connection.rollback();
-      return res.status(400).json({
-        success: false,
-        message: `Chỉ có thể xử lý hoàn tiền khi phiếu đổi trả có kết quả kiểm định 'Dat'. Kết quả hiện tại: '${returnRecord.KetQuaKiemDinh}'`
-      });
-    }
 
     const [paymentRows] = await connection.query(
       `SELECT COALESCE(
@@ -487,7 +460,7 @@ const confirmReturnRefund = async (req, res, next) => {
     );
 
     const phuongThucThanhToan = paymentRows[0]?.PhuongThucThanhToan || 'COD';
-    const channelInfo = resolveRefundChannel(phuongThucThanhToan, returnRecord.LoaiYeuCau || 'DoiTraSauGiao');
+    const channelInfo = resolveRefundChannel(phuongThucThanhToan);
     const selectedChannel =
       body.kenhHoanTien || returnRecord.PhuongThucHoanTien || channelInfo.tenKenh;
 
@@ -669,23 +642,7 @@ const confirmReturnRefund = async (req, res, next) => {
       [selectedChannel, maGiaoDich, ghiChuHoanTien || null, anhBienLaiHoanTien, adminId, returnId]
     );
 
-    // Chỉ chuyển donhang sang 'DaHoanTien' đối với phiếu Đổi trả sau giao;
-    // Đơn hủy Online (HuyDonOnline) giữ nguyên trạng thái đơn hàng là 'DaHuy' và ghi nhận hoàn tiền ở phieudoitra.
-    if (!isCancelOnline) {
-      await connection.query(
-        `UPDATE donhang
-         SET TrangThaiDonHang = 'DaHoanTien'
-         WHERE MaDonHang = ?`,
-        [returnRecord.MaDonHang]
-      );
-
-      await connection.query(
-        `UPDATE lichsumuahang
-         SET TrangThai = 'DaHoanTien'
-         WHERE MaDonHang = ?`,
-        [returnRecord.MaDonHang]
-      );
-    }
+    // Đơn hủy Online (HuyDonOnline) giữ nguyên trạng thái đơn hàng là 'DaHuy'; hoàn tiền chỉ ghi nhận ở phieudoitra.
 
     await connection.commit();
 
@@ -753,9 +710,7 @@ const confirmReturnRefund = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       stage: 2,
-      message: isCancelOnline
-        ? `Xác nhận hoàn tiền hủy đơn Online thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}).`
-        : `Xác nhận đã chuyển tiền thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}). Đơn hàng đã chuyển sang trạng thái Đã hoàn tiền.`,
+      message: `Xác nhận hoàn tiền hủy đơn Online thành công cho phiếu #${String(returnId).padStart(4, '0')} (Mã GD: ${maGiaoDich}).`,
       data: formatReturnRecord(updatedRows[0])
     });
   } catch (error) {
@@ -772,21 +727,14 @@ const confirmReturnRefund = async (req, res, next) => {
 
 /**
  * GET /api/v1/admin/returns
- * Admin lấy danh sách phiếu hoàn tiền:
- * - Phiếu đổi trả sau giao đã đạt kiểm định kho (KetQuaKiemDinh = 'Dat')
- * - Yêu cầu hoàn tiền hủy đơn Online VNPay/ZaloPay (LoaiYeuCau = 'HuyDonOnline')
+ * Admin lấy danh sách phiếu hoàn tiền hủy đơn Online VNPay/ZaloPay (LoaiYeuCau = 'HuyDonOnline')
  */
 const getReturnRefunds = async (req, res, next) => {
   try {
     await ensureReturnRefundColumns(pool);
-    const { trangThaiHoanTien, loaiYeuCau, search } = req.query || {};
-    let whereClause = "WHERE (p.KetQuaKiemDinh = 'Dat' OR p.LoaiYeuCau = 'HuyDonOnline')";
-    const queryParams = [];
-
-    if (loaiYeuCau && loaiYeuCau !== 'ALL') {
-      whereClause += ' AND p.LoaiYeuCau = ?';
-      queryParams.push(loaiYeuCau);
-    }
+    const { trangThaiHoanTien, search } = req.query || {};
+    let whereClause = 'WHERE p.LoaiYeuCau = ?';
+    const queryParams = [CANCEL_ONLINE_REFUND_TYPE];
 
     if (trangThaiHoanTien && trangThaiHoanTien !== 'ALL') {
       if (trangThaiHoanTien === 'ChoDuyet' || trangThaiHoanTien === 'ChoDuyetHoanTien') {

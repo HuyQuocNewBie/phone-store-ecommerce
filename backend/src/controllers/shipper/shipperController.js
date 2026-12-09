@@ -351,7 +351,7 @@ const acceptDelivery = async (req, res, next) => {
  * Shipper bấm "Xác nhận đã giao hàng thành công":
  *   - Cho phép upload ảnh bằng chứng giao hàng (AnhBangChungGiao)
  *   - Chuyển TrangThaiDonHang từ 'DangGiao' -> 'DaGiao'
- *   - Ghi nhận NgayGiaoThanhCong = NOW() để mở khóa Đánh giá & Đổi trả 7 ngày cho User
+ *   - Ghi nhận NgayGiaoThanhCong = NOW() để mở khóa Đánh giá sản phẩm cho User
  */
 const completeDelivery = async (req, res, next) => {
   let connection;

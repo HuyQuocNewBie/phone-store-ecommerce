@@ -19,7 +19,7 @@ router.put(
   adminApprovalController.approveInventoryImport
 );
 
-// GET /api/v1/admin/returns - Admin lấy danh sách phiếu đổi trả hoàn tiền (đạt kiểm định kho)
+// GET /api/v1/admin/returns - Admin lấy danh sách phiếu hoàn tiền hủy đơn Online (VNPay/ZaloPay)
 router.get(
   '/returns',
   verifyToken,
@@ -27,7 +27,7 @@ router.get(
   adminApprovalController.getReturnRefunds
 );
 
-// POST /api/v1/admin/returns/:id/refund - Admin xử lý hoàn tiền 2 giai đoạn (hỗ trợ upload ảnh biên lai hoàn tiền)
+// POST /api/v1/admin/returns/:id/refund - Admin xử lý hoàn tiền hủy đơn Online 2 giai đoạn (hỗ trợ upload ảnh biên lai)
 router.post(
   '/returns/:id/refund',
   verifyToken,
