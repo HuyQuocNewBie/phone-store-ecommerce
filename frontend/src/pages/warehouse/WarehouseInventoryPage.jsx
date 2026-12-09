@@ -44,7 +44,6 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import Pagination from '../../components/common/Pagination';
-import { useAuth } from '../../context/AuthContext';
 import { formatVND, formatDateTime } from '../../utils/formatters';
 
 const STOCK_FILTERS = [
@@ -67,12 +66,6 @@ const HISTORY_TYPE_FILTERS = [
   { id: 'XuatBan', label: 'Xuất bán' },
   { id: 'CapNhatThuCong', label: 'Điều chỉnh kho' },
   { id: 'HuyDon', label: 'Hoàn tồn / Hủy đơn' },
-];
-
-const QUICK_ADJUST_REASONS = [
-  'Kiểm kê định kỳ phát hiện chênh lệch thực tế trên kệ theo biến thể SKU',
-  'Hàng bị trầy xước / móp hộp chuyển khu vực kiểm định',
-  'Nhập bổ sung kiểm đếm thừa khi đối soát lô hàng biến thể',
 ];
 
 const isPdfDocumentUrl = (url) => {
@@ -293,7 +286,7 @@ const SECTION_HEADERS = {
   inventory: {
     title: 'Danh sách Tồn kho theo Biến thể SKU',
     subtitle:
-      'Theo dõi tồn kho thực tế theo từng phiên bản Màu sắc & Dung lượng và lập phiếu báo lệch khi kiểm kê.',
+      'Theo dõi tồn kho thực tế theo từng phiên bản Màu sắc & Dung lượng.',
   },
   incoming_pos: {
     title: 'Đơn hàng chờ về từ Nhà cung cấp (PO)',
@@ -305,11 +298,6 @@ const SECTION_HEADERS = {
     subtitle:
       'Theo dõi danh sách phiếu nhập kho được lập từ đơn đặt hàng PO và tiến độ đối chiếu, phê duyệt từ Admin.',
   },
-  adjust_requests: {
-    title: 'Phiếu báo lệch kho',
-    subtitle:
-      'Quản lý các phiếu đề nghị điều chỉnh chênh lệch tồn kho theo từng Biến thể SKU gửi Admin phê duyệt.',
-  },
   history: {
     title: 'Lịch sử nhập – xuất kho',
     subtitle:
@@ -318,14 +306,12 @@ const SECTION_HEADERS = {
 };
 
 const WarehouseInventoryPage = ({ section = 'inventory' }) => {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const activeTab = section;
   const headerMeta = SECTION_HEADERS[activeTab] || SECTION_HEADERS.inventory;
 
   // Core data state (danh sách Biến thể SKU từ sanpham_bienthe)
   const [products, setProducts] = useState([]);
-  const [adjustRequests, setAdjustRequests] = useState([]);
   const [importReceipts, setImportReceipts] = useState([]);
   const [incomingPOs, setIncomingPOs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -350,16 +336,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
   const [historyPage, setHistoryPage] = useState(1);
   const HISTORY_ITEMS_PER_PAGE = 10;
 
-  // Modal Báo lệch kho (theo MaBienThe)
-  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
-  const [adjustForm, setAdjustForm] = useState({
-    maBienThe: '',
-    soLuongThucTe: '',
-    lyDoGiaiTrinh: '',
-  });
-  const [adjustError, setAdjustError] = useState(null);
-  const [isSubmittingAdjust, setIsSubmittingAdjust] = useState(false);
-
   // Modal Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO)
   const [inspectingPO, setInspectingPO] = useState(null);
   const [inspectItems, setInspectItems] = useState([]);
@@ -370,7 +346,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
   // Lightbox xem chứng từ PDF / Ảnh hóa đơn NCC
   const [invoiceLightbox, setInvoiceLightbox] = useState(null);
 
-  // Fetch danh sách Biến thể SKU (TonKho từ bảng sanpham_bienthe), NSX, PO chờ về từ NCC, phiếu lệch kho & phiếu nhập kho
+  // Fetch danh sách Biến thể SKU (TonKho từ bảng sanpham_bienthe), NSX, PO chờ về từ NCC & phiếu nhập kho
   const fetchInventoryData = useCallback(async ({ silent = false } = {}) => {
     if (silent) {
       setRefreshing(true);
@@ -393,15 +369,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
         .get('/manufacturers')
         .catch(() => ({ data: { data: [] } }));
 
-      const fetchAdjustmentsPromise = api
-        .get('/warehouse/inventory/adjust-requests')
-        .catch((err) => {
-          if (err.response?.status === 404) {
-            return { data: { data: null } };
-          }
-          throw err;
-        });
-
       const fetchImportsPromise = api
         .get('/warehouse/inventory/import-receipts')
         .catch((err) => {
@@ -420,10 +387,9 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
           throw err;
         });
 
-      const [stockRes, manuRes, adjRes, importsRes, incomingPOsRes] = await Promise.all([
+      const [stockRes, manuRes, importsRes, incomingPOsRes] = await Promise.all([
         fetchStockPromise,
         fetchManufacturersPromise,
-        fetchAdjustmentsPromise,
         fetchImportsPromise,
         fetchIncomingPOsPromise,
       ]);
@@ -472,10 +438,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       });
 
       setProducts(normalizedVariants);
-
-      if (Array.isArray(adjRes.data?.data)) {
-        setAdjustRequests(adjRes.data.data);
-      }
 
       if (Array.isArray(importsRes.data?.data)) {
         setImportReceipts(importsRes.data.data);
@@ -565,26 +527,11 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
         setInvoiceLightbox(null);
       } else if (inspectingPO && !isSubmittingInspect) {
         setInspectingPO(null);
-      } else if (isAdjustModalOpen && !isSubmittingAdjust) {
-        setIsAdjustModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    invoiceLightbox,
-    inspectingPO,
-    isSubmittingInspect,
-    isAdjustModalOpen,
-    isSubmittingAdjust,
-  ]);
-
-  // Lookup map theo MaBienThe
-  const variantMap = useMemo(() => {
-    const map = new Map();
-    products.forEach((v) => map.set(String(v.MaBienThe), v));
-    return map;
-  }, [products]);
+  }, [invoiceLightbox, inspectingPO, isSubmittingInspect]);
 
   // Summary metrics trên toàn bộ Biến thể SKU & đơn PO chờ về từ NCC
   const summaryStats = useMemo(() => {
@@ -595,9 +542,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       const qty = Number(v.TonKho);
       return qty > 0 && qty < 5;
     }).length;
-    const pendingAdjustCount = adjustRequests.filter(
-      (req) => req.TrangThai === 'ChoDuyet'
-    ).length;
     const pendingImportCount = importReceipts.filter(
       (req) => req.TrangThai === 'ChoDuyet'
     ).length;
@@ -618,14 +562,13 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       outOfStockCount,
       lowStockCount,
       attentionCount: outOfStockCount + lowStockCount,
-      pendingAdjustCount,
       pendingImportCount,
       incomingPOTotal,
       upcomingPOs,
       deliveredPOs,
       readyToInspectPOs,
     };
-  }, [products, adjustRequests, importReceipts, incomingPOs]);
+  }, [products, importReceipts, incomingPOs]);
 
   // Filtered SKU variants
   const filteredProducts = useMemo(() => {
@@ -743,36 +686,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     });
   }, [incomingPOs, incomingPOFilter, searchTerm]);
 
-  // Filtered adjustment requests
-  const filteredAdjustRequests = useMemo(() => {
-    const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return adjustRequests;
-
-    return adjustRequests.filter((item) => {
-      const name = String(item.TenSanPham || '').toLowerCase();
-      const color = String(item.MauSac || '').toLowerCase();
-      const storage = String(item.DungLuong || '').toLowerCase();
-      const sku = String(item.MaSKU || '').toLowerCase();
-      const idStr = String(item.MaPhieuAdjust || '');
-      const btIdStr = String(item.MaBienThe || '');
-      const prodIdStr = String(item.MaSanPham || '');
-      const reason = String(item.LyDoGiaiTrinh || '').toLowerCase();
-      const creator = String(item.NguoiTaoKho || '').toLowerCase();
-
-      return (
-        name.includes(keyword) ||
-        color.includes(keyword) ||
-        storage.includes(keyword) ||
-        sku.includes(keyword) ||
-        idStr.includes(keyword) ||
-        btIdStr.includes(keyword) ||
-        prodIdStr.includes(keyword) ||
-        reason.includes(keyword) ||
-        creator.includes(keyword)
-      );
-    });
-  }, [adjustRequests, searchTerm]);
-
   // Reset từ khóa tìm kiếm và trang về 1 khi chuyển mục trên sidebar
   useEffect(() => {
     setSearchTerm('');
@@ -807,12 +720,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     return filteredImportReceipts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filteredImportReceipts, currentPage]);
-
-  const totalAdjustPages = Math.ceil(filteredAdjustRequests.length / ITEMS_PER_PAGE) || 1;
-  const paginatedAdjustRequests = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredAdjustRequests.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredAdjustRequests, currentPage]);
 
   // ── Open Modal 3: Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO) ──
   const openInspectModal = (po) => {
@@ -1043,114 +950,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     }
   };
 
-  // ── Open Modal: Báo lệch kho (theo Biến thể SKU - MaBienThe) ──
-  const openAdjustModal = (preselectedVariant = null) => {
-    const targetVariant = preselectedVariant || products[0] || null;
-    setAdjustForm({
-      maBienThe: targetVariant ? String(targetVariant.MaBienThe) : '',
-      soLuongThucTe: targetVariant ? String(targetVariant.TonKho ?? 0) : '',
-      lyDoGiaiTrinh: '',
-    });
-    setAdjustError(null);
-    setIsAdjustModalOpen(true);
-  };
-
-  const handleAdjustVariantChange = (newVariantId) => {
-    const selected = variantMap.get(String(newVariantId));
-    setAdjustForm((prev) => ({
-      ...prev,
-      maBienThe: newVariantId,
-      soLuongThucTe: selected ? String(selected.TonKho ?? 0) : '',
-    }));
-    if (adjustError) setAdjustError(null);
-  };
-
-  const selectedAdjustVariant = variantMap.get(String(adjustForm.maBienThe)) || null;
-  const systemTonKho = selectedAdjustVariant ? Number(selectedAdjustVariant.TonKho) || 0 : 0;
-  const hasActualQtyInput =
-    adjustForm.soLuongThucTe !== '' &&
-    adjustForm.soLuongThucTe !== null &&
-    adjustForm.soLuongThucTe !== undefined;
-  const parsedActualQty = hasActualQtyInput ? Number(adjustForm.soLuongThucTe) : NaN;
-  const isActualQtyValid = Number.isInteger(parsedActualQty) && parsedActualQty >= 0;
-  const discrepancyQty = isActualQtyValid ? parsedActualQty - systemTonKho : null;
-
-  // Submit Báo lệch kho -> POST /api/v1/warehouse/inventory/adjust-request
-  const handleSubmitAdjust = async (e) => {
-    e.preventDefault();
-    if (isSubmittingAdjust) return;
-    setAdjustError(null);
-
-    if (!adjustForm.maBienThe) {
-      setAdjustError('Vui lòng chọn Biến thể SKU cần báo lệch kho');
-      return;
-    }
-
-    if (!hasActualQtyInput || !Number.isInteger(parsedActualQty) || parsedActualQty < 0) {
-      setAdjustError('Số lượng đếm thực tế phải là số nguyên không âm (≥ 0)');
-      return;
-    }
-
-    const reason = adjustForm.lyDoGiaiTrinh.trim();
-    if (!reason) {
-      setAdjustError('Vui lòng nhập lý do giải trình chênh lệch kho');
-      return;
-    }
-
-    const payload = {
-      MaBienThe: Number(adjustForm.maBienThe),
-      maBienThe: Number(adjustForm.maBienThe),
-      maSanPham: Number(selectedAdjustVariant?.MaSanPham || 0),
-      soLuongThucTe: parsedActualQty,
-      soLuongChechLech: parsedActualQty - systemTonKho,
-      lyDoGiaiTrinh: reason,
-    };
-
-    setIsSubmittingAdjust(true);
-    try {
-      const res = await api.post('/warehouse/inventory/adjust-request', payload);
-      const createdTicket = res.data?.data;
-
-      if (createdTicket) {
-        const enrichedTicket = {
-          ...createdTicket,
-          MaBienThe: createdTicket.MaBienThe || payload.MaBienThe,
-          MaSKU: createdTicket.MaSKU || selectedAdjustVariant?.MaSKU || null,
-          TenSanPham:
-            createdTicket.TenSanPham ||
-            selectedAdjustVariant?.TenSanPham ||
-            `Sản phẩm #${payload.maSanPham}`,
-          AnhSanPham: createdTicket.AnhSanPham || selectedAdjustVariant?.Anh || null,
-          DungLuong: createdTicket.DungLuong || selectedAdjustVariant?.DungLuong || null,
-          MauSac: createdTicket.MauSac || selectedAdjustVariant?.MauSac || null,
-          NguoiTaoKho:
-            createdTicket.NguoiTaoKho || user?.TaiKhoan || user?.HoTen || 'Nhân viên Kho',
-        };
-        setAdjustRequests((prev) => [enrichedTicket, ...prev]);
-      }
-
-      toast.success(
-        `Đã gửi phiếu báo lệch kho cho biến thể "${formatVariantDropdownLabel(
-          selectedAdjustVariant
-        )}" tới Admin`
-      );
-
-      setIsAdjustModalOpen(false);
-      if (activeTab !== 'adjust_requests') {
-        navigate('/warehouse/adjustments');
-      }
-      fetchInventoryData({ silent: true });
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        'Không thể gửi phiếu đề nghị điều chỉnh lệch kho. Vui lòng thử lại.';
-      setAdjustError(msg);
-      toast.error(msg, { id: 'adjust-err' });
-    } finally {
-      setIsSubmittingAdjust(false);
-    }
-  };
-
   return (
     <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
       {/* ── Section Header Banner ── */}
@@ -1183,19 +982,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
             />
             <span>Làm mới</span>
           </button>
-
-          {(activeTab === 'inventory' || activeTab === 'adjust_requests') && (
-            <button
-              type="button"
-              id="btn-warehouse-adjust"
-              onClick={() => openAdjustModal()}
-              disabled={loading || products.length === 0}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <AlertTriangle className="w-4 h-4" />
-              <span>Báo lệch kho</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -1427,61 +1213,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
         </div>
       )}
 
-      {activeTab === 'adjust_requests' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Tổng phiếu báo lệch
-              </p>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-extrabold text-slate-800">
-                  {adjustRequests.length}
-                </span>
-                <span className="text-xs font-medium text-slate-500">phiếu</span>
-              </div>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-              <ClipboardCheck className="w-5 h-5" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Chờ Admin duyệt
-              </p>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-extrabold text-amber-600">
-                  {summaryStats.pendingAdjustCount}
-                </span>
-                <span className="text-xs font-medium text-slate-500">phiếu</span>
-              </div>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-              <Clock className="w-5 h-5" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Admin đã duyệt
-              </p>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-extrabold text-emerald-600">
-                  {adjustRequests.filter((r) => r.TrangThai === 'DaDuyet').length}
-                </span>
-                <span className="text-xs font-medium text-slate-500">phiếu</span>
-              </div>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Search & Filter Bar ── */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
 
@@ -1609,20 +1340,12 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                   </button>
                 ))}
               </div>
-            ) : activeTab === 'import_receipts' ? (
+            ) : (
               <div className="flex items-center gap-2 text-xs text-slate-600">
                 <AlertCircle className="w-4 h-4 text-indigo-500 shrink-0" />
                 <span>
                   Mọi phiếu nhập kho đều được lập từ đơn đặt hàng <strong>PO</strong> và chỉ cộng{' '}
                   <strong>TonKho</strong> (đúng số lượng đạt chuẩn) sau khi Admin đối chiếu và phê duyệt.
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>
-                  Phiếu báo lệch gắn với đúng <strong>Biến thể SKU (Màu sắc &amp; Dung lượng)</strong>{' '}
-                  — chỉ cập nhật tồn kho sau khi Admin phê duyệt.
                 </span>
               </div>
             )}
@@ -1727,7 +1450,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                       Tồn kho biến thể
                     </th>
                     <th className="py-3.5 px-4 text-center whitespace-nowrap">Trạng thái</th>
-                    <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác nhanh</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -1842,20 +1564,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
 
                         <td className="py-4 px-4 text-center whitespace-nowrap">
                           {getStockBadge(variant.TonKho, variant.TrangThai)}
-                        </td>
-
-                        <td className="py-4 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openAdjustModal(variant)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition-colors cursor-pointer"
-                              title={`Báo lệch kho cho ${formatVariantDropdownLabel(variant)}`}
-                            >
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              <span>Báo lệch</span>
-                            </button>
-                          </div>
                         </td>
                       </tr>
                     );
@@ -2498,160 +2206,8 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
             />
           )}
         </div>
-      ) : activeTab === 'adjust_requests' ? (
-        /* ── Tab 4: Submitted Adjust Requests History ── */
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          {filteredAdjustRequests.length === 0 ? (
-            <div className="p-12 text-center space-y-3">
-              <ClipboardCheck className="w-12 h-12 text-slate-300 mx-auto" />
-              <h3 className="text-base font-bold text-slate-800">
-                {searchTerm
-                  ? 'Không tìm thấy phiếu báo lệch phù hợp'
-                  : 'Chưa có phiếu đề nghị điều chỉnh lệch kho nào'}
-              </h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Khi kiểm kê phát hiện số lượng thực tế của biến thể SKU khác tồn kho hệ thống, bấm nút &quot;Báo lệch kho&quot; để lập phiếu gửi Admin phê duyệt.
-              </p>
-              {!searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => openAdjustModal()}
-                  disabled={products.length === 0}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Lập phiếu báo lệch kho
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="w-full overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <th className="py-3.5 px-4 w-24 text-center">Mã phiếu</th>
-                    <th className="py-3.5 px-4 min-w-[260px]">Biến thể SKU</th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">Đếm thực tế</th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">Chênh lệch</th>
-                    <th className="py-3.5 px-4 min-w-[240px]">Lý do giải trình</th>
-                    <th className="py-3.5 px-4 whitespace-nowrap hidden md:table-cell">
-                      Thời gian lập
-                    </th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {paginatedAdjustRequests.map((req) => {
-                    const diff = Number(req.SoLuongChechLech) || 0;
-                    return (
-                      <tr key={req.MaPhieuAdjust} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-4 px-4 text-center">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-xs font-bold text-slate-700">
-                            #ADJ{String(req.MaPhieuAdjust).padStart(4, '0')}
-                          </span>
-                        </td>
-
-                        <td className="py-4 px-4">
-                          <div className="space-y-1.5">
-                            <p className="font-bold text-slate-900">
-                              {req.TenSanPham || 'Sản phẩm'}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              {req.MauSac && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                  <Palette className="w-3 h-3" />
-                                  Màu: {req.MauSac}
-                                </span>
-                              )}
-                              {req.DungLuong && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                  <HardDrive className="w-3 h-3" />
-                                  Dung lượng: {req.DungLuong}
-                                </span>
-                              )}
-                              {req.MaSKU && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-600">
-                                  {req.MaSKU}
-                                </span>
-                              )}
-                            </div>
-                            {req.TonKhoHeThong !== undefined && (
-                              <p className="text-xs text-slate-500">
-                                Tồn HT của biến thể: <strong className="text-slate-700">{req.TonKhoHeThong}</strong> máy
-                              </p>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="py-4 px-4 text-center font-extrabold text-slate-800">
-                          {Number(req.SoLuongThucTe).toLocaleString('vi-VN')}
-                        </td>
-
-                        <td className="py-4 px-4 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-bold border ${
-                              diff < 0
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : diff > 0
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
-                          >
-                            {diff < 0 ? (
-                              <TrendingDown className="w-3.5 h-3.5" />
-                            ) : diff > 0 ? (
-                              <TrendingUp className="w-3.5 h-3.5" />
-                            ) : (
-                              <Minus className="w-3.5 h-3.5" />
-                            )}
-                            {diff > 0 ? `+${diff}` : diff}
-                          </span>
-                        </td>
-
-                        <td className="py-4 px-4 text-xs text-slate-700 leading-relaxed max-w-xs">
-                          {req.LyDoGiaiTrinh}
-                        </td>
-
-                        <td className="py-4 px-4 text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">
-                          <div>{formatDateTime(req.NgayTao)}</div>
-                          {req.NguoiTaoKho && (
-                            <div className="text-[11px] text-slate-400">
-                              bởi {req.NguoiTaoKho}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-4 px-4 text-center whitespace-nowrap">
-                          {getAdjustStatusBadge(req.TrangThai)}
-                          {req.TrangThai === 'TuChoi' && req.LyDoTuChoi && (
-                            <div
-                              className="text-[11px] text-rose-600 mt-1 max-w-[160px] truncate mx-auto font-medium"
-                              title={`Lý do từ chối: ${req.LyDoTuChoi}`}
-                            >
-                              Lý do: {req.LyDoTuChoi}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {filteredAdjustRequests.length > 0 && (
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalAdjustPages}
-              totalItems={filteredAdjustRequests.length}
-              itemsPerPage={ITEMS_PER_PAGE}
-              onPageChange={setCurrentPage}
-              className="border-t border-slate-200"
-            />
-          )}
-        </div>
       ) : (
-        /* ── Tab 5: Lịch sử nhập – xuất kho (GET /api/v1/warehouse/inventory/history) ── */
+        /* ── Tab 4: Lịch sử nhập – xuất kho (GET /api/v1/warehouse/inventory/history) ── */
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
           {historyLoading ? (
             <div className="p-6 space-y-4">
@@ -2854,228 +2410,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {/* ── MODAL: BÁO LỆCH KHO (POST /api/v1/warehouse/inventory/adjust-request) ── */}
-      {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {isAdjustModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-          onClick={() => !isSubmittingAdjust && setIsAdjustModalOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="adjust-modal-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden"
-          >
-            {/* Modal Header */}
-            <div className="px-6 py-4 bg-amber-50/70 border-b border-amber-200/80 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/20 shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 id="adjust-modal-title" className="text-base font-bold text-slate-900">
-                    Báo lệch kho theo Biến thể SKU
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    Chọn đúng biến thể <strong>Dung lượng - Màu sắc</strong> để ghi nhận số đếm thực tế
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => !isSubmittingAdjust && setIsAdjustModalOpen(false)}
-                disabled={isSubmittingAdjust}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-amber-100/70 transition-colors cursor-pointer disabled:opacity-50"
-                aria-label="Đóng modal báo lệch kho"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleSubmitAdjust} className="p-6 space-y-4">
-              {adjustError && (
-                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                  <span>{adjustError}</span>
-                </div>
-              )}
-
-              {/* 1. Chọn Biến thể SKU: TenSanPham (DungLuong - MauSac) */}
-              <div>
-                <label
-                  htmlFor="adjust-product"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  Biến thể SKU kiểm kê <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  id="adjust-product"
-                  value={adjustForm.maBienThe}
-                  onChange={(e) => handleAdjustVariantChange(e.target.value)}
-                  disabled={isSubmittingAdjust}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
-                >
-                  <option value="">-- Chọn Biến thể: Tên sản phẩm (Dung lượng - Màu sắc) --</option>
-                  {products.map((v) => (
-                    <option key={v.MaBienThe} value={v.MaBienThe}>
-                      {formatVariantDropdownLabel(v)}
-                    </option>
-                  ))}
-                </select>
-
-                {selectedAdjustVariant && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                      <HardDrive className="w-3 h-3" />
-                      {selectedAdjustVariant.DungLuong}
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                      <Palette className="w-3 h-3" />
-                      {selectedAdjustVariant.MauSac}
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
-                      SKU: {selectedAdjustVariant.MaSKU}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Số lượng đếm thực tế & Chênh lệch tự động */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Tồn kho biến thể trên hệ thống
-                  </label>
-                  <div className="px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-extrabold text-slate-700">
-                    {selectedAdjustVariant ? `${systemTonKho} máy` : '—'}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="adjust-actual-qty"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    Số lượng đếm thực tế <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="adjust-actual-qty"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={adjustForm.soLuongThucTe}
-                    onChange={(e) => {
-                      setAdjustForm((prev) => ({ ...prev, soLuongThucTe: e.target.value }));
-                      if (adjustError) setAdjustError(null);
-                    }}
-                    disabled={isSubmittingAdjust}
-                    placeholder="Nhập số đếm thực tế..."
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all"
-                  />
-                </div>
-              </div>
-
-              {/* Live Discrepancy Summary */}
-              {selectedAdjustVariant && discrepancyQty !== null && (
-                <div
-                  className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
-                    discrepancyQty < 0
-                      ? 'bg-rose-50 border-rose-200 text-rose-800'
-                      : discrepancyQty > 0
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-amber-50 border-amber-200 text-amber-800'
-                  }`}
-                >
-                  <span className="font-semibold">
-                    Chênh lệch dự kiến (Thực tế − Hệ thống):
-                  </span>
-                  <span className="font-mono text-sm font-extrabold">
-                    {discrepancyQty > 0
-                      ? `+${discrepancyQty} máy (Thừa)`
-                      : discrepancyQty < 0
-                      ? `-${Math.abs(discrepancyQty)} máy (Thiếu)`
-                      : '0 máy (Khớp kho)'}
-                  </span>
-                </div>
-              )}
-
-              {/* 3. Lý do giải trình */}
-              <div>
-                <label
-                  htmlFor="adjust-reason"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  Lý do giải trình <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  id="adjust-reason"
-                  rows={3}
-                  value={adjustForm.lyDoGiaiTrinh}
-                  onChange={(e) => {
-                    setAdjustForm((prev) => ({ ...prev, lyDoGiaiTrinh: e.target.value }));
-                    if (adjustError) setAdjustError(null);
-                  }}
-                  disabled={isSubmittingAdjust}
-                  placeholder="Mô tả chi tiết nguyên nhân lệch kho của biến thể SKU này..."
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all resize-none"
-                />
-
-                {/* Quick Reason Chips */}
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {QUICK_ADJUST_REASONS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() =>
-                        setAdjustForm((prev) => ({ ...prev, lyDoGiaiTrinh: preset }))
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-200 text-[11px] text-slate-600 font-medium transition-colors cursor-pointer"
-                    >
-                      + {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAdjustModalOpen(false)}
-                  disabled={isSubmittingAdjust}
-                  className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingAdjust}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm shadow-amber-500/20 transition-all disabled:opacity-60 cursor-pointer"
-                >
-                  {isSubmittingAdjust ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Đang gửi phiếu...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ClipboardCheck className="w-4 h-4" />
-                      <span>Gửi phiếu báo lệch kho</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {/* ── MODAL 3: KIỂM ĐẾM & LẬP PHIẾU NHẬP KHO TỪ ĐƠN ĐẶT HÀNG NCC (PO) ── */}
+      {/* ── MODAL: KIỂM ĐẾM & LẬP PHIẾU NHẬP KHO TỪ ĐƠN ĐẶT HÀNG NCC (PO) ── */}
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
       {inspectingPO &&
         createPortal(

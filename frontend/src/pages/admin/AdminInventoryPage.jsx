@@ -447,7 +447,7 @@ const AdminInventoryPage = () => {
             className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition-all shadow-2xs"
           >
             <ClipboardCheck className="w-4 h-4 text-amber-600" />
-            <span>Duyệt kho &amp; kiểm kê</span>
+            <span>Duyệt phiếu nhập kho</span>
           </Link>
 
           <button

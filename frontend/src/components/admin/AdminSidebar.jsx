@@ -59,7 +59,7 @@ const navGroups = [
         path: '/admin/inventory',
       },
       { icon: ClipboardList,  label: 'Đặt hàng nhập (PO)',    path: '/admin/purchase-orders' },
-      { icon: ClipboardCheck, label: 'Duyệt kho & kiểm kê',  path: '/admin/inventory/adjustments' },
+      { icon: ClipboardCheck, label: 'Duyệt phiếu nhập kho',  path: '/admin/inventory/adjustments' },
       { icon: RotateCcw,      label: 'Duyệt hoàn tiền', path: '/admin/returns' },
     ],
   },

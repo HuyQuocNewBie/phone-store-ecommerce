@@ -5,7 +5,6 @@ import {
   Boxes,
   Truck,
   PackagePlus,
-  ClipboardCheck,
   History,
   RotateCcw,
   Warehouse,
@@ -42,11 +41,6 @@ const WAREHOUSE_NAV_ITEMS = [
     path: '/warehouse/import-receipts',
   },
   {
-    icon: ClipboardCheck,
-    label: 'Phiếu báo lệch kho',
-    path: '/warehouse/adjustments',
-  },
-  {
     icon: History,
     label: 'Lịch sử nhập – xuất kho',
     path: '/warehouse/history',
@@ -79,11 +73,6 @@ const ROUTE_META = {
     title: 'Phiếu nhập kho',
     badge: 'Phiếu nhập',
     badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  },
-  '/warehouse/adjustments': {
-    title: 'Phiếu báo lệch kho',
-    badge: 'Kiểm kê',
-    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
   },
   '/warehouse/history': {
     title: 'Lịch sử nhập – xuất kho',

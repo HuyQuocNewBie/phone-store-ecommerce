@@ -9,7 +9,7 @@ import NotificationBell from '../components/common/NotificationBell';
  * Layout chính cho toàn bộ cổng Quản trị Admin (Light Mode).
  * Phân định rạch ròi vai trò:
  *  - Admin Portal: Dashboard, Thống kê, Quản lý Kinh doanh, Phê duyệt & Theo dõi Tồn kho.
- *  - Warehouse Portal (/warehouse/*): Thực hiện toàn bộ tác nghiệp nhập/xuất/kiểm kê kho.
+ *  - Warehouse Portal (/warehouse/*): Thực hiện toàn bộ tác nghiệp nhập/xuất kho.
  */
 const AdminLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
