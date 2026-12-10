@@ -52,7 +52,8 @@ const hydrateShipperOrders = async (orders) => {
        ct.MauSac,
        (ct.SoLuong * ct.DonGia) AS TongGia,
        sp.TenSanPham,
-       sp.Anh,
+       COALESCE(NULLIF(bt.AnhBienThe, ''), sp.Anh) AS AnhHienThi,
+       sp.Anh AS AnhSanPham,
        bt.MaSKU,
        bt.MauSac AS MauSacBienThe,
        bt.DungLuong AS DungLuongBienThe,
@@ -78,6 +79,10 @@ const hydrateShipperOrders = async (orders) => {
       (item.DungLuong && String(item.DungLuong).trim()) ||
       (item.DungLuongBienThe && String(item.DungLuongBienThe).trim()) ||
       null;
+    const resolvedImage =
+      (item.AnhHienThi && String(item.AnhHienThi).trim()) ||
+      (item.AnhSanPham && String(item.AnhSanPham).trim()) ||
+      null;
 
     itemsMap.get(item.MaDonHang).push({
       MaChiTietDonHang: item.MaChiTietDonHang,
@@ -85,7 +90,8 @@ const hydrateShipperOrders = async (orders) => {
       MaBienThe: item.MaBienThe || null,
       MaSKU: item.MaSKU || null,
       TenSanPham: item.TenSanPham || 'Sản phẩm SmartZone',
-      Anh: item.AnhBienThe || item.Anh || null,
+      Anh: resolvedImage,
+      AnhBienThe: resolvedImage,
       DungLuong: dungLuong,
       MauSac: mauSac,
       SoLuong: Number(item.SoLuong),
@@ -96,15 +102,23 @@ const hydrateShipperOrders = async (orders) => {
 
   return orders.map((order) => {
     const paymentInfo = computePaymentBreakdown(order.PhuongThucThanhToan, order.TongTien);
+    const orderCode = formatOrderCode(order.MaDonHang, order.NgayMuaHang);
+    const normalizedStatus = normalizeOrderStatus(order.TrangThaiDonHang) || order.TrangThaiDonHang;
+    const shippingAddress = order.DiaChiGiaoHang || '';
+    const deliveredAt = order.NgayGiaoThanhCong || null;
+
     return {
       MaDonHang: order.MaDonHang,
-      CodeDonHang: formatOrderCode(order.MaDonHang, order.NgayMuaHang),
+      CodeDonHang: orderCode,
+      MaDonHienThi: orderCode,
       MaNguoiDung: order.MaNguoiDung,
       NgayMuaHang: order.NgayMuaHang,
-      TrangThaiDonHang: normalizeOrderStatus(order.TrangThaiDonHang) || order.TrangThaiDonHang,
+      TrangThaiDonHang: normalizedStatus,
+      TrangThai: normalizedStatus,
       TenNguoiNhan: order.TenNguoiNhan || 'Khách hàng',
       SoDienThoai: order.SoDienThoai || '',
-      DiaChiGiaoHang: order.DiaChiGiaoHang || '',
+      DiaChiGiaoHang: shippingAddress,
+      DiaChiGiao: shippingAddress,
       GhiChu: order.GhiChu && String(order.GhiChu).trim() ? String(order.GhiChu).trim() : null,
       TongTien: Number(order.TongTien || 0),
       PhiShip: Number(order.PhiShip || 0),
@@ -112,7 +126,8 @@ const hydrateShipperOrders = async (orders) => {
       MaShipper: order.MaShipper ? Number(order.MaShipper) : null,
       TenShipper: order.TenShipper || null,
       AnhBangChungGiao: order.AnhBangChungGiao || null,
-      NgayGiaoThanhCong: order.NgayGiaoThanhCong || null,
+      NgayGiaoThanhCong: deliveredAt,
+      NgayCapNhat: deliveredAt || order.NgayMuaHang || null,
       ...paymentInfo,
       chitietdonhang: itemsMap.get(order.MaDonHang) || []
     };
@@ -159,9 +174,12 @@ const SHIPPER_ORDER_SELECT = `
 /**
  * 1. GET /api/v1/shipper/deliveries
  * Trả về danh sách đơn hàng cho Shipper (Role 5):
- *   - ?stage=pending|waiting (ChoGiaoHang)
- *   - ?stage=delivering|shipping (DangGiao thuộc MaShipper này hoặc chưa gán)
- *   - mặc định hoặc ?stage=all -> trả về cả 2 nhóm kèm summary KPI
+ *   - ?stage=pending|waiting|chogiaohang|chonhangiao (ChoGiaoHang)
+ *   - ?stage=delivering|shipping|danggiao (DangGiao thuộc MaShipper này hoặc chưa gán)
+ *   - ?stage=delivered|completed|dagiao (DaGiao thuộc MaShipper này)
+ *   - ?stage=failed|giaothatbai (GiaoThatBai thuộc MaShipper này)
+ *   - ?stage=history|lichsu (DaGiao & GiaoThatBai thuộc MaShipper này)
+ *   - mặc định hoặc ?stage=all -> trả về đầy đủ cả đơn đang xử lý lẫn lịch sử đã giao / giao thất bại (khớp 100% summary)
  */
 const getShipperDeliveries = async (req, res, next) => {
   try {
@@ -178,22 +196,49 @@ const getShipperDeliveries = async (req, res, next) => {
     let whereSql = '';
     const params = [];
 
-    if (rawStage === 'pending' || rawStage === 'waiting' || rawStage === 'chogiaohang') {
+    if (
+      rawStage === 'pending' ||
+      rawStage === 'waiting' ||
+      rawStage === 'chogiaohang' ||
+      rawStage === 'chonhangiao'
+    ) {
       whereSql = `WHERE d.TrangThaiDonHang IN (?)`;
       params.push(waitingStatuses);
     } else if (rawStage === 'delivering' || rawStage === 'shipping' || rawStage === 'danggiao') {
       whereSql = `WHERE d.TrangThaiDonHang IN (?) AND (d.MaShipper = ? OR d.MaShipper IS NULL)`;
       params.push(shippingStatuses, shipperId);
+    } else if (rawStage === 'delivered' || rawStage === 'completed' || rawStage === 'dagiao') {
+      whereSql = `WHERE d.TrangThaiDonHang IN (?) AND d.MaShipper = ?`;
+      params.push(deliveredStatuses, shipperId);
+    } else if (rawStage === 'failed' || rawStage === 'giaothatbai') {
+      whereSql = `WHERE d.TrangThaiDonHang IN (?) AND d.MaShipper = ?`;
+      params.push(failedStatuses, shipperId);
+    } else if (rawStage === 'history' || rawStage === 'lichsu') {
+      whereSql = `WHERE (d.TrangThaiDonHang IN (?) OR d.TrangThaiDonHang IN (?)) AND d.MaShipper = ?`;
+      params.push(deliveredStatuses, failedStatuses, shipperId);
     } else {
-      whereSql = `WHERE (d.TrangThaiDonHang IN (?) OR (d.TrangThaiDonHang IN (?) AND (d.MaShipper = ? OR d.MaShipper IS NULL)))`;
-      params.push(waitingStatuses, shippingStatuses, shipperId);
+      whereSql = `WHERE (
+        d.TrangThaiDonHang IN (?)
+        OR (d.TrangThaiDonHang IN (?) AND (d.MaShipper = ? OR d.MaShipper IS NULL))
+        OR (d.TrangThaiDonHang IN (?) AND d.MaShipper = ?)
+        OR (d.TrangThaiDonHang IN (?) AND d.MaShipper = ?)
+      )`;
+      params.push(
+        waitingStatuses,
+        shippingStatuses,
+        shipperId,
+        deliveredStatuses,
+        shipperId,
+        failedStatuses,
+        shipperId
+      );
     }
 
     const [[orderRows], [statsRows]] = await Promise.all([
       pool.query(
         `${SHIPPER_ORDER_SELECT}
          ${whereSql}
-         ORDER BY d.NgayMuaHang DESC, d.MaDonHang DESC`,
+         ORDER BY COALESCE(d.NgayGiaoThanhCong, d.NgayMuaHang) DESC, d.MaDonHang DESC`,
         params
       ),
       pool.query(
