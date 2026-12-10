@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import {
   Package,
+  PackageCheck,
   Boxes,
   Truck,
   PackagePlus,
@@ -20,73 +21,65 @@ import NotificationBell from '../components/common/NotificationBell';
 // ─── Navigation Items trên Sidebar Kho ────────────────────────────────────────
 const WAREHOUSE_NAV_ITEMS = [
   {
+    id: 'pending_pack',
     icon: Package,
-    label: 'Soạn hàng & Đóng gói',
+    label: 'Chờ đóng gói',
     path: '/warehouse/fulfillment',
   },
   {
+    id: 'ready_ship',
+    icon: PackageCheck,
+    label: 'Sẵn sàng giao',
+    path: '/warehouse/fulfillment?tab=ready_ship',
+  },
+  {
+    id: 'inventory',
     icon: Boxes,
     label: 'Danh sách Tồn kho',
     path: '/warehouse/inventory',
   },
   {
+    id: 'incoming_orders',
     icon: Truck,
     label: 'Đơn hàng chờ về từ NCC',
     path: '/warehouse/incoming-orders',
   },
   {
+    id: 'import_receipts',
     icon: PackagePlus,
     label: 'Phiếu nhập kho',
     path: '/warehouse/import-receipts',
   },
   {
+    id: 'history',
     icon: History,
     label: 'Lịch sử nhập – xuất kho',
     path: '/warehouse/history',
   },
 ];
 
-// ─── Route → Header Metadata Mapping ──────────────────────────────────────────
-const ROUTE_META = {
-  '/warehouse/fulfillment': {
-    title: 'Soạn hàng & Đóng gói',
-    badge: 'Fulfillment',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-  },
-  '/warehouse/inventory': {
-    title: 'Danh sách Tồn kho (SKU)',
-    badge: 'Tồn kho',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-  },
-  '/warehouse/incoming-orders': {
-    title: 'Đơn hàng chờ về từ NCC',
-    badge: 'Nhập từ PO',
-    badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-  },
-  '/warehouse/import-receipts': {
-    title: 'Phiếu nhập kho',
-    badge: 'Phiếu nhập',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  },
-  '/warehouse/history': {
-    title: 'Lịch sử nhập – xuất kho',
-    badge: 'Nhật ký kho',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
+const getRouteTitle = (pathname, search) => {
+  const params = new URLSearchParams(search);
+  if (pathname.startsWith('/warehouse/fulfillment')) {
+    return params.get('tab') === 'ready_ship' ? 'Sẵn sàng giao' : 'Chờ đóng gói';
+  }
+  if (pathname.startsWith('/warehouse/inventory')) return 'Danh sách Tồn kho';
+  if (pathname.startsWith('/warehouse/incoming-orders')) return 'Đơn hàng chờ về từ NCC';
+  if (pathname.startsWith('/warehouse/import-receipts')) return 'Phiếu nhập kho';
+  if (pathname.startsWith('/warehouse/history')) return 'Lịch sử nhập – xuất kho';
+  return 'Cổng Quản lý Kho';
 };
 
-const getRouteMeta = (pathname) => {
-  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
-  const matched = Object.keys(ROUTE_META)
-    .sort((a, b) => b.length - a.length)
-    .find((key) => pathname.startsWith(key));
-  return (
-    ROUTE_META[matched] || {
-      title: 'Cổng Quản lý Kho',
-      badge: 'Warehouse',
-      badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-    }
-  );
+const getActiveNavId = (pathname, search) => {
+  const params = new URLSearchParams(search);
+  if (pathname.startsWith('/warehouse/fulfillment')) {
+    return params.get('tab') === 'ready_ship' ? 'ready_ship' : 'pending_pack';
+  }
+  if (pathname.startsWith('/warehouse/inventory')) return 'inventory';
+  if (pathname.startsWith('/warehouse/incoming-orders')) return 'incoming_orders';
+  if (pathname.startsWith('/warehouse/import-receipts')) return 'import_receipts';
+  if (pathname.startsWith('/warehouse/history')) return 'history';
+  return 'pending_pack';
 };
 
 const resolveAvatarUrl = (url) => {
@@ -110,11 +103,7 @@ const resolveAvatarUrl = (url) => {
 };
 
 /**
- * WarehouseLayout
- * Layout chuẩn Admin Portal dành cho phân hệ Nhân viên Kho:
- *  - Left Sidebar cố định (Desktop sticky full-height / Mobile drawer) nền xanh mờ/trắng sang trọng
- *  - Sticky Top Header: Hamburger (mobile) + Tiêu đề phân hệ bên trái; Avatar + Nhân viên Kho + Đăng xuất bên phải
- *  - <Outlet /> hiển thị các trang con của Kho
+ * WarehouseLayout — Cổng giao diện riêng dành cho Nhân viên Kho (đồng bộ SmartZone Design System)
  */
 const WarehouseLayout = ({ children }) => {
   const { user, logout, isAdmin } = useAuth();
@@ -125,22 +114,29 @@ const WarehouseLayout = ({ children }) => {
   const [logoError, setLogoError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
 
-  const routeMeta = getRouteMeta(location.pathname);
+  const pageTitle = getRouteTitle(location.pathname, location.search);
+  const activeNavId = getActiveNavId(location.pathname, location.search);
 
   const staffName = user?.HoTen || user?.TaiKhoan || 'Nhân viên Kho';
   const roleLabel = isAdmin ? 'Quản trị viên · Kho' : 'Nhân viên Kho';
   const avatarLetter = staffName[0]?.toUpperCase() || 'K';
   const avatarUrl = resolveAvatarUrl(user?.AnhDaiDien);
 
-  // Reset lỗi ảnh đại diện khi avatar thay đổi
   useEffect(() => {
     setAvatarError(false);
   }, [user?.AnhDaiDien]);
 
-  // Lock body scroll khi Mobile Drawer đang mở
   useEffect(() => {
     if (mobileOpen) {
       document.body.style.overflow = 'hidden';
+      const handleEsc = (e) => {
+        if (e.key === 'Escape') setMobileOpen(false);
+      };
+      document.addEventListener('keydown', handleEsc);
+      return () => {
+        document.body.style.overflow = '';
+        document.removeEventListener('keydown', handleEsc);
+      };
     } else {
       document.body.style.overflow = '';
     }
@@ -149,7 +145,6 @@ const WarehouseLayout = ({ children }) => {
     };
   }, [mobileOpen]);
 
-  // Tự động đóng Mobile Drawer khi resize lên >= 1024px
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 1024) {
@@ -160,122 +155,129 @@ const WarehouseLayout = ({ children }) => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Tự động đóng Mobile Drawer khi chuyển route
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
-
-  const activeNavPath = WAREHOUSE_NAV_ITEMS.map((item) => item.path)
-    .filter((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  }, [location.pathname, location.search]);
 
   return (
-    <div className="flex min-h-screen bg-[#faf8ff] text-slate-900">
-      {/* ── Backdrop Overlay cho Mobile Drawer (< lg) ── */}
+    <div className="flex min-h-screen bg-canvas text-ink">
+      {/* Backdrop Overlay cho Mobile Drawer (< lg) */}
       <div
         onClick={() => setMobileOpen(false)}
+        aria-hidden="true"
         className={`
-          fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 lg:hidden
-          transition-opacity duration-300 ease-in-out
+          fixed inset-0 bg-ink/45 z-40 lg:hidden
+          transition-opacity duration-200 ease-out
           ${mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
         `}
       />
 
-      {/* ── Fixed Left Sidebar (Nền xanh mờ / trắng sang trọng) ── */}
+      {/* Left Sidebar (Desktop persistent, Mobile slide-over drawer) */}
       <aside
         aria-label="Thanh điều hướng phân hệ Kho"
         className={`
           fixed inset-y-0 left-0 z-50 lg:z-30 flex flex-col
-          bg-gradient-to-b from-white/95 via-sky-50/70 to-blue-50/85 backdrop-blur-xl
-          border-r border-blue-100/90
-          shadow-[4px_0_24px_-12px_rgba(37,99,235,0.14)]
-          transition-all duration-300 ease-in-out shrink-0
-          ${mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'}
+          bg-surface-card border-r border-line
+          transition-all duration-200 ease-out shrink-0
+          ${mobileOpen ? 'translate-x-0 w-72 shadow-modal lg:shadow-none' : '-translate-x-full lg:translate-x-0'}
           ${collapsed ? 'lg:w-20' : 'lg:w-64'}
         `}
       >
-        {/* ── Brand Logo & Portal Name ── */}
-        <div className="flex items-center justify-between px-5 py-5 border-b border-blue-100/80 overflow-hidden">
+        {/* Brand Logo & Portal Identity */}
+        <div className="flex items-center justify-between px-4 h-16 border-b border-line overflow-hidden shrink-0">
           <Link to="/warehouse/fulfillment" className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0 overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
+            <div className="w-9 h-9 rounded-xl bg-surface-subtle border border-line flex items-center justify-center shrink-0 overflow-hidden p-1">
               {!logoError ? (
                 <img
                   src="/assets/logo.png"
-                  alt="SmartZone Logo"
+                  alt="SmartZone"
                   onError={() => setLogoError(true)}
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <Warehouse className="w-5 h-5 text-white" />
+                <Warehouse className="w-5 h-5 text-brand-700" aria-hidden="true" />
               )}
             </div>
             <div
               className={`
-                flex flex-col overflow-hidden transition-all duration-300
+                flex flex-col overflow-hidden transition-all duration-200
                 ${collapsed ? 'lg:w-0 lg:opacity-0' : 'w-auto opacity-100'}
               `}
             >
-              <span className="text-base font-bold text-slate-900 whitespace-nowrap leading-tight">
+              <span className="font-display text-base font-extrabold text-ink tracking-tight whitespace-nowrap leading-tight">
                 SmartZone
               </span>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 whitespace-nowrap">
-                Warehouse Portal
+              <span className="text-[11px] font-semibold text-brand-700 whitespace-nowrap">
+                Vận hành Kho
               </span>
             </div>
           </Link>
 
-          {/* Nút Đóng Mobile Drawer */}
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-white/80 transition-colors shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
-            aria-label="Đóng menu"
+            className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Đóng menu điều hướng"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* ── Section Label ── */}
-        <div
-          className={`
-            px-5 pt-4 pb-1 transition-all duration-300 overflow-hidden
-            ${collapsed ? 'lg:opacity-0 lg:h-0 lg:pt-0 lg:pb-0' : 'opacity-100'}
-          `}
-        >
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 whitespace-nowrap">
-            Nghiệp vụ Kho vận
-          </p>
+        {/* Staff Identity inside Mobile Drawer */}
+        <div className="lg:hidden px-4 py-3.5 border-b border-line-subtle bg-canvas/60 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-brand-700 text-white flex items-center justify-center text-sm font-bold shrink-0 overflow-hidden">
+            {avatarUrl && !avatarError ? (
+              <img
+                src={avatarUrl}
+                alt={staffName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarError(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              avatarLetter
+            )}
+          </div>
+          <div className="min-w-0 leading-snug">
+            <p className="font-display text-sm font-bold text-ink truncate">
+              {staffName}
+            </p>
+            <p className="text-xs font-medium text-ink-muted truncate">
+              {roleLabel}
+            </p>
+          </div>
         </div>
 
-        {/* ── Navigation Menu ── */}
-        <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
-          {WAREHOUSE_NAV_ITEMS.map(({ icon: Icon, label, path }) => {
-            const active = path === activeNavPath;
+        {/* Navigation Menu */}
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Điều hướng kho vận">
+          {WAREHOUSE_NAV_ITEMS.map(({ id, icon: Icon, label, path }) => {
+            const active = id === activeNavId;
             return (
               <NavLink
-                key={path}
+                key={id}
                 to={path}
                 onClick={() => setMobileOpen(false)}
                 title={collapsed ? label : undefined}
                 className={`
                   relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm
-                  transition-all duration-200 group min-h-[44px]
+                  transition-colors duration-150 group min-h-[44px]
                   ${
                     active
-                      ? 'bg-blue-600 text-white font-semibold shadow-sm shadow-blue-600/25'
-                      : 'text-slate-600 hover:text-blue-700 hover:bg-white/85 hover:shadow-2xs font-medium'
+                      ? 'bg-brand-700 text-white font-semibold'
+                      : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle font-medium'
                   }
                 `}
               >
                 <Icon
-                  className={`w-[18px] h-[18px] shrink-0 transition-colors duration-200 ${
-                    active ? 'text-white' : 'text-slate-400 group-hover:text-blue-600'
+                  aria-hidden="true"
+                  className={`w-[18px] h-[18px] shrink-0 transition-colors ${
+                    active ? 'text-white' : 'text-ink-subtle group-hover:text-brand-700'
                   }`}
                 />
 
                 <span
                   className={`
-                    whitespace-nowrap overflow-hidden transition-all duration-300
+                    whitespace-nowrap overflow-hidden transition-all duration-200
                     ${
                       collapsed
                         ? 'lg:w-0 lg:opacity-0 lg:pointer-events-none'
@@ -286,17 +288,9 @@ const WarehouseLayout = ({ children }) => {
                   {label}
                 </span>
 
-                {/* Tooltip khi collapsed trên desktop */}
                 {collapsed && (
-                  <div className="
-                    hidden lg:block absolute left-full ml-3 px-2.5 py-1.5
-                    bg-slate-900 border border-slate-800 rounded-lg
-                    text-xs text-white font-medium whitespace-nowrap
-                    opacity-0 group-hover:opacity-100 pointer-events-none
-                    transition-opacity duration-200 z-50 shadow-xl
-                  ">
+                  <div className="hidden lg:block absolute left-full ml-3 px-2.5 py-1.5 bg-ink rounded-lg text-xs text-white font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50 shadow-popover">
                     {label}
-                    <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-900" />
                   </div>
                 )}
               </NavLink>
@@ -304,18 +298,21 @@ const WarehouseLayout = ({ children }) => {
           })}
         </nav>
 
-        {/* ── Sidebar Footer: Admin Link (nếu là Admin) & Warehouse Status ── */}
-        <div className="p-3 border-t border-blue-100/80 space-y-2">
+        {/* Sidebar Footer */}
+        <div className="px-3 py-3.5 border-t border-line-subtle shrink-0 space-y-2.5">
           {isAdmin && (
             <Link
               to="/admin/dashboard"
               title={collapsed ? 'Về Admin Portal' : undefined}
-              className="relative flex items-center gap-3 w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold text-blue-700 bg-white/80 hover:bg-blue-600 hover:text-white border border-blue-200/80 transition-all duration-200 group min-h-[44px]"
+              className="relative flex items-center gap-3 w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold text-brand-700 bg-brand-50 hover:bg-brand-700 hover:text-white border border-brand-200 transition-colors duration-150 group min-h-[44px]"
             >
-              <LayoutDashboard className="w-[18px] h-[18px] shrink-0 text-blue-600 group-hover:text-white transition-colors" />
+              <LayoutDashboard
+                aria-hidden="true"
+                className="w-[18px] h-[18px] shrink-0 text-brand-700 group-hover:text-white transition-colors"
+              />
               <span
                 className={`
-                  whitespace-nowrap overflow-hidden transition-all duration-300
+                  whitespace-nowrap overflow-hidden transition-all duration-200
                   ${
                     collapsed
                       ? 'lg:w-0 lg:opacity-0 lg:pointer-events-none'
@@ -329,21 +326,34 @@ const WarehouseLayout = ({ children }) => {
           )}
 
           {!collapsed && (
-            <div className="px-3 py-2.5 rounded-xl bg-white/75 border border-blue-100/90 flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <div className="px-2 flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="w-2 h-2 rounded-full bg-status-success shrink-0"
+              />
               <div className="min-w-0 leading-tight">
-                <p className="text-[11px] font-bold text-slate-700 truncate">
+                <p className="text-xs font-semibold text-ink truncate">
                   Kho Vận SmartZone
                 </p>
-                <p className="text-[10px] text-slate-500 truncate">
-                  Hệ thống vận hành trực tuyến
+                <p className="text-[11px] text-ink-subtle truncate">
+                  Đồng bộ tồn kho &amp; đơn hàng
                 </p>
               </div>
             </div>
           )}
+
+          {/* Logout button inside Mobile Drawer for thumb access */}
+          <button
+            type="button"
+            onClick={logout}
+            className="lg:hidden w-full inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-status-danger-bg text-status-danger-text border border-status-danger-border hover:bg-red-100 text-sm font-semibold transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Đăng xuất tài khoản</span>
+          </button>
         </div>
 
-        {/* ── Toggle Collapse Button (Desktop >= lg) ── */}
+        {/* Toggle Collapse Button (Desktop >= lg) */}
         <button
           id="btn-warehouse-sidebar-toggle"
           type="button"
@@ -351,40 +361,32 @@ const WarehouseLayout = ({ children }) => {
           aria-label={collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'}
           className="
             hidden lg:flex
-            absolute top-1/2 -translate-y-1/2 -right-3.5
-            w-7 h-7 bg-white border border-blue-200
+            absolute top-[52px] -right-3.5
+            w-7 h-7 bg-surface-card border border-line-strong
             rounded-full items-center justify-center
-            text-slate-500 hover:text-blue-600 hover:border-blue-400
-            shadow-md transition-all duration-200 hover:scale-110 z-10 cursor-pointer
+            text-ink-muted hover:text-brand-700 hover:border-brand-500
+            shadow-xs transition-colors z-10 cursor-pointer
           "
         >
           {collapsed ? (
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           ) : (
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
           )}
         </button>
       </aside>
 
-      {/* ── Main Content Area ── */}
+      {/* Main Content Area */}
       <div
         className={`
-          flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out
+          flex flex-col flex-1 min-w-0 transition-all duration-200 ease-out
           ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}
         `}
       >
-        {/* ── Sticky Top Header ── */}
-        <header
-          className="
-            sticky top-0 z-20
-            flex items-center justify-between gap-3
-            px-4 sm:px-6 py-3.5
-            bg-white/95 backdrop-blur-md
-            border-b border-slate-200
-          "
-        >
+        {/* Sticky Top Header */}
+        <header className="sticky top-0 z-20 h-16 bg-surface-card border-b border-line px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Mobile Hamburger + Dynamic Route Title */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               id="btn-warehouse-hamburger"
               type="button"
@@ -392,30 +394,30 @@ const WarehouseLayout = ({ children }) => {
               aria-label="Mở menu điều hướng kho"
               className="
                 lg:hidden flex items-center justify-center
-                p-2.5 min-w-[44px] min-h-[44px]
-                bg-slate-50 border border-slate-200
-                rounded-xl text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50/50
-                transition-all duration-200 cursor-pointer shrink-0
+                min-w-[44px] min-h-[44px]
+                bg-surface-card border border-line
+                rounded-xl text-ink-secondary hover:text-brand-700 hover:border-brand-300 hover:bg-brand-50
+                transition-colors cursor-pointer shrink-0
               "
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
-                {routeMeta.title}
+              <h1 className="font-display text-[15px] sm:text-lg font-bold text-ink tracking-tight leading-tight truncate">
+                {pageTitle}
               </h1>
             </div>
           </div>
 
-          {/* Right: NotificationBell + Avatar + Tên "Nhân viên Kho" + Nút Đăng xuất */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          {/* Right: NotificationBell + Staff Profile + Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <NotificationBell />
 
-            <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+            <div className="w-px h-6 bg-line hidden sm:block" aria-hidden="true" />
 
-            <div className="flex items-center gap-2.5 pl-1.5 pr-2 sm:pr-3 py-1.5 rounded-full sm:rounded-xl bg-slate-50 border border-slate-200/90">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm ring-2 ring-blue-500/20 overflow-hidden">
+            <div className="flex items-center gap-2.5 min-w-0" title={`${staffName} — ${roleLabel}`}>
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand-700 text-white flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden">
                 {avatarUrl && !avatarError ? (
                   <img
                     src={avatarUrl}
@@ -429,41 +431,41 @@ const WarehouseLayout = ({ children }) => {
                 )}
               </div>
 
-              <div className="hidden sm:block leading-tight">
-                <p className="text-xs font-bold text-slate-900 truncate max-w-[150px]">
+              <div className="hidden sm:block leading-tight min-w-0">
+                <p className="text-xs font-bold text-ink truncate max-w-[150px]">
                   {staffName}
                 </p>
-                <p className="text-[11px] font-semibold text-blue-600 truncate">
+                <p className="text-[11px] font-medium text-ink-subtle truncate">
                   {roleLabel}
                 </p>
               </div>
             </div>
 
-            <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+            <div className="w-px h-6 bg-line hidden sm:block" aria-hidden="true" />
 
             <button
               id="btn-warehouse-logout"
               type="button"
               onClick={logout}
               title="Đăng xuất khỏi hệ thống"
+              aria-label="Đăng xuất"
               className="
                 inline-flex items-center justify-center gap-2
-                px-3 sm:px-3.5 py-2 rounded-xl
-                bg-white hover:bg-rose-50
-                border border-slate-200 hover:border-rose-200
-                text-slate-600 hover:text-rose-600
-                text-xs font-semibold transition-all shadow-2xs
-                min-h-[40px] cursor-pointer
+                min-w-[40px] sm:min-w-0 sm:px-3.5 min-h-[40px]
+                rounded-xl bg-surface-card hover:bg-status-danger-bg
+                border border-line hover:border-status-danger-border
+                text-ink-secondary hover:text-status-danger-text
+                text-xs font-semibold transition-colors cursor-pointer shrink-0
               "
             >
-              <LogOut className="w-4 h-4 shrink-0" />
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Đăng xuất</span>
             </button>
           </div>
         </header>
 
-        {/* ── Page Content via <Outlet /> ── */}
-        <main className="flex-1 bg-[#faf8ff]">
+        {/* Page Content via <Outlet /> */}
+        <main className="flex-1 bg-canvas">
           {children || <Outlet />}
         </main>
       </div>

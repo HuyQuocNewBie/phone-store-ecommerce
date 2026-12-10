@@ -407,29 +407,29 @@ const SupplierProposalCreatePage = () => {
     numericSharedPrice > 0;
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
-      {/* ── Thanh điều hướng quay lại & tiêu đề trang ── */}
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5">
+      {/* ── Thanh điều hướng quay lại & Hãng phân phối ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <button
           type="button"
           onClick={handleGoBack}
           disabled={submitting}
-          className="inline-flex items-center gap-2 self-start px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 hover:text-emerald-700 text-slate-700 text-sm font-semibold shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center gap-2 self-start px-3.5 min-h-[40px] rounded-xl bg-surface-card border border-line hover:border-brand-300 hover:text-brand-700 text-ink-secondary text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Quay lại danh sách chào bán
         </button>
 
         {brands.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted">
+              <ShieldCheck className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
               Hãng phân phối:
             </span>
             {brands.map((brand) => (
               <span
                 key={brand.MaNhaSanXuat}
-                className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700"
+                className="px-2.5 py-0.5 rounded-full bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-700"
               >
                 {brand.TenNhaSanXuat}
               </span>
@@ -438,44 +438,42 @@ const SupplierProposalCreatePage = () => {
         )}
       </div>
 
-      {/* ── Banner tiêu đề ── */}
-      <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 rounded-2xl p-5 sm:p-6 text-white shadow-lg shadow-emerald-600/15">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
-              Chào bán sản phẩm / phiên bản mới cho SmartZone
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-50/95 mt-1 leading-relaxed">
-              {supplierInfo?.TenNhaCungCap
-                ? `Đơn vị gửi đề xuất: ${supplierInfo.TenNhaCungCap}. `
-                : ''}
-              Khai báo thông tin phiên bản sản phẩm, đơn giá sỉ chào bán chung và
-              các màu sắc kèm hình ảnh để Quản trị viên SmartZone kiểm duyệt.
-            </p>
-          </div>
+      {/* ── Header Tiêu đề (Flat B2B Surface, no gradient) ── */}
+      <div className="bg-surface-card border border-line rounded-2xl p-5 flex items-start gap-3.5">
+        <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shrink-0">
+          <Sparkles className="w-5 h-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
+            Chào bán sản phẩm / phiên bản mới cho SmartZone
+          </h2>
+          <p className="text-xs sm:text-sm text-ink-muted mt-1 leading-relaxed">
+            {supplierInfo?.TenNhaCungCap
+              ? `Đơn vị gửi đề xuất: ${supplierInfo.TenNhaCungCap}. `
+              : ''}
+            Khai báo thông tin phiên bản sản phẩm, đơn giá sỉ chào bán chung và
+            các màu sắc kèm hình ảnh để Quản trị viên SmartZone kiểm duyệt.
+          </p>
         </div>
       </div>
 
       {/* ── Nội dung Form ── */}
       {loadingBrands ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
-          <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+        <div className="bg-surface-card rounded-2xl border border-line py-16 flex flex-col items-center justify-center gap-3 text-ink-muted">
+          <Loader2 className="w-7 h-7 animate-spin text-brand-700" aria-hidden="true" />
           <p className="text-sm font-medium">
             Đang tải thông tin hãng phân phối...
           </p>
         </div>
       ) : brands.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-16 px-4 text-center space-y-3">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertCircle className="w-7 h-7" />
+        <div className="bg-surface-card rounded-2xl border border-line py-16 px-4 text-center space-y-3">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-status-warning-bg text-status-warning flex items-center justify-center">
+            <AlertCircle className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-bold text-slate-800">
+          <h3 className="font-display text-base font-bold text-ink">
             Chưa có hãng phân phối được gán
           </h3>
-          <p className="text-sm text-slate-500 max-w-lg mx-auto">
+          <p className="text-sm text-ink-muted max-w-lg mx-auto">
             Tài khoản Nhà cung cấp của bạn hiện chưa được gán thương hiệu phân
             phối trên hệ thống SmartZone. Vui lòng liên hệ Quản trị viên để được
             cấp quyền trước khi chào bán sản phẩm mới.
@@ -483,38 +481,38 @@ const SupplierProposalCreatePage = () => {
           <button
             type="button"
             onClick={handleGoBack}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-ink hover:bg-ink-secondary text-white text-sm font-bold cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Quay lại
           </button>
         </div>
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-7"
+          className="bg-surface-card rounded-2xl border border-line p-5 sm:p-6 space-y-7"
         >
           {formError && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-medium">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-xs sm:text-sm font-medium">
+              <AlertCircle className="w-4 h-4 text-status-danger shrink-0 mt-0.5" aria-hidden="true" />
               <span>{formError}</span>
             </div>
           )}
 
-          {/* Section 1: Thông tin chung của phiên bản */}
+          {/* Thông tin chung của phiên bản */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <Package className="w-4 h-4 text-emerald-600" />
-              <h3 className="text-sm font-extrabold text-slate-800">
-                1. Thông tin chung của phiên bản
+            <div className="flex items-center gap-2 pb-2.5 border-b border-line-subtle">
+              <Package className="w-4 h-4 text-brand-700" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-ink">
+                Thông tin chung của phiên bản
               </h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Tên sản phẩm */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Tên sản phẩm <span className="text-rose-500">*</span>
+                <label className="block text-xs font-bold text-ink-secondary mb-1.5">
+                  Tên sản phẩm <span className="text-status-danger">*</span>
                 </label>
                 <input
                   type="text"
@@ -525,13 +523,13 @@ const SupplierProposalCreatePage = () => {
                     handleFieldChange('TenSanPham', e.target.value)
                   }
                   placeholder="Nhập tên sản phẩm"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  className="w-full px-3.5 py-2.5 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                 />
               </div>
 
               {/* Nhóm dòng máy */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-ink-secondary mb-1.5">
                   Nhóm dòng máy
                 </label>
                 <input
@@ -542,7 +540,7 @@ const SupplierProposalCreatePage = () => {
                     handleFieldChange('NhomSanPham', e.target.value)
                   }
                   placeholder="Nhập nhóm dòng máy để gom các phiên bản dung lượng"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  className="w-full px-3.5 py-2.5 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                 />
               </div>
             </div>
@@ -550,8 +548,8 @@ const SupplierProposalCreatePage = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Hãng phân phối (chỉ hiện các hãng của NCC) */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Hãng phân phối <span className="text-rose-500">*</span>
+                <label className="block text-xs font-bold text-ink-secondary mb-1.5">
+                  Hãng phân phối <span className="text-status-danger">*</span>
                 </label>
                 <select
                   required
@@ -559,7 +557,7 @@ const SupplierProposalCreatePage = () => {
                   onChange={(e) =>
                     handleFieldChange('MaNhaSanXuat', e.target.value)
                   }
-                  className="w-full px-3.5 py-2.5 text-sm font-semibold bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-sm font-semibold bg-surface-card border border-line rounded-xl text-ink focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors cursor-pointer"
                 >
                   <option value="">-- Chọn hãng được phép phân phối --</option>
                   {brands.map((brand) => (
@@ -571,7 +569,7 @@ const SupplierProposalCreatePage = () => {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-[11px] text-ink-subtle mt-1">
                   Chỉ hiển thị các thương hiệu đơn vị của bạn được cấp quyền
                   phân phối.
                 </p>
@@ -579,8 +577,8 @@ const SupplierProposalCreatePage = () => {
 
               {/* Dung lượng */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Dung lượng <span className="text-rose-500">*</span>
+                <label className="block text-xs font-bold text-ink-secondary mb-1.5">
+                  Dung lượng <span className="text-status-danger">*</span>
                 </label>
                 <input
                   type="text"
@@ -591,7 +589,7 @@ const SupplierProposalCreatePage = () => {
                     handleFieldChange('DungLuong', e.target.value)
                   }
                   placeholder="Nhập dung lượng lưu trữ"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                  className="w-full px-3.5 py-2.5 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                 />
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                   {STORAGE_QUICK_OPTIONS.map((opt) => (
@@ -601,8 +599,8 @@ const SupplierProposalCreatePage = () => {
                       onClick={() => handleFieldChange('DungLuong', opt)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                         form.DungLuong === opt
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200'
+                          ? 'bg-brand-700 text-white border-brand-700'
+                          : 'bg-surface-subtle text-ink-secondary border-line hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200'
                       }`}
                     >
                       {opt}
@@ -613,9 +611,9 @@ const SupplierProposalCreatePage = () => {
 
               {/* Đơn giá sỉ chào bán (VNĐ) dùng chung cho tất cả màu */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-ink-secondary mb-1.5">
                   Đơn giá sỉ chào bán (VNĐ){' '}
-                  <span className="text-rose-500">*</span>
+                  <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -628,18 +626,18 @@ const SupplierProposalCreatePage = () => {
                       handleFieldChange('GiaBaoGiaSi', e.target.value)
                     }
                     placeholder="Nhập đơn giá sỉ (VNĐ)"
-                    className="w-full pr-8 pl-3.5 py-2.5 text-right text-sm font-bold bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                    className="w-full pr-8 pl-3.5 py-2.5 text-right text-sm font-bold tabular-nums bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-ink-subtle pointer-events-none">
                     ₫
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-1 min-h-[16px]">
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-ink-subtle">
                     Áp dụng chung cho {variantRows.length} màu bên dưới
                   </span>
                   {hasValidSharedPrice && (
-                    <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                    <span className="text-[11px] font-bold text-status-success-text shrink-0 tabular-nums">
                       {formatVND(numericSharedPrice)}
                     </span>
                   )}
@@ -648,16 +646,16 @@ const SupplierProposalCreatePage = () => {
             </div>
           </div>
 
-          {/* Section 2: Danh sách phiên bản màu sắc & ảnh */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          {/* Danh sách phiên bản màu sắc & ảnh (Flat divided list, no nested cards) */}
+          <div className="space-y-3.5 pt-2 border-t border-line-subtle">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Layers className="w-4 h-4 text-emerald-600" />
-                <h3 className="text-sm font-extrabold text-slate-800">
-                  2. Phiên bản màu sắc &amp; hình ảnh ({variantRows.length})
+                <Layers className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                <h3 className="font-display text-sm font-bold text-ink">
+                  Phiên bản màu sắc &amp; hình ảnh ({variantRows.length})
                 </h3>
                 {hasValidSharedPrice && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                  <span className="px-2.5 py-0.5 rounded-full bg-status-success-bg border border-status-success-border text-[11px] font-bold text-status-success-text tabular-nums">
                     Giá sỉ chung: {formatVND(numericSharedPrice)}
                   </span>
                 )}
@@ -667,25 +665,25 @@ const SupplierProposalCreatePage = () => {
                 type="button"
                 onClick={handleAddVariantRow}
                 disabled={submitting}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Thêm dòng màu sắc
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="border border-line rounded-xl divide-y divide-line-subtle overflow-hidden">
               {variantRows.map((row, idx) => (
                 <div
                   key={row.localId}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3"
+                  className="p-4 bg-surface-subtle/35 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
-                      <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] flex items-center justify-center">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-ink">
+                      <span className="w-5 h-5 rounded-full bg-brand-700 text-white text-[11px] flex items-center justify-center tabular-nums">
                         {idx + 1}
                       </span>
-                      Phiên bản màu sắc #{idx + 1}
+                      Màu sắc #{idx + 1}
                     </span>
 
                     {variantRows.length > 1 && (
@@ -694,9 +692,9 @@ const SupplierProposalCreatePage = () => {
                         onClick={() => handleRemoveVariantRow(row.localId)}
                         disabled={submitting}
                         title="Xóa dòng màu sắc này"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-card border border-status-danger-border text-status-danger-text hover:bg-status-danger-bg text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Xóa
                       </button>
                     )}
@@ -705,8 +703,8 @@ const SupplierProposalCreatePage = () => {
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                     {/* Tên màu */}
                     <div className="md:col-span-4">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                        Tên màu <span className="text-rose-500">*</span>
+                      <label className="block text-[11px] font-bold text-ink-secondary mb-1.5">
+                        Tên màu <span className="text-status-danger">*</span>
                       </label>
                       <input
                         type="text"
@@ -721,18 +719,18 @@ const SupplierProposalCreatePage = () => {
                           )
                         }
                         placeholder="Nhập tên màu sắc"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                        className="w-full px-3 py-2 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                       />
                     </div>
 
                     {/* Ảnh màu sắc (Upload / Dán link ảnh) */}
                     <div className="md:col-span-8">
-                      <span className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                      <span className="block text-[11px] font-bold text-ink-secondary mb-1.5">
                         Ảnh màu sắc
                       </span>
                       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                         {/* Preview */}
-                        <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center relative">
+                        <div className="w-16 h-16 rounded-xl border border-line bg-surface-card overflow-hidden shrink-0 flex items-center justify-center relative">
                           {row.imagePreview ? (
                             <>
                               <img
@@ -746,13 +744,14 @@ const SupplierProposalCreatePage = () => {
                                   handleClearVariantImage(row.localId)
                                 }
                                 title="Xóa ảnh"
-                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                                aria-label="Xóa ảnh màu sắc"
+                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-ink/80 hover:bg-status-danger text-white flex items-center justify-center cursor-pointer"
                               >
-                                <X className="w-3 h-3" />
+                                <X className="w-3 h-3" aria-hidden="true" />
                               </button>
                             </>
                           ) : (
-                            <ImageIcon className="w-6 h-6 text-slate-300" />
+                            <ImageIcon className="w-6 h-6 text-ink-subtle" aria-hidden="true" />
                           )}
                         </div>
 
@@ -768,11 +767,11 @@ const SupplierProposalCreatePage = () => {
                               }
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                                 row.imageMode === 'file'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-brand-700 text-white'
+                                  : 'bg-surface-card text-ink-secondary border border-line hover:bg-surface-subtle'
                               }`}
                             >
-                              <Upload className="w-3 h-3" />
+                              <Upload className="w-3 h-3" aria-hidden="true" />
                               Tải ảnh lên
                             </button>
                             <button
@@ -782,23 +781,23 @@ const SupplierProposalCreatePage = () => {
                               }
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                                 row.imageMode === 'url'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-brand-700 text-white'
+                                  : 'bg-surface-card text-ink-secondary border border-line hover:bg-surface-subtle'
                               }`}
                             >
-                              <Link2 className="w-3 h-3" />
+                              <Link2 className="w-3 h-3" aria-hidden="true" />
                               Dán link ảnh
                             </button>
                           </div>
 
                           {row.imageMode === 'file' ? (
-                            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-white hover:border-emerald-400 hover:bg-emerald-50/30 transition-colors cursor-pointer">
-                              <span className="text-xs text-slate-600 truncate">
+                            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-line-strong bg-surface-card hover:border-brand-500 hover:bg-brand-50/30 transition-colors cursor-pointer">
+                              <span className="text-xs text-ink-muted truncate">
                                 {row.imageFile
                                   ? `Đã chọn: ${row.imageFile.name}`
                                   : 'Chọn ảnh từ máy tính (JPG, PNG, WEBP, tối đa 10MB)'}
                               </span>
-                              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0">
+                              <span className="px-2.5 py-1 rounded-lg bg-surface-subtle text-ink-secondary text-[11px] font-bold shrink-0">
                                 Chọn tệp
                               </span>
                               <input
@@ -822,7 +821,7 @@ const SupplierProposalCreatePage = () => {
                                 )
                               }
                               placeholder="Dán đường dẫn ảnh (https://...)"
-                              className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                              className="w-full px-3 py-2 text-xs bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                             />
                           )}
                         </div>
@@ -834,17 +833,17 @@ const SupplierProposalCreatePage = () => {
             </div>
           </div>
 
-          {/* Section 3: Thông số kỹ thuật tóm tắt & Ghi chú NCC */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <Cpu className="w-4 h-4 text-emerald-600" />
-              <h3 className="text-sm font-extrabold text-slate-800">
-                3. Thông số kỹ thuật tóm tắt &amp; Ghi chú chào hàng
+          {/* Thông số kỹ thuật tóm tắt & Ghi chú NCC */}
+          <div className="space-y-4 pt-2 border-t border-line-subtle">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-brand-700" aria-hidden="true" />
+              <h3 className="font-display text-sm font-bold text-ink">
+                Thông số kỹ thuật tóm tắt &amp; Ghi chú chào hàng
               </h3>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-ink-secondary mb-1.5">
                 Thông số kỹ thuật tóm tắt
               </label>
               <textarea
@@ -855,12 +854,12 @@ const SupplierProposalCreatePage = () => {
                   handleFieldChange('ThongSoTomTat', e.target.value)
                 }
                 placeholder="Nhập thông số kỹ thuật tóm tắt (màn hình, chip, RAM, camera, pin...)"
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all resize-y"
+                className="w-full px-3.5 py-2.5 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors resize-y"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              <label className="block text-xs font-bold text-ink-secondary mb-1.5">
                 Ghi chú của Nhà cung cấp
               </label>
               <input
@@ -869,25 +868,25 @@ const SupplierProposalCreatePage = () => {
                 value={form.GhiChuNCC}
                 onChange={(e) => handleFieldChange('GhiChuNCC', e.target.value)}
                 placeholder="Nhập ghi chú về xuất xứ, bảo hành, điều kiện giao hàng..."
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                className="w-full px-3.5 py-2.5 text-sm bg-surface-card border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
               />
-              <p className="text-[11px] text-slate-400 mt-1 text-right">
+              <p className="text-[11px] text-ink-subtle mt-1 text-right tabular-nums">
                 {form.GhiChuNCC.length}/255
               </p>
             </div>
           </div>
 
           {/* Action Footer */}
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
+          <div className="pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-ink-muted">
               Sẽ gửi{' '}
-              <strong className="text-slate-800">{variantRows.length}</strong>{' '}
+              <strong className="text-ink tabular-nums">{variantRows.length}</strong>{' '}
               phiên bản màu sắc
               {hasValidSharedPrice ? (
                 <>
                   {' '}
                   với đơn giá sỉ chung{' '}
-                  <strong className="text-emerald-700">
+                  <strong className="text-status-success-text tabular-nums">
                     {formatVND(numericSharedPrice)}
                   </strong>
                 </>
@@ -900,23 +899,23 @@ const SupplierProposalCreatePage = () => {
                 type="button"
                 onClick={handleGoBack}
                 disabled={submitting}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="px-4 min-h-[42px] rounded-xl border border-line bg-surface-card hover:bg-surface-subtle text-ink-secondary text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-sm font-extrabold shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                     Đang gửi đề xuất...
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4" />
+                    <Send className="w-4 h-4" aria-hidden="true" />
                     Gửi đề xuất chào bán ({variantRows.length})
                   </>
                 )}

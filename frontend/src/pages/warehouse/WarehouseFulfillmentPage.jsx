@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Package,
@@ -118,12 +119,13 @@ const getOrderItems = (order) => {
 };
 
 const WarehouseFulfillmentPage = () => {
+  const [searchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'ready_ship' ? 'ready_ship' : 'pending_pack';
   const [orders, setOrders] = useState([]);
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('pending_pack');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 2;
@@ -480,168 +482,91 @@ const WarehouseFulfillmentPage = () => {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+    <div className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-5">
       {/* ── Page Header & Action Bar ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2.5">
-            <Truck className="w-6 h-6 text-blue-600 shrink-0" />
-            <span>Điều phối Soạn hàng &amp; Đóng gói theo Biến thể SKU</span>
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => fetchFulfillmentOrders({ silent: true, force: true })}
-            disabled={loading || refreshing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 cursor-pointer"
-            title="Tải lại danh sách đơn kho"
-          >
-            <RefreshCw
-              className={`w-4 h-4 text-blue-600 ${
-                loading || refreshing ? 'animate-spin' : ''
-              }`}
-            />
-            <span>Làm mới</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Summary Cards (2 nấc tác nghiệp Kho) ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab('pending_pack')}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'pending_pack'
-              ? 'border-sky-400 ring-2 ring-sky-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Chờ đóng gói
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-sky-600">
-                {pendingPackOrders.length}
-              </span>
-              <span className="text-xs font-medium text-slate-500">
-                đơn hàng
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Cần nhặt{' '}
-              <strong className="text-slate-700">{totalUnitsPendingPack}</strong>{' '}
-              máy trên kệ theo SKU
-            </p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 shrink-0">
-            <Package className="w-6 h-6" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('ready_ship')}
-          className={`text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all flex items-center justify-between cursor-pointer ${
-            activeTab === 'ready_ship'
-              ? 'border-indigo-400 ring-2 ring-indigo-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
-          }`}
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Sẵn sàng giao
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-indigo-600">
-                {readyShipOrders.length}
-              </span>
-              <span className="text-xs font-medium text-slate-500">
-                đơn hàng
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Gồm{' '}
-              <strong className="text-slate-700">{totalUnitsReadyShip}</strong>{' '}
-              máy chờ bàn giao Shipper
-            </p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-            <PackageCheck className="w-6 h-6" />
-          </div>
-        </button>
-      </div>
-
-      {/* ── Tabs + Search Controls ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="grid grid-cols-2 border-b border-slate-200">
-          {TABS.map((tab) => {
-            const TabIcon = tab.icon;
-            const isActive = activeTab === tab.id;
-            const count = (tabOrdersMap[tab.id] || []).length;
-
-            const activeColors = {
-              pending_pack: {
-                tab: 'border-sky-600 text-sky-700 bg-sky-50/70',
-                badge: 'bg-sky-600 text-white',
-              },
-              ready_ship: {
-                tab: 'border-indigo-600 text-indigo-700 bg-indigo-50/70',
-                badge: 'bg-indigo-600 text-white',
-              },
-            }[tab.id];
-
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center justify-center gap-2 px-3 py-4 text-xs sm:text-sm font-semibold transition-all border-b-2 cursor-pointer ${
-                  isActive
-                    ? activeColors.tab
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                <TabIcon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{tab.label}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${
-                    isActive ? activeColors.badge : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="p-3.5 sm:p-4 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-end gap-3">
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm mã đơn, tên người nhận, SĐT, SKU, màu sắc, dung lượng..."
-              className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Xóa từ khóa tìm kiếm"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight flex items-center gap-2.5">
+            {activeTab === 'pending_pack' ? (
+              <Package className="w-5 h-5 text-brand-700 shrink-0" aria-hidden="true" />
+            ) : (
+              <PackageCheck className="w-5 h-5 text-brand-700 shrink-0" aria-hidden="true" />
             )}
-          </div>
+            <span>
+              {activeTab === 'pending_pack'
+                ? 'Đơn hàng chờ soạn & đóng gói theo Biến thể SKU'
+                : 'Đơn hàng đã đóng gói · Sẵn sàng bàn giao Shipper'}
+            </span>
+          </h2>
+          <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+            {activeTab === 'pending_pack'
+              ? 'Đối chiếu đúng hình ảnh màu sắc, dung lượng và mã SKU trên kệ trước khi niêm phong.'
+              : 'Kiểm tra lại mã đơn và bàn giao kiện hàng đã niêm phong cho đội ngũ Shipper.'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => fetchFulfillmentOrders({ silent: true, force: true })}
+          disabled={loading || refreshing}
+          className="inline-flex items-center justify-center gap-2 px-4 min-h-[40px] rounded-xl bg-surface-card hover:bg-surface-subtle border border-line hover:border-line-strong text-ink-secondary text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer shrink-0 self-start sm:self-auto"
+          title="Tải lại danh sách đơn kho"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={`w-4 h-4 text-brand-700 ${
+              loading || refreshing ? 'animate-spin' : ''
+            }`}
+          />
+          <span>Làm mới</span>
+        </button>
+      </div>
+
+      {/* ── Single-Section Summary & Search Bar ── */}
+      <div className="bg-surface-card border border-line rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink tabular-nums">
+            <strong className="font-display text-lg font-extrabold text-brand-700">
+              {tabOrders.length}
+            </strong>
+            <span className="text-ink-muted">đơn {currentTabConfig.label.toLowerCase()}</span>
+          </span>
+          <span className="text-line-strong" aria-hidden="true">|</span>
+          <span className="text-xs text-ink-muted tabular-nums">
+            {activeTab === 'pending_pack' ? (
+              <>
+                Cần nhặt <strong className="font-semibold text-ink">{totalUnitsPendingPack}</strong> máy trên kệ theo đúng màu &amp; SKU
+              </>
+            ) : (
+              <>
+                Gồm <strong className="font-semibold text-ink">{totalUnitsReadyShip}</strong> máy chờ bàn giao Shipper
+              </>
+            )}
+          </span>
+        </div>
+
+        <div className="relative w-full sm:w-96 shrink-0">
+          <Search
+            aria-hidden="true"
+            className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm mã đơn, tên người nhận, SĐT, SKU, màu sắc, dung lượng..."
+            className="w-full pl-9 pr-9 py-2 bg-surface-subtle/50 border border-line rounded-xl text-xs sm:text-sm text-ink placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+              aria-label="Xóa từ khóa tìm kiếm"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -651,52 +576,52 @@ const WarehouseFulfillmentPage = () => {
           {Array.from({ length: 2 }).map((_, idx) => (
             <div
               key={idx}
-              className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm animate-pulse space-y-4"
+              className="bg-surface-card border border-line rounded-2xl p-6 animate-pulse space-y-4"
             >
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div className="h-5 w-44 bg-slate-200 rounded-lg" />
-                <div className="h-6 w-32 bg-slate-200 rounded-full" />
+              <div className="flex items-center justify-between pb-4 border-b border-line-subtle">
+                <div className="h-5 w-44 bg-surface-subtle rounded-lg" />
+                <div className="h-6 w-32 bg-surface-subtle rounded-full" />
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-4 h-36 bg-slate-100 rounded-xl" />
-                <div className="lg:col-span-8 h-36 bg-slate-100 rounded-xl" />
+                <div className="lg:col-span-4 h-36 bg-surface-subtle rounded-xl" />
+                <div className="lg:col-span-8 h-36 bg-surface-subtle rounded-xl" />
               </div>
             </div>
           ))}
         </div>
       ) : error ? (
-        <div className="bg-white border border-rose-200 rounded-2xl p-10 text-center space-y-3 shadow-sm">
-          <AlertCircle className="w-11 h-11 text-rose-500 mx-auto" />
-          <h2 className="text-base font-bold text-slate-800">
+        <div className="bg-surface-card border border-status-danger-border rounded-2xl p-10 text-center space-y-3">
+          <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+          <h3 className="font-display text-base font-bold text-ink">
             Không tải được dữ liệu kho
-          </h2>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">{error}</p>
+          </h3>
+          <p className="text-sm text-ink-muted max-w-md mx-auto">{error}</p>
           <button
             type="button"
             onClick={() => fetchFulfillmentOrders()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink text-xs font-semibold transition-colors cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Thử lại
           </button>
         </div>
       ) : filteredOrders.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3 shadow-sm">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+        <div className="bg-surface-card border border-line rounded-2xl p-12 text-center space-y-3">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-surface-subtle text-ink-subtle flex items-center justify-center">
             {activeTab === 'pending_pack' ? (
-              <Package className="w-7 h-7" />
+              <Package className="w-6 h-6" aria-hidden="true" />
             ) : (
-              <PackageCheck className="w-7 h-7" />
+              <PackageCheck className="w-6 h-6" aria-hidden="true" />
             )}
           </div>
-          <h2 className="text-base font-bold text-slate-800">
+          <h3 className="font-display text-base font-bold text-ink">
             {searchTerm
               ? 'Không tìm thấy đơn hàng phù hợp'
               : activeTab === 'pending_pack'
               ? 'Không có đơn hàng nào đang chờ đóng gói'
               : 'Chưa có đơn hàng nào sẵn sàng giao'}
-          </h2>
-          <p className="text-sm text-slate-500 max-w-lg mx-auto">
+          </h3>
+          <p className="text-sm text-ink-muted max-w-lg mx-auto">
             {searchTerm
               ? `Không có đơn nào khớp với từ khóa "${searchTerm}" trong tab "${currentTabConfig.label}".`
               : activeTab === 'pending_pack'
@@ -707,16 +632,16 @@ const WarehouseFulfillmentPage = () => {
             <button
               type="button"
               onClick={() => setSearchTerm('')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink text-xs font-semibold transition-colors cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
               Xóa bộ lọc tìm kiếm
             </button>
           )}
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="space-y-5">
+        <div className="space-y-4">
+          <div className="space-y-4">
             {paginatedOrders.map((order) => {
               const items = getOrderItems(order);
               const orderCode =
@@ -741,13 +666,13 @@ const WarehouseFulfillmentPage = () => {
               return (
                 <article
                   key={order.MaDonHang}
-                  className="bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow overflow-hidden"
+                  className="bg-surface-card border border-line rounded-2xl overflow-hidden"
                 >
                   {/* ── Card Header: Order Code, Timestamp, Status ── */}
-                  <div className="px-5 py-4 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-5 py-3.5 bg-surface-subtle/60 border-b border-line flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-sm sm:text-base font-extrabold text-sky-700 tracking-wide">
+                        <span className="font-mono text-sm sm:text-base font-bold text-brand-700 tracking-wide">
                           {orderCode}
                         </span>
                         <button
@@ -755,54 +680,55 @@ const WarehouseFulfillmentPage = () => {
                           onClick={() =>
                             handleCopyText(orderCode, `code-${order.MaDonHang}`)
                           }
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-ink-subtle hover:text-brand-700 hover:bg-brand-50 transition-colors cursor-pointer"
                           title="Sao chép mã đơn hàng"
+                          aria-label={`Sao chép mã đơn ${orderCode}`}
                         >
                           {copiedKey === `code-${order.MaDonHang}` ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <Check className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
                           ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                           )}
                         </button>
                       </div>
 
-                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+                        <Clock className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
                         {formatDateTime(order.NgayMuaHang)}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">
-                        <Smartphone className="w-3.5 h-3.5 text-slate-500" />
-                        {totalUnits} máy ({items.length} biến thể SKU)
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-card border border-line text-ink-secondary text-xs font-semibold tabular-nums">
+                        <Smartphone className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+                        {totalUnits} máy · {items.length} SKU
                       </span>
 
-                      <span className="text-sm font-bold text-emerald-600">
+                      <span className="font-display text-sm font-bold text-ink tabular-nums">
                         {formatVND(order.TongTien)}
                       </span>
 
                       {isPendingPack ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-info-bg text-status-info-text border border-status-info-border">
+                          <span className="w-1.5 h-1.5 rounded-full bg-status-info" aria-hidden="true" />
                           Chờ đóng gói
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text border border-status-success-border">
+                          <span className="w-1.5 h-1.5 rounded-full bg-status-success" aria-hidden="true" />
                           Đang đóng gói · Sẵn sàng giao
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* ── Card Body: Recipient Details + Picking Items ── */}
-                  <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* ── Card Body: Flat 2-Column Split (No nested cards) ── */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-line">
                     {/* Left 4 cols: Thông tin giao nhận đầy đủ */}
-                    <div className="lg:col-span-4 bg-slate-50/70 border border-slate-200/90 rounded-xl p-4 space-y-3 h-fit">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                        <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-sky-600" />
+                    <div className="lg:col-span-4 p-5 bg-surface-subtle/25 space-y-4">
+                      <div className="flex items-center justify-between pb-2.5 border-b border-line-subtle">
+                        <h3 className="text-xs font-bold text-ink-secondary uppercase tracking-wider flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                           Thông tin người nhận
                         </h3>
                         <button
@@ -813,57 +739,57 @@ const WarehouseFulfillmentPage = () => {
                               `addr-${order.MaDonHang}`
                             )
                           }
-                          className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-semibold text-brand-700 hover:text-brand-800 inline-flex items-center gap-1 cursor-pointer"
                           title="Sao chép thông tin giao hàng"
                         >
                           {copiedKey === `addr-${order.MaDonHang}` ? (
                             <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span className="text-emerald-600">Đã chép</span>
+                              <Check className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
+                              <span className="text-status-success-text">Đã chép</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3 h-3" />
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Sao chép</span>
                             </>
                           )}
                         </button>
                       </div>
 
-                      <div className="space-y-3 text-xs sm:text-sm">
+                      <dl className="space-y-3 text-xs sm:text-sm">
                         <div className="flex items-start gap-2.5">
-                          <User className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                          <div>
-                            <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                          <User className="w-4 h-4 text-ink-subtle mt-0.5 shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <dt className="text-[11px] font-medium text-ink-subtle">
                               Tên người nhận
-                            </p>
-                            <p className="font-bold text-slate-900">
+                            </dt>
+                            <dd className="font-bold text-ink">
                               {order.TenNguoiNhan || 'Khách hàng'}
-                            </p>
+                            </dd>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-2.5">
-                          <Phone className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                          <div>
-                            <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                          <Phone className="w-4 h-4 text-ink-subtle mt-0.5 shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <dt className="text-[11px] font-medium text-ink-subtle">
                               Số điện thoại
-                            </p>
-                            <p className="font-bold font-mono text-slate-800">
+                            </dt>
+                            <dd className="font-bold font-mono text-ink tabular-nums">
                               {order.SoDienThoai || 'Chưa cập nhật'}
-                            </p>
+                            </dd>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-2.5">
-                          <MapPin className="w-4 h-4 text-rose-500 mt-0.5 shrink-0" />
-                          <div>
-                            <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide">
+                          <MapPin className="w-4 h-4 text-accent-600 mt-0.5 shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <dt className="text-[11px] font-medium text-ink-subtle">
                               Địa chỉ giao hàng
-                            </p>
-                            <p className="font-medium text-slate-700 leading-relaxed break-words">
+                            </dt>
+                            <dd className="font-medium text-ink-secondary leading-relaxed break-words">
                               {order.DiaChiGiaoHang || 'Chưa có địa chỉ giao hàng'}
-                            </p>
+                            </dd>
                           </div>
                         </div>
 
@@ -874,51 +800,52 @@ const WarehouseFulfillmentPage = () => {
                               : '';
                           return (
                             <div
-                              className={`mt-2 p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
+                              className={`pt-2.5 border-t border-line-subtle text-xs flex items-start gap-2 ${
                                 normalizedNote
-                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                  : 'bg-slate-50 border-slate-200 text-slate-500'
+                                  ? 'text-status-warning-text'
+                                  : 'text-ink-subtle'
                               }`}
                             >
                               <FileText
+                                aria-hidden="true"
                                 className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
-                                  normalizedNote ? 'text-amber-600' : 'text-slate-400'
+                                  normalizedNote ? 'text-status-warning' : 'text-ink-subtle'
                                 }`}
                               />
                               <div>
                                 <span className="font-bold">Ghi chú: </span>
-                                <span className={normalizedNote ? '' : 'italic'}>
+                                <span className={normalizedNote ? 'font-medium' : 'italic'}>
                                   {normalizedNote || 'Không có ghi chú'}
                                 </span>
                               </div>
                             </div>
                           );
                         })()}
-                      </div>
+                      </dl>
                     </div>
 
-                    {/* Right 8 cols: Danh sách máy từ chitietdonhang (Biến thể SKU, Màu sắc, Dung lượng) */}
+                    {/* Right 8 cols: Danh sách máy cần lấy trên kệ (Nhấn mạnh ảnh đúng màu sắc) */}
                     <div className="lg:col-span-8 flex flex-col">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                          <Barcode className="w-4 h-4 text-sky-600" />
-                          Danh sách Biến thể SKU cần soạn ({items.length} dòng)
+                      <div className="px-5 py-3.5 border-b border-line-subtle flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-ink-secondary uppercase tracking-wider flex items-center gap-1.5">
+                          <Barcode className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                          Danh sách lấy hàng trên kệ ({items.length} biến thể SKU)
                         </h3>
 
                         {isPendingPack && items.length > 0 && (
                           <button
                             type="button"
                             onClick={() => togglePickAllOrderItems(order)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                               allItemsPicked
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                                : 'bg-surface-card text-ink-secondary border-line hover:bg-surface-subtle'
                             }`}
                           >
                             {allItemsPicked ? (
-                              <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
+                              <CheckSquare className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
                             ) : (
-                              <Square className="w-3.5 h-3.5 text-slate-400" />
+                              <Square className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
                             )}
                             <span>
                               {allItemsPicked
@@ -930,11 +857,11 @@ const WarehouseFulfillmentPage = () => {
                       </div>
 
                       {items.length === 0 ? (
-                        <div className="flex-1 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-400">
+                        <div className="flex-1 p-8 text-center text-xs text-ink-subtle">
                           Đơn hàng chưa có dữ liệu chi tiết sản phẩm.
                         </div>
                       ) : (
-                        <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
+                        <div className="divide-y divide-line-subtle flex-1">
                           {items.map((item, idx) => {
                             const matchedVariant = resolveOrderItemVariant(item);
                             const sku = matchedVariant?.MaSKU || getItemSku(item);
@@ -981,13 +908,13 @@ const WarehouseFulfillmentPage = () => {
                             return (
                               <div
                                 key={item.MaChiTietDonHang || `${item.MaSanPham}-${idx}`}
-                                className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors ${
+                                className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4 transition-colors ${
                                   isPicked
-                                    ? 'bg-emerald-50/60'
-                                    : 'bg-white hover:bg-slate-50/70'
+                                    ? 'bg-status-success-bg/55'
+                                    : 'bg-surface-card hover:bg-surface-subtle/40'
                                 }`}
                               >
-                                <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                                <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
                                   {/* Pick Checklist Checkbox (Tab 1 helper, non-blocking) */}
                                   {isPendingPack && (
                                     <button
@@ -995,110 +922,124 @@ const WarehouseFulfillmentPage = () => {
                                       onClick={() =>
                                         togglePickItem(order.MaDonHang, item, idx)
                                       }
-                                      className="mt-1 sm:mt-0 p-1 rounded-lg text-slate-400 hover:text-emerald-600 transition-colors shrink-0 cursor-pointer"
+                                      className="mt-1 sm:mt-0 p-1.5 rounded-lg text-ink-subtle hover:text-status-success transition-colors shrink-0 cursor-pointer"
                                       title={
                                         isPicked
                                           ? 'Bỏ đánh dấu đã nhặt'
                                           : 'Đánh dấu đã nhặt đúng biến thể máy trên kệ'
                                       }
-                                      aria-label="Đánh dấu đã nhặt máy"
+                                      aria-label={`Đánh dấu đã nhặt ${displayName} màu ${displayMauSac}`}
                                     >
                                       {isPicked ? (
-                                        <CheckSquare className="w-5 h-5 text-emerald-600" />
+                                        <CheckSquare className="w-5 h-5 text-status-success" aria-hidden="true" />
                                       ) : (
-                                        <Square className="w-5 h-5 text-slate-300" />
+                                        <Square className="w-5 h-5 text-line-strong" aria-hidden="true" />
                                       )}
                                     </button>
                                   )}
 
-                                  {/* Thumbnail theo biến thể màu sắc */}
-                                  <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
-                                    {itemImg ? (
-                                      <img
-                                        key={itemImg}
-                                        src={itemImg}
-                                        alt={displayName}
-                                        className="w-full h-full object-contain"
-                                        onError={(e) => {
-                                          e.currentTarget.onerror = null;
-                                          e.currentTarget.style.display = 'none';
-                                          if (e.currentTarget.nextSibling) {
-                                            e.currentTarget.nextSibling.style.display =
-                                              'flex';
-                                          }
-                                        }}
-                                      />
-                                    ) : null}
+                                  {/* Prominent Color-Matched Shelf Thumbnail */}
+                                  <div className="relative shrink-0">
                                     <div
-                                      className={`w-full h-full items-center justify-center text-slate-300 ${
-                                        itemImg ? 'hidden' : 'flex'
+                                      className={`w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-surface-subtle border-2 overflow-hidden flex items-center justify-center p-1.5 ${
+                                        isPicked ? 'border-status-success' : 'border-line-strong'
                                       }`}
                                     >
-                                      <Smartphone className="w-6 h-6" />
+                                      {itemImg ? (
+                                        <img
+                                          key={itemImg}
+                                          src={itemImg}
+                                          alt={`${displayName} - ${displayMauSac}`}
+                                          className="w-full h-full object-contain"
+                                          onError={(e) => {
+                                            e.currentTarget.onerror = null;
+                                            e.currentTarget.style.display = 'none';
+                                            if (e.currentTarget.nextSibling) {
+                                              e.currentTarget.nextSibling.style.display = 'flex';
+                                            }
+                                          }}
+                                        />
+                                      ) : null}
+                                      <div
+                                        className={`w-full h-full items-center justify-center text-ink-subtle ${
+                                          itemImg ? 'hidden' : 'flex'
+                                        }`}
+                                      >
+                                        <Smartphone className="w-7 h-7" aria-hidden="true" />
+                                      </div>
                                     </div>
+                                    {/* Color swatch dot overlay for instant visual verification */}
+                                    <span
+                                      title={`Màu cần lấy: ${displayMauSac}`}
+                                      className={`w-4 h-4 rounded-full border-2 border-white shadow-xs absolute -bottom-1 -right-1 ${getColorDotClass(
+                                        displayMauSac
+                                      )}`}
+                                    />
                                   </div>
 
-                                  {/* Product Name + SKU + Pill Màu sắc + Pill Dung lượng */}
-                                  <div className="flex-1 min-w-0 space-y-1.5">
+                                  {/* Product Name + Prominent Color/Storage/SKU Spec */}
+                                  <div className="flex-1 min-w-0 space-y-2">
                                     <div className="flex items-center gap-2 flex-wrap">
                                       <h4
-                                        className={`text-sm font-bold leading-snug ${
-                                          isPicked
-                                            ? 'text-emerald-800'
-                                            : 'text-slate-900'
+                                        className={`font-display text-sm sm:text-[15px] font-bold leading-snug ${
+                                          isPicked ? 'text-status-success-text' : 'text-ink'
                                         }`}
                                       >
                                         {displayName}
                                       </h4>
                                       {isPicked && (
-                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                                          <CheckCircle2 className="w-3 h-3" />
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text border border-status-success-border">
+                                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                                           Đã nhặt đúng SKU
                                         </span>
                                       )}
                                     </div>
 
-                                    {/* Pills Biến thể SKU: Mã SKU, Màu sắc, Dung lượng */}
-                                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 font-mono font-bold text-slate-800">
-                                        <Barcode className="w-3.5 h-3.5 text-slate-500" />
-                                        SKU: {sku}
-                                      </span>
-
-                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-purple-800 font-semibold">
+                                    {/* Color & Storage primary pick attributes */}
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-subtle border border-line-strong text-ink text-xs font-bold">
                                         <span
-                                          className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                          aria-hidden="true"
+                                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${getColorDotClass(
                                             displayMauSac
                                           )}`}
                                         />
-                                        <Palette className="w-3 h-3" />
+                                        <Palette className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                                         <span>Màu: {displayMauSac}</span>
                                       </span>
 
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
-                                        <HardDrive className="w-3 h-3" />
-                                        <span>Dung lượng: {displayDungLuong}</span>
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 border border-brand-200 text-brand-800 text-xs font-bold">
+                                        <HardDrive className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                                        <span>{displayDungLuong}</span>
+                                      </span>
+                                    </div>
+
+                                    {/* SKU Barcode Tag */}
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-line font-mono text-[11px] font-semibold text-ink-secondary">
+                                        <Barcode className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+                                        SKU: {sku}
                                       </span>
                                     </div>
                                   </div>
                                 </div>
 
                                 {/* Right: Quantity to Pick & Variant Stock */}
-                                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 pl-9 sm:pl-0 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100">
+                                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 pl-10 sm:pl-0 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-line-subtle">
                                   <span
-                                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-extrabold border ${
+                                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-display text-sm font-extrabold border tabular-nums ${
                                       qty > 1
-                                        ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                        : 'bg-blue-50 text-blue-700 border-blue-200'
+                                        ? 'bg-accent-50 text-accent-700 border-accent-200'
+                                        : 'bg-brand-50 text-brand-700 border-brand-200'
                                     }`}
                                   >
                                     SL: &times;{qty}
                                   </span>
 
                                   {variantStock !== null && (
-                                    <div className="text-[11px] text-slate-500 font-medium text-right">
-                                      Tồn biến thể:{' '}
-                                      <strong className="text-slate-700">
+                                    <div className="text-xs text-ink-muted text-right tabular-nums">
+                                      Tồn kệ:{' '}
+                                      <strong className="font-bold text-ink">
                                         {variantStock}
                                       </strong>
                                     </div>
@@ -1113,45 +1054,45 @@ const WarehouseFulfillmentPage = () => {
                   </div>
 
                   {/* ── Card Footer: Picking Progress & Primary Action Button ── */}
-                  <div className="px-5 py-3.5 bg-slate-50/60 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="px-5 py-3.5 bg-surface-subtle/40 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-ink-muted">
                       {isPendingPack ? (
                         pickedCount > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-status-success-text tabular-nums">
+                            <CheckCircle2 className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
                             Đã kiểm trên kệ: {pickedCount}/{items.length} biến thể SKU
                           </span>
                         ) : (
                           <span>
-                            Kiểm tra đúng <strong>Biến thể SKU</strong>,{' '}
-                            <strong>Màu sắc</strong>, <strong>Dung lượng</strong>{' '}
-                            trước khi đóng gói.
+                            Kiểm tra đúng <strong className="text-ink">Hình ảnh màu sắc</strong>,{' '}
+                            <strong className="text-ink">Dung lượng</strong> và{' '}
+                            <strong className="text-ink">Mã SKU</strong> trước khi đóng gói.
                           </span>
                         )
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 font-medium text-indigo-700">
-                          <PackageCheck className="w-4 h-4 text-indigo-600" />
-                          Kiện hàng đã niêm phong — bấm &quot;Sẵn sàng giao / Chuyển Shipper&quot; để thông báo Shipper nhận đơn.
+                        <span className="inline-flex items-center gap-1.5 font-medium text-brand-800">
+                          <PackageCheck className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                          Kiện hàng đã niêm phong — bấm &ldquo;Sẵn sàng giao / Chuyển Shipper&rdquo; để thông báo Shipper nhận đơn.
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-end">
+                    <div className="flex items-center justify-end shrink-0">
                       {isPendingPack ? (
                         <button
                           type="button"
                           onClick={() => handlePackOrder(order)}
                           disabled={isProcessing}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm shadow-blue-600/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 min-h-[42px] rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                         >
                           {isProcessing ? (
                             <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                               <span>Đang cập nhật...</span>
                             </>
                           ) : (
                             <>
-                              <PackageCheck className="w-4 h-4" />
+                              <PackageCheck className="w-4 h-4" aria-hidden="true" />
                               <span>Xác nhận Đóng gói</span>
                             </>
                           )}
@@ -1161,16 +1102,16 @@ const WarehouseFulfillmentPage = () => {
                           type="button"
                           onClick={() => handleShipOrder(order)}
                           disabled={isProcessing}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 min-h-[42px] rounded-xl bg-status-success hover:bg-status-success-strong text-white text-sm font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                         >
                           {isProcessing ? (
                             <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                               <span>Đang bàn giao...</span>
                             </>
                           ) : (
                             <>
-                              <Truck className="w-4 h-4" />
+                              <Truck className="w-4 h-4" aria-hidden="true" />
                               <span>Sẵn sàng giao / Chuyển Shipper</span>
                             </>
                           )}
@@ -1188,7 +1129,7 @@ const WarehouseFulfillmentPage = () => {
             totalItems={filteredOrders.length}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
-            className="rounded-2xl border border-slate-200 shadow-sm"
+            className="rounded-2xl border border-line"
           />
         </div>
       )}
