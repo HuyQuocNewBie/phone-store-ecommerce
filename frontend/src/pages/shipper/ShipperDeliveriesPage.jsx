@@ -45,6 +45,7 @@ const TABS = [
     label: 'Đơn chờ nhận giao',
     shortLabel: 'Chờ nhận',
     status: ORDER_STATUS.CHO_GIAO_HANG,
+    statuses: [ORDER_STATUS.CHO_GIAO_HANG],
     icon: Clock,
   },
   {
@@ -52,6 +53,7 @@ const TABS = [
     label: 'Đơn đang đi giao',
     shortLabel: 'Đang giao',
     status: ORDER_STATUS.DANG_GIAO,
+    statuses: [ORDER_STATUS.DANG_GIAO],
     icon: Truck,
   },
   {
@@ -59,9 +61,14 @@ const TABS = [
     label: 'Lịch sử đã giao',
     shortLabel: 'Lịch sử',
     status: ORDER_STATUS.DA_GIAO,
+    statuses: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.GIAO_THAT_BAI],
     icon: History,
   },
 ];
+
+const TAB_STATUS_SETS = Object.fromEntries(
+  TABS.map((tab) => [tab.id, new Set(tab.statuses)])
+);
 
 const FAIL_DELIVERY_REASONS = [
   'Khách hàng từ chối nhận hàng',
@@ -71,6 +78,69 @@ const FAIL_DELIVERY_REASONS = [
 ];
 
 const MAX_PROOF_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
+const foldSearchText = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .trim();
+
+const STATUS_FOLDED_MAP = {
+  chogiaohang: ORDER_STATUS.CHO_GIAO_HANG,
+  'cho giao hang': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho shipper nhan': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho shipper': ORDER_STATUS.CHO_GIAO_HANG,
+  'cho nhan giao': ORDER_STATUS.CHO_GIAO_HANG,
+  danggiao: ORDER_STATUS.DANG_GIAO,
+  'dang giao': ORDER_STATUS.DANG_GIAO,
+  'dang giao hang': ORDER_STATUS.DANG_GIAO,
+  'dang di giao': ORDER_STATUS.DANG_GIAO,
+  dagiao: ORDER_STATUS.DA_GIAO,
+  'da giao': ORDER_STATUS.DA_GIAO,
+  'da giao hang': ORDER_STATUS.DA_GIAO,
+  'da giao thanh cong': ORDER_STATUS.DA_GIAO,
+  'da hoan thanh': ORDER_STATUS.DA_GIAO,
+  hoantat: ORDER_STATUS.DA_GIAO,
+  'hoan tat': ORDER_STATUS.DA_GIAO,
+  giaothatbai: ORDER_STATUS.GIAO_THAT_BAI,
+  'giao that bai': ORDER_STATUS.GIAO_THAT_BAI,
+  'hoan hang': ORDER_STATUS.GIAO_THAT_BAI,
+  'giao that bai / hoan hang': ORDER_STATUS.GIAO_THAT_BAI,
+};
+
+const getNormalizedOrderStatus = (order) => {
+  const raw =
+    [order?.TrangThai, order?.TrangThaiDonHang, order?.trangThai, order?.trangThaiDonHang].find(
+      (value) => value !== undefined && value !== null && String(value).trim() !== ''
+    ) || '';
+  const normalized = normalizeOrderStatus(raw);
+  if (Object.values(ORDER_STATUS).includes(normalized)) {
+    return normalized;
+  }
+  const folded = foldSearchText(normalized || raw);
+  return STATUS_FOLDED_MAP[folded] || normalized || '';
+};
+
+const normalizeShipperOrder = (order) => {
+  const normalizedStatus = getNormalizedOrderStatus(order);
+  return {
+    ...order,
+    TrangThai: normalizedStatus || order?.TrangThai || order?.TrangThaiDonHang || '',
+    TrangThaiDonHang:
+      normalizedStatus || order?.TrangThaiDonHang || order?.TrangThai || '',
+    normalizedStatus,
+  };
+};
+
+const getOrderDisplayCode = (order) =>
+  order?.CodeDonHang ||
+  order?.MaDonHienThi ||
+  formatOrderCode(order?.MaDonHang, order?.NgayMuaHang);
+
+const getOrderAddress = (order) =>
+  order?.DiaChiGiaoHang || order?.DiaChiGiao || '';
 
 const getOrderItems = (order) => {
   if (Array.isArray(order?.chitietdonhang)) return order.chitietdonhang;
@@ -91,13 +161,6 @@ const getCodAmount = (order) => {
 const ShipperDeliveriesPage = () => {
   const [deliveries, setDeliveries] = useState([]);
   const [sessionHistory, setSessionHistory] = useState([]);
-  const [summary, setSummary] = useState({
-    waitingCount: 0,
-    deliveringCount: 0,
-    deliveredCount: 0,
-    failedCount: 0,
-    totalCodToCollect: 0,
-  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -147,10 +210,15 @@ const ShipperDeliveriesPage = () => {
       if (requestId !== latestRequestIdRef.current) return;
 
       const list = Array.isArray(res.data?.data) ? res.data.data : [];
+      const serverIds = new Set(
+        list
+          .filter((item) => item?.MaDonHang !== undefined && item?.MaDonHang !== null)
+          .map((item) => String(item.MaDonHang))
+      );
       setDeliveries(list);
-      if (res.data?.summary) {
-        setSummary(res.data.summary);
-      }
+      setSessionHistory((prev) =>
+        prev.filter((item) => !serverIds.has(String(item?.MaDonHang)))
+      );
     } catch (err) {
       if (requestId !== latestRequestIdRef.current) return;
       const msg =
@@ -239,89 +307,167 @@ const ShipperDeliveriesPage = () => {
     };
   }, [completeTarget, completing, failTarget, failing, lightboxImage, proofPreview]);
 
+  const normalizedOrders = useMemo(() => {
+    const byId = new Map();
+    const serverOrderKeys = new Set();
+
+    deliveries.forEach((order, index) => {
+      if (!order) return;
+      const key =
+        order.MaDonHang !== undefined && order.MaDonHang !== null
+          ? String(order.MaDonHang)
+          : `server-${index}`;
+      byId.set(key, normalizeShipperOrder(order));
+      serverOrderKeys.add(key);
+    });
+
+    const optimisticSessionOrders = [];
+    sessionHistory.forEach((order) => {
+      if (!order || order.MaDonHang === undefined || order.MaDonHang === null) return;
+      const key = String(order.MaDonHang);
+      if (serverOrderKeys.has(key) || byId.has(key)) return;
+      const normalizedOrder = normalizeShipperOrder(order);
+      byId.set(key, normalizedOrder);
+      optimisticSessionOrders.push(normalizedOrder);
+    });
+
+    const serverOrders = [];
+    byId.forEach((order, key) => {
+      if (serverOrderKeys.has(key)) {
+        serverOrders.push(order);
+      }
+    });
+
+    return [...optimisticSessionOrders, ...serverOrders];
+  }, [deliveries, sessionHistory]);
+
   const waitingOrders = useMemo(
     () =>
-      deliveries.filter(
-        (d) => normalizeOrderStatus(d.TrangThaiDonHang) === ORDER_STATUS.CHO_GIAO_HANG
+      normalizedOrders.filter((d) =>
+        TAB_STATUS_SETS.waiting.has(d.normalizedStatus)
       ),
-    [deliveries]
+    [normalizedOrders]
   );
 
   const deliveringOrders = useMemo(
     () =>
-      deliveries.filter(
-        (d) => normalizeOrderStatus(d.TrangThaiDonHang) === ORDER_STATUS.DANG_GIAO
+      normalizedOrders.filter((d) =>
+        TAB_STATUS_SETS.delivering.has(d.normalizedStatus)
       ),
-    [deliveries]
+    [normalizedOrders]
   );
 
-  const historyOrders = useMemo(() => {
-    const map = new Map();
-    deliveries.forEach((d) => {
-      const status = normalizeOrderStatus(d.TrangThaiDonHang);
-      if (status === ORDER_STATUS.DA_GIAO || status === ORDER_STATUS.GIAO_THAT_BAI) {
-        map.set(d.MaDonHang, d);
-      }
-    });
-    sessionHistory.forEach((d) => {
-      if (d?.MaDonHang) {
-        map.set(d.MaDonHang, d);
-      }
-    });
-    return Array.from(map.values());
-  }, [deliveries, sessionHistory]);
+  const historyOrders = useMemo(
+    () =>
+      normalizedOrders.filter((d) =>
+        TAB_STATUS_SETS.history.has(d.normalizedStatus)
+      ),
+    [normalizedOrders]
+  );
+
+  const deliveredOrders = useMemo(
+    () =>
+      historyOrders.filter(
+        (d) => d.normalizedStatus === ORDER_STATUS.DA_GIAO
+      ),
+    [historyOrders]
+  );
+
+  const failedOrders = useMemo(
+    () =>
+      historyOrders.filter(
+        (d) => d.normalizedStatus === ORDER_STATUS.GIAO_THAT_BAI
+      ),
+    [historyOrders]
+  );
 
   const liveTotalCodToCollect = useMemo(
     () => deliveringOrders.reduce((sum, d) => sum + getCodAmount(d), 0),
     [deliveringOrders]
   );
 
-  const tabOrdersMap = {
-    waiting: waitingOrders,
-    delivering: deliveringOrders,
-    history: historyOrders,
-  };
+  const kpiSummary = useMemo(
+    () => ({
+      waitingCount: waitingOrders.length,
+      deliveringCount: deliveringOrders.length,
+      deliveredCount: deliveredOrders.length,
+      failedCount: failedOrders.length,
+      historyCount: historyOrders.length,
+      totalCodToCollect: liveTotalCodToCollect,
+    }),
+    [
+      waitingOrders.length,
+      deliveringOrders.length,
+      deliveredOrders.length,
+      failedOrders.length,
+      historyOrders.length,
+      liveTotalCodToCollect,
+    ]
+  );
 
-  const tabBadgeCount = {
-    waiting: waitingOrders.length,
-    delivering: deliveringOrders.length,
-    history: Math.max(
-      Number(summary.deliveredCount || 0),
-      historyOrders.filter(
-        (o) => normalizeOrderStatus(o.TrangThaiDonHang) === ORDER_STATUS.DA_GIAO
-      ).length
-    ),
-  };
+  const tabBadgeCount = useMemo(
+    () => ({
+      waiting: kpiSummary.waitingCount,
+      delivering: kpiSummary.deliveringCount,
+      history: kpiSummary.historyCount,
+    }),
+    [kpiSummary]
+  );
 
-  const tabOrders = tabOrdersMap[activeTab] || waitingOrders;
+  const tabOrders = useMemo(() => {
+    if (activeTab === 'delivering') return deliveringOrders;
+    if (activeTab === 'history') return historyOrders;
+    return waitingOrders;
+  }, [activeTab, waitingOrders, deliveringOrders, historyOrders]);
 
   const filteredOrders = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
     if (!keyword) return tabOrders;
 
+    const foldedKeyword = foldSearchText(searchTerm);
+    const compactKeyword = keyword.replace(/^#/, '').replace(/[\s.-]+/g, '');
+
     return tabOrders.filter((order) => {
-      const code = (
-        order.CodeDonHang || formatOrderCode(order.MaDonHang, order.NgayMuaHang)
-      ).toLowerCase();
+      const code = getOrderDisplayCode(order).toLowerCase();
       const idStr = String(order.MaDonHang || '').toLowerCase();
       const name = String(order.TenNguoiNhan || '').toLowerCase();
+      const foldedName = foldSearchText(order.TenNguoiNhan);
       const phone = String(order.SoDienThoai || '').toLowerCase();
-      const addr = String(order.DiaChiGiaoHang || '').toLowerCase();
+      const compactPhone = phone.replace(/[\s.-]+/g, '');
+      const address = getOrderAddress(order);
+      const addr = address.toLowerCase();
+      const foldedAddr = foldSearchText(address);
 
       if (
         code.includes(keyword) ||
         idStr.includes(keyword) ||
         name.includes(keyword) ||
+        (foldedKeyword && foldedName.includes(foldedKeyword)) ||
         phone.includes(keyword) ||
-        addr.includes(keyword)
+        addr.includes(keyword) ||
+        (foldedKeyword && foldedAddr.includes(foldedKeyword)) ||
+        (compactKeyword &&
+          (code.includes(compactKeyword) ||
+            idStr === compactKeyword ||
+            compactPhone.includes(compactKeyword)))
       ) {
         return true;
       }
 
       return getOrderItems(order).some((it) => {
         const pName = String(it.TenSanPham || '').toLowerCase();
-        const sku = String(it.MaSKU || '').toLowerCase();
-        return pName.includes(keyword) || sku.includes(keyword);
+        const foldedPName = foldSearchText(it.TenSanPham);
+        const sku = String(it.MaSKU || it.SKU || it.sku || '').toLowerCase();
+        const variantText = `${it.MauSac || ''} ${it.DungLuong || ''}`.toLowerCase();
+        const foldedVariant = foldSearchText(variantText);
+        return (
+          pName.includes(keyword) ||
+          (foldedKeyword && foldedPName.includes(foldedKeyword)) ||
+          sku.includes(keyword) ||
+          (compactKeyword && sku.includes(compactKeyword)) ||
+          variantText.includes(keyword) ||
+          (foldedKeyword && foldedVariant.includes(foldedKeyword))
+        );
       });
     });
   }, [tabOrders, searchTerm]);
@@ -331,10 +477,18 @@ const ShipperDeliveriesPage = () => {
   }, [activeTab, searchTerm]);
 
   const totalPages = Math.ceil(filteredOrders.length / ITEMS_PER_PAGE) || 1;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const paginatedOrders = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
     return filteredOrders.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredOrders, currentPage]);
+  }, [filteredOrders, currentPage, totalPages]);
 
   const handleCopyText = async (text, key) => {
     if (!text) return;
@@ -366,7 +520,11 @@ const ShipperDeliveriesPage = () => {
       setDeliveries((prev) =>
         prev.map((o) =>
           o.MaDonHang === orderId
-            ? { ...(updated || o), TrangThaiDonHang: ORDER_STATUS.DANG_GIAO }
+            ? {
+                ...(updated || o),
+                TrangThai: updated?.TrangThai || ORDER_STATUS.DANG_GIAO,
+                TrangThaiDonHang: updated?.TrangThaiDonHang || ORDER_STATUS.DANG_GIAO,
+              }
             : o
         )
       );
@@ -470,7 +628,8 @@ const ShipperDeliveriesPage = () => {
       const completedOrder = {
         ...completeTarget,
         ...(res.data?.data || {}),
-        TrangThaiDonHang: ORDER_STATUS.DA_GIAO,
+        TrangThai: res.data?.data?.TrangThai || ORDER_STATUS.DA_GIAO,
+        TrangThaiDonHang: res.data?.data?.TrangThaiDonHang || ORDER_STATUS.DA_GIAO,
         NgayGiaoThanhCong:
           res.data?.data?.NgayGiaoThanhCong || new Date().toISOString(),
       };
@@ -540,7 +699,8 @@ const ShipperDeliveriesPage = () => {
       const failedOrder = {
         ...failTarget,
         ...(res.data?.data || {}),
-        TrangThaiDonHang: ORDER_STATUS.GIAO_THAT_BAI,
+        TrangThai: res.data?.data?.TrangThai || ORDER_STATUS.GIAO_THAT_BAI,
+        TrangThaiDonHang: res.data?.data?.TrangThaiDonHang || ORDER_STATUS.GIAO_THAT_BAI,
       };
 
       setDeliveries((prev) => prev.filter((o) => o.MaDonHang !== orderId));
@@ -616,7 +776,7 @@ const ShipperDeliveriesPage = () => {
               <Clock className="w-4 h-4 text-accent-700 shrink-0" aria-hidden="true" />
             </div>
             <p className="mt-1 font-display text-lg sm:text-xl font-extrabold text-ink tabular-nums leading-tight">
-              {waitingOrders.length}
+              {kpiSummary.waitingCount}
               <span className="ml-1.5 text-xs font-medium text-ink-subtle">đơn</span>
             </p>
           </button>
@@ -635,7 +795,7 @@ const ShipperDeliveriesPage = () => {
               <Truck className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
             </div>
             <p className="mt-1 font-display text-lg sm:text-xl font-extrabold text-brand-700 tabular-nums leading-tight">
-              {deliveringOrders.length}
+              {kpiSummary.deliveringCount}
               <span className="ml-1.5 text-xs font-medium text-ink-subtle">đơn</span>
             </p>
           </button>
@@ -646,7 +806,7 @@ const ShipperDeliveriesPage = () => {
               <Banknote className="w-4 h-4 text-status-warning-strong shrink-0" aria-hidden="true" />
             </div>
             <p className="mt-1 font-display text-lg sm:text-xl font-extrabold text-status-warning-text tabular-nums leading-tight break-words">
-              {formatVND(liveTotalCodToCollect)}
+              {formatVND(kpiSummary.totalCodToCollect)}
             </p>
           </div>
 
@@ -664,7 +824,7 @@ const ShipperDeliveriesPage = () => {
               <PackageCheck className="w-4 h-4 text-status-success-strong shrink-0" aria-hidden="true" />
             </div>
             <p className="mt-1 font-display text-lg sm:text-xl font-extrabold text-status-success-text tabular-nums leading-tight">
-              {summary.deliveredCount || 0}
+              {kpiSummary.deliveredCount}
               <span className="ml-1.5 text-xs font-medium text-ink-subtle">đơn</span>
             </p>
           </button>
@@ -751,13 +911,13 @@ const ShipperDeliveriesPage = () => {
             {activeTabMeta.label}
           </h3>
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-surface-subtle text-ink-secondary border border-line tabular-nums shrink-0">
-            {activeTab === 'history' ? tabBadgeCount.history : filteredOrders.length}
+            {filteredOrders.length}
           </span>
           {activeTab === 'history' && !loading && !error && (
             <span className="text-xs font-medium text-ink-muted tabular-nums">
               · Giao thất bại / hoàn hàng:{' '}
               <strong className="font-semibold text-status-danger-text">
-                {summary.failedCount || 0} đơn
+                {kpiSummary.failedCount} đơn
               </strong>
             </span>
           )}
@@ -837,28 +997,24 @@ const ShipperDeliveriesPage = () => {
             )}
           </div>
           <h3 className="font-display text-base font-bold text-ink">
-            {searchTerm
+            {searchTerm.trim()
               ? 'Không tìm thấy đơn giao hàng phù hợp'
               : activeTab === 'waiting'
               ? 'Hiện chưa có đơn nào chờ nhận giao'
               : activeTab === 'delivering'
               ? 'Bạn chưa có đơn nào đang đi giao'
-              : (summary.deliveredCount || 0) > 0 || (summary.failedCount || 0) > 0
-              ? `Hệ thống đã ghi nhận ${summary.deliveredCount || 0} đơn giao thành công`
               : 'Chưa có lịch sử giao hàng'}
           </h3>
           <p className="text-sm text-ink-muted max-w-lg mx-auto leading-relaxed">
-            {searchTerm
-              ? `Không có đơn nào khớp với từ khóa "${searchTerm}".`
+            {searchTerm.trim()
+              ? `Không có đơn nào khớp với từ khóa "${searchTerm.trim()}".`
               : activeTab === 'waiting'
               ? 'Khi nhân viên kho đóng gói xong và chuyển sang Shipper, đơn hàng mới sẽ tự động hiển thị tại đây.'
               : activeTab === 'delivering'
               ? 'Chuyển sang mục "Đơn chờ nhận giao" để tiếp nhận các kiện hàng mới từ kho.'
-              : (summary.deliveredCount || 0) > 0 || (summary.failedCount || 0) > 0
-              ? 'Các đơn bạn vừa xác nhận hoàn tất hoặc báo hoàn hàng trong ca làm việc hiện tại sẽ xuất hiện chi tiết kèm ảnh bằng chứng ngay tại đây.'
-              : 'Sau khi bạn xác nhận giao hàng thành công, đơn hàng và ảnh bằng chứng giao sẽ được lưu hiển thị tại đây.'}
+              : 'Sau khi bạn xác nhận giao hàng thành công hoặc báo hoàn hàng, đơn hàng và ảnh bằng chứng giao sẽ được lưu hiển thị tại đây.'}
           </p>
-          {!searchTerm && activeTab !== 'waiting' && (
+          {!searchTerm.trim() && activeTab !== 'waiting' && (
             <div className="pt-2">
               <button
                 type="button"
@@ -881,20 +1037,20 @@ const ShipperDeliveriesPage = () => {
         <div className="space-y-4">
           {paginatedOrders.map((order) => {
             const items = getOrderItems(order);
-            const orderCode =
-              order.CodeDonHang || formatOrderCode(order.MaDonHang, order.NgayMuaHang);
+            const orderCode = getOrderDisplayCode(order);
+            const shippingAddress = getOrderAddress(order);
             const codAmount = getCodAmount(order);
             const isCOD = codAmount > 0 && !order.DaThanhToanOnline;
             const totalUnits = items.reduce((sum, it) => sum + Number(it.SoLuong || 0), 0);
-            const normalizedStatus = normalizeOrderStatus(order.TrangThaiDonHang);
+            const normalizedStatus = order.normalizedStatus || getNormalizedOrderStatus(order);
             const isWaitingTab = normalizedStatus === ORDER_STATUS.CHO_GIAO_HANG;
             const isDelivering = normalizedStatus === ORDER_STATUS.DANG_GIAO;
             const isDelivered = normalizedStatus === ORDER_STATUS.DA_GIAO;
             const isFailed = normalizedStatus === ORDER_STATUS.GIAO_THAT_BAI;
             const isAccepting = acceptingId === order.MaDonHang;
-            const mapsUrl = order.DiaChiGiaoHang
+            const mapsUrl = shippingAddress
               ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  order.DiaChiGiaoHang
+                  shippingAddress
                 )}`
               : null;
 
@@ -1053,7 +1209,7 @@ const ShipperDeliveriesPage = () => {
                           aria-hidden="true"
                         />
                         <p className="text-sm font-medium text-ink leading-relaxed break-words">
-                          {order.DiaChiGiaoHang || 'Chưa có địa chỉ giao hàng'}
+                          {shippingAddress || 'Chưa có địa chỉ giao hàng'}
                         </p>
                       </div>
 
@@ -1063,7 +1219,7 @@ const ShipperDeliveriesPage = () => {
                           onClick={() =>
                             handleCopyText(
                               `${order.TenNguoiNhan || ''} - ${order.SoDienThoai || ''} - ${
-                                order.DiaChiGiaoHang || ''
+                                shippingAddress
                               }`,
                               `addr-${order.MaDonHang}`
                             )
