@@ -1,3 +1,5 @@
+const { ORDER_STATUS, normalizeOrderStatus } = require('./orderStatus');
+
 /**
  * Helper dùng chung cho nghiệp vụ tồn kho theo biến thể SKU (`sanpham_bienthe`).
  *
@@ -412,6 +414,86 @@ const ensureReturnRefundColumns = async (conn) => {
   }
 };
 
+/**
+ * Suy ra TrangThaiThanhToan ('DaThanhToan' | 'ChuaThanhToan') nhất quán giữa User, Shipper & Admin.
+ */
+const resolveOrderPaymentStatus = (phuongThucThanhToan, maTrangThaiThanhToan, trangThaiDonHang) => {
+  const methodUpper = String(phuongThucThanhToan || 'COD').toUpperCase().trim();
+  const isOnline =
+    methodUpper.includes('VNPAY') || methodUpper.includes('VN PAY') || methodUpper.includes('ZALO');
+  if (isOnline) {
+    return Number(maTrangThaiThanhToan) === 1 ? 'DaThanhToan' : 'ChuaThanhToan';
+  }
+  return normalizeOrderStatus(trangThaiDonHang) === ORDER_STATUS.DA_GIAO
+    ? 'DaThanhToan'
+    : 'ChuaThanhToan';
+};
+
+/**
+ * Đồng bộ trạng thái thanh toán COD thành đã thanh toán (MaTrangThaiThanhToan = 1)
+ * trong bảng `thanhtoan` khi đơn hàng được giao thành công (`DaGiao`).
+ */
+const syncCodOrderPaymentAsPaid = async (conn, { orderId, maNguoiDung = null, tongTien = 0 }) => {
+  const [methodRows] = await conn.query(
+    `SELECT COALESCE(
+       (SELECT pt.TenPhuongThucThanhToan
+        FROM thanhtoan tt
+        JOIN phuongthucthanhtoan pt ON tt.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan
+        WHERE tt.MaDonHang = ?
+        ORDER BY tt.MaThanhToan DESC
+        LIMIT 1),
+       (SELECT pt.TenPhuongThucThanhToan
+        FROM lichsumuahang lsm
+        JOIN phuongthucthanhtoan pt ON lsm.MaPhuongThucThanhToan = pt.MaPhuongThucThanhToan
+        WHERE lsm.MaDonHang = ?
+        ORDER BY lsm.MaLichSuMuaHang DESC
+        LIMIT 1),
+       'COD'
+     ) AS PhuongThucThanhToan`,
+    [orderId, orderId]
+  );
+
+  const methodUpper = String(methodRows[0]?.PhuongThucThanhToan || 'COD').toUpperCase().trim();
+  const isOnline =
+    methodUpper.includes('VNPAY') || methodUpper.includes('VN PAY') || methodUpper.includes('ZALO');
+  if (isOnline) {
+    return false;
+  }
+
+  const [existingPayments] = await conn.query(
+    `SELECT MaThanhToan FROM thanhtoan WHERE MaDonHang = ? ORDER BY MaThanhToan DESC LIMIT 1`,
+    [orderId]
+  );
+
+  if (existingPayments.length > 0) {
+    await conn.query(
+      `UPDATE thanhtoan
+       SET MaTrangThaiThanhToan = 1,
+           NgayThanhToan = NOW()
+       WHERE MaThanhToan = ?`,
+      [existingPayments[0].MaThanhToan]
+    );
+    return true;
+  }
+
+  if (maNguoiDung) {
+    const [insertRes] = await conn.query(
+      `INSERT INTO thanhtoan (MaDonHang, MaNguoiDung, SoTien, NgayThanhToan, MaTrangThaiThanhToan, MaPhuongThucThanhToan)
+       VALUES (?, ?, ?, NOW(), 1, 1)`,
+      [orderId, maNguoiDung, Number(tongTien || 0)]
+    );
+    await conn.query(
+      `UPDATE lichsumuahang
+       SET MaThanhToan = COALESCE(MaThanhToan, ?)
+       WHERE MaDonHang = ?`,
+      [insertRes.insertId, orderId]
+    );
+    return true;
+  }
+
+  return false;
+};
+
 module.exports = {
   normalizeAttr,
   formatVariantLabel,
@@ -425,5 +507,7 @@ module.exports = {
   formatVND,
   ensureReturnVariantColumn,
   ensureOrderDeliveryColumns,
-  ensureReturnRefundColumns
+  ensureReturnRefundColumns,
+  resolveOrderPaymentStatus,
+  syncCodOrderPaymentAsPaid
 };

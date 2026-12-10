@@ -9,7 +9,9 @@ const { pushNotification } = require('../../utils/notificationHelper');
 const {
   restoreOrderItemStock,
   formatVND,
-  ensureOrderDeliveryColumns
+  ensureOrderDeliveryColumns,
+  resolveOrderPaymentStatus,
+  syncCodOrderPaymentAsPaid
 } = require('../../utils/variantStockHelper');
 
 const parsePositiveOrderId = (rawId) => {
@@ -106,6 +108,11 @@ const hydrateShipperOrders = async (orders) => {
     const normalizedStatus = normalizeOrderStatus(order.TrangThaiDonHang) || order.TrangThaiDonHang;
     const shippingAddress = order.DiaChiGiaoHang || '';
     const deliveredAt = order.NgayGiaoThanhCong || null;
+    const paymentStatus = resolveOrderPaymentStatus(
+      order.PhuongThucThanhToan,
+      order.MaTrangThaiThanhToan,
+      normalizedStatus
+    );
 
     return {
       MaDonHang: order.MaDonHang,
@@ -115,6 +122,7 @@ const hydrateShipperOrders = async (orders) => {
       NgayMuaHang: order.NgayMuaHang,
       TrangThaiDonHang: normalizedStatus,
       TrangThai: normalizedStatus,
+      TrangThaiThanhToan: paymentStatus,
       TenNguoiNhan: order.TenNguoiNhan || 'Khách hàng',
       SoDienThoai: order.SoDienThoai || '',
       DiaChiGiaoHang: shippingAddress,
@@ -165,7 +173,12 @@ const SHIPPER_ORDER_SELECT = `
        ORDER BY lsm.MaLichSuMuaHang DESC
        LIMIT 1),
       'COD'
-    ) AS PhuongThucThanhToan
+    ) AS PhuongThucThanhToan,
+    (SELECT tt.MaTrangThaiThanhToan
+     FROM thanhtoan tt
+     WHERE tt.MaDonHang = d.MaDonHang
+     ORDER BY tt.MaThanhToan DESC
+     LIMIT 1) AS MaTrangThaiThanhToan
   FROM donhang d
   LEFT JOIN nguoidung u ON d.MaNguoiDung = u.MaNguoiDung
   LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
@@ -431,7 +444,7 @@ const completeDelivery = async (req, res, next) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT MaDonHang, NgayMuaHang, TrangThaiDonHang, MaShipper, TenNguoiNhan, TongTien
+      `SELECT MaDonHang, MaNguoiDung, NgayMuaHang, TrangThaiDonHang, MaShipper, TenNguoiNhan, TongTien
        FROM donhang
        WHERE MaDonHang = ?
        FOR UPDATE`,
@@ -480,6 +493,12 @@ const completeDelivery = async (req, res, next) => {
       [ORDER_STATUS.DA_GIAO, orderId]
     );
 
+    await syncCodOrderPaymentAsPaid(connection, {
+      orderId,
+      maNguoiDung: order.MaNguoiDung,
+      tongTien: order.TongTien
+    });
+
     await connection.commit();
 
     const [updatedRows] = await pool.query(
@@ -504,6 +523,8 @@ const completeDelivery = async (req, res, next) => {
         MaDonHang: orderId,
         CodeDonHang: orderCode,
         TrangThaiDonHang: ORDER_STATUS.DA_GIAO,
+        TrangThai: ORDER_STATUS.DA_GIAO,
+        TrangThaiThanhToan: 'DaThanhToan',
         MaShipper: shipperId,
         AnhBangChungGiao: proofImageUrl
       }

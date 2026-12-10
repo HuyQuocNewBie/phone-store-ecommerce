@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, RefreshCw, Search, AlertCircle,
   CheckCircle2, Clock, Settings, Truck, XCircle, Package,
-  Eye, X, User, Phone, CreditCard, Check
+  Eye, X, User, Phone, CreditCard, Check, Camera, ExternalLink, ZoomIn
 } from 'lucide-react';
 import api from '../../../services/api';
 import Pagination from '../../../components/common/Pagination';
@@ -129,44 +129,114 @@ const OrderListPage = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalDetail, setModalDetail] = useState(null);
+  const [proofLightbox, setProofLightbox] = useState(null);
+  const [proofImgError, setProofImgError] = useState(false);
+
+  const isFetchingRef = useRef(false);
+  const latestRequestIdRef = useRef(0);
+  const selectedOrderRef = useRef(null);
+
+  useEffect(() => {
+    selectedOrderRef.current = selectedOrder;
+  }, [selectedOrder]);
+
+  useEffect(() => {
+    setProofImgError(false);
+  }, [proofLightbox?.url]);
+
+  useEffect(() => {
+    if (!proofLightbox) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setProofLightbox(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [proofLightbox]);
 
   // 1. Tải danh sách đơn hàng từ API
-  const fetchOrders = useCallback(async ({ silent = false } = {}) => {
+  const fetchOrders = useCallback(async ({ silent = false, force = false } = {}) => {
+    if (silent && !force && isFetchingRef.current) return;
+
+    const requestId = ++latestRequestIdRef.current;
+    isFetchingRef.current = true;
+
     if (!silent) {
       setLoading(true);
     }
     setError(null);
     try {
       const res = await api.get('/admin/orders');
-      setOrders(res.data?.data || []);
+      if (requestId !== latestRequestIdRef.current) return;
+
+      const nextOrders = res.data?.data || [];
+      setOrders(nextOrders);
+
+      // Tự động đồng bộ modal Chi tiết nếu Admin đang mở đơn hàng vừa thay đổi
+      const openOrder = selectedOrderRef.current;
+      if (openOrder) {
+        const refreshed = nextOrders.find((o) => o.MaDonHang === openOrder.MaDonHang);
+        if (refreshed) {
+          const hasChanged =
+            refreshed.TrangThaiDonHang !== openOrder.TrangThaiDonHang ||
+            refreshed.AnhBangChungGiao !== openOrder.AnhBangChungGiao ||
+            refreshed.NgayGiaoThanhCong !== openOrder.NgayGiaoThanhCong ||
+            refreshed.TenShipper !== openOrder.TenShipper ||
+            refreshed.TrangThaiThanhToan !== openOrder.TrangThaiThanhToan;
+
+          setSelectedOrder(refreshed);
+          if (hasChanged) {
+            try {
+              const detailRes = await api.get(`/admin/orders/${openOrder.MaDonHang}`);
+              if (detailRes.data?.success && detailRes.data.data) {
+                setModalDetail(detailRes.data.data);
+              }
+            } catch {
+              setModalDetail((prev) => (prev ? { ...prev, ...refreshed } : prev));
+            }
+          }
+        }
+      }
     } catch (err) {
+      if (requestId !== latestRequestIdRef.current) return;
       if (!silent) {
         setError(err.response?.data?.message || 'Không thể tải danh sách đơn hàng');
       }
     } finally {
-      if (!silent) {
-        setLoading(false);
+      if (requestId === latestRequestIdRef.current) {
+        isFetchingRef.current = false;
+        if (!silent) {
+          setLoading(false);
+        }
       }
     }
   }, []);
 
   useEffect(() => {
-    fetchOrders();
+    fetchOrders({ force: true });
   }, [fetchOrders]);
 
-  // Tự động đồng bộ khi Kho hoặc User thao tác trên tab khác / khi quay lại tab Admin
+  // Tự động đồng bộ khi Shipper, Kho hoặc User thao tác trên tab/thiết bị khác
   useEffect(() => {
-    const syncOrders = () => fetchOrders({ silent: true });
+    const syncOrders = () => fetchOrders({ silent: true, force: true });
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         syncOrders();
       }
     };
     const unsubscribe = subscribeOrderStatusChanges(syncOrders);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchOrders({ silent: true });
+      }
+    }, 5000);
+
     window.addEventListener('focus', syncOrders);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       unsubscribe();
+      window.clearInterval(intervalId);
       window.removeEventListener('focus', syncOrders);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -220,16 +290,24 @@ const OrderListPage = () => {
       toast.success(msg, { id: `order-status-${orderId}` });
 
       // Update state tại chỗ trong danh sách
+      const nextPayPatch =
+        normalizeOrderStatus(resolvedStatus) === ORDER_STATUS.DA_GIAO
+          ? { TrangThaiThanhToan: 'DaThanhToan' }
+          : {};
       setOrders((prev) =>
         prev.map((order) =>
-          order.MaDonHang === orderId ? { ...order, TrangThaiDonHang: resolvedStatus } : order
+          order.MaDonHang === orderId
+            ? { ...order, TrangThaiDonHang: resolvedStatus, ...nextPayPatch }
+            : order
         )
       );
 
       // Cập nhật cả trong modal nếu đang mở đơn này
       if (selectedOrder && selectedOrder.MaDonHang === orderId) {
-        setSelectedOrder((prev) => ({ ...prev, TrangThaiDonHang: resolvedStatus }));
-        setModalDetail((prev) => prev ? { ...prev, TrangThaiDonHang: resolvedStatus } : null);
+        setSelectedOrder((prev) => ({ ...prev, TrangThaiDonHang: resolvedStatus, ...nextPayPatch }));
+        setModalDetail((prev) =>
+          prev ? { ...prev, TrangThaiDonHang: resolvedStatus, ...nextPayPatch } : null
+        );
       }
 
       notifyOrderStatusChanged({ orderId, status: resolvedStatus, source: 'admin' });
@@ -565,6 +643,23 @@ const OrderListPage = () => {
                               </button>
                             )}
 
+                            {order.AnhBangChungGiao && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setProofLightbox({
+                                    url: order.AnhBangChungGiao,
+                                    orderCode,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-all shadow-sm whitespace-nowrap cursor-pointer"
+                                title="Xem ảnh bằng chứng giao hàng từ Shipper"
+                              >
+                                <Camera className="w-3.5 h-3.5" />
+                                <span>Ảnh giao</span>
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => handleOpenDetailModal(order)}
@@ -692,9 +787,32 @@ const OrderListPage = () => {
                         <p className="flex items-center gap-2">
                           <span className="text-slate-500 w-28 shrink-0">Hình thức:</span>
                           <span className="font-semibold text-slate-800">
-                            {modalDetail?.PhuongThucThanhToan || 'Thanh toán khi nhận hàng (COD)'}
+                            {modalDetail?.PhuongThucThanhToan || selectedOrder?.PhuongThucThanhToan || 'Thanh toán khi nhận hàng (COD)'}
                           </span>
                         </p>
+                        {(() => {
+                          const effectivePayStatus =
+                            modalDetail?.TrangThaiThanhToan ||
+                            selectedOrder?.TrangThaiThanhToan ||
+                            (normalizeOrderStatus(selectedOrder?.TrangThaiDonHang) === ORDER_STATUS.DA_GIAO
+                              ? 'DaThanhToan'
+                              : 'ChuaThanhToan');
+                          const isPaid = effectivePayStatus === 'DaThanhToan';
+                          return (
+                            <p className="flex items-center gap-2">
+                              <span className="text-slate-500 w-28 shrink-0">Thanh toán:</span>
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                  isPaid
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                                }`}
+                              >
+                                {isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                              </span>
+                            </p>
+                          );
+                        })()}
                         <p className="flex items-center gap-2">
                           <span className="text-slate-500 w-28 shrink-0">Phí vận chuyển:</span>
                           <span className="font-medium text-slate-700">
@@ -770,19 +888,31 @@ const OrderListPage = () => {
                         )}
                       </div>
                       {modalDetail?.AnhBangChungGiao && (
-                        <a
-                          href={modalDetail.AnhBangChungGiao}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 p-1.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors shrink-0"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProofLightbox({
+                              url: modalDetail.AnhBangChungGiao,
+                              orderCode: formatOrderCode(selectedOrder.MaDonHang, selectedOrder.NgayMuaHang),
+                            })
+                          }
+                          className="inline-flex items-center gap-2 p-1.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 transition-colors shrink-0 cursor-pointer"
                         >
-                          <img
-                            src={modalDetail.AnhBangChungGiao}
-                            alt="Ảnh bằng chứng giao hàng"
-                            className="w-12 h-12 rounded-lg object-cover border border-emerald-100"
-                          />
+                          <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-emerald-100 bg-slate-50 shrink-0">
+                            <img
+                              src={modalDetail.AnhBangChungGiao}
+                              alt="Ảnh bằng chứng giao hàng"
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                            <span className="absolute inset-0 bg-slate-900/20 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                              <ZoomIn className="w-4 h-4" />
+                            </span>
+                          </div>
                           <span className="font-semibold text-emerald-700 pr-2">Xem bằng chứng giao</span>
-                        </a>
+                        </button>
                       )}
                     </div>
                   )}
@@ -965,6 +1095,72 @@ const OrderListPage = () => {
                   Đóng
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL XEM ẢNH BẰNG CHỨNG GIAO HÀNG ── */}
+      {proofLightbox && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setProofLightbox(null)}
+        >
+          <div
+            className="relative w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+              <div>
+                <p className="font-mono text-xs font-bold text-sky-700">#{proofLightbox.orderCode}</p>
+                <h3 className="text-sm font-bold text-slate-800">
+                  Ảnh bằng chứng giao hàng từ Shipper
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={proofLightbox.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Mở ảnh gốc</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setProofLightbox(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                  aria-label="Đóng ảnh bằng chứng"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto min-h-[260px]">
+              {proofImgError ? (
+                <div className="text-center py-8 space-y-2 text-xs text-slate-500">
+                  <Camera className="w-8 h-8 mx-auto text-slate-400" />
+                  <p>Không thể tải trực tiếp ảnh bằng chứng.</p>
+                  <a
+                    href={proofLightbox.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-sky-600 hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Mở liên kết ảnh trong tab mới</span>
+                  </a>
+                </div>
+              ) : (
+                <img
+                  src={proofLightbox.url}
+                  alt={`Bằng chứng giao đơn ${proofLightbox.orderCode}`}
+                  onError={() => setProofImgError(true)}
+                  className="max-h-[70vh] w-auto rounded-xl object-contain"
+                />
+              )}
             </div>
           </div>
         </div>

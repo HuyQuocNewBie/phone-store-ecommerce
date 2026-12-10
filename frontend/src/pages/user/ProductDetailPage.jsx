@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Home,
@@ -223,6 +223,13 @@ const SpecsModal = ({ specGroups, productName, onClose }) => {
 const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const shouldScrollToReviews =
+    location.hash === "#product-reviews-section" ||
+    location.hash === "#reviews" ||
+    Boolean(location.state?.scrollToReviews);
+  const shouldScrollToReviewsRef = useRef(shouldScrollToReviews);
+  shouldScrollToReviewsRef.current = shouldScrollToReviews;
   const { isAuthenticated } = useAuth();
   const { addToCart } = useCart();
   const { toggleCompare, isInCompare } = useCompare();
@@ -305,8 +312,53 @@ const ProductDetailPage = () => {
 
   useEffect(() => {
     fetchProduct();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!shouldScrollToReviewsRef.current) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }, [fetchProduct]);
+
+  useEffect(() => {
+    if (loading || loadingVouchers || !product || !shouldScrollToReviews) return undefined;
+
+    let userInteracted = false;
+    const markUserInteracted = () => {
+      userInteracted = true;
+    };
+    window.addEventListener("wheel", markUserInteracted, { passive: true });
+    window.addEventListener("touchstart", markUserInteracted, { passive: true });
+
+    const scrollToReviewsTarget = (behavior = "smooth") => {
+      const reviewEl = document.getElementById("product-reviews-section");
+      if (!reviewEl) return;
+      const targetEl = reviewEl.querySelector("h2") || reviewEl;
+      const headerHeight = document.querySelector("header")?.getBoundingClientRect().height || 97;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - headerHeight - 12;
+      window.scrollTo({ top: Math.max(0, targetTop), behavior });
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      scrollToReviewsTarget("smooth");
+    });
+
+    const settleTimerId = window.setTimeout(() => {
+      if (userInteracted) return;
+      const reviewEl = document.getElementById("product-reviews-section");
+      if (!reviewEl) return;
+      const targetEl = reviewEl.querySelector("h2") || reviewEl;
+      const headerHeight = document.querySelector("header")?.getBoundingClientRect().height || 97;
+      const offsetFromHeader = targetEl.getBoundingClientRect().top - (headerHeight + 12);
+      if (Math.abs(offsetFromHeader) > 12) {
+        scrollToReviewsTarget("smooth");
+      }
+    }, 450);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimerId);
+      window.removeEventListener("wheel", markUserInteracted);
+      window.removeEventListener("touchstart", markUserInteracted);
+    };
+  }, [loading, loadingVouchers, product, shouldScrollToReviews, id]);
 
   useEffect(() => {
     return () => {

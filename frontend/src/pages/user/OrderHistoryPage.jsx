@@ -20,7 +20,6 @@ import {
   ChevronRight,
   RefreshCw,
   Star,
-  Send,
   Landmark,
   QrCode,
   Trash2,
@@ -56,7 +55,7 @@ const ORDER_TABS = [
   { id: 'PENDING', label: 'Chờ xác nhận', icon: Clock },
   { id: 'PROCESSING', label: 'Đang xử lý', icon: Package },
   { id: 'SHIPPING', label: 'Đang giao', icon: Truck },
-  { id: 'DELIVERED', label: 'Hoàn thành', icon: CheckCircle2 },
+  { id: 'DELIVERED', label: 'Đã giao', icon: CheckCircle2 },
   { id: 'CANCELLED', label: 'Đã hủy', icon: XCircle },
 ];
 
@@ -315,7 +314,7 @@ const getStatusInfo = (status) => {
     case 'Đã hoàn thành':
     case 'HoanTat':
       return {
-        label: 'Hoàn thành',
+        label: 'Đã giao',
         Icon: CheckCircle2,
         badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
       };
@@ -527,228 +526,6 @@ const OrderTimelineStepper = ({ status }) => {
         </>
       )}
     </div>
-  );
-};
-
-/* ─── ReviewModal ────────────────────────────────────────────────────────── */
-const ReviewModal = ({ isOpen, onClose, order, onSubmitSuccess }) => {
-  const [selectedRating, setSelectedRating] = useState(5);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [comment, setComment] = useState('');
-  const [selectedTags, setSelectedTags] = useState([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const quickTags = [
-    'Chất lượng tuyệt vời',
-    'Đúng như mô tả',
-    'Đóng gói cẩn thận',
-    'Giao hàng nhanh',
-    'Nhân viên thân thiện',
-    'Giá cả hợp lý',
-  ];
-
-  const ratingDescriptions = {
-    1: 'Rất tệ - Không hài lòng',
-    2: 'Tệ - Cần cải thiện nhiều',
-    3: 'Bình thường - Tạm ổn',
-    4: 'Hài lòng - Sản phẩm tốt',
-    5: 'Tuyệt vời - Rất hài lòng',
-  };
-
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedRating(5);
-      setHoverRating(0);
-      setComment('');
-      setSelectedTags([]);
-      setIsSubmitting(false);
-    }
-  }, [isOpen]);
-
-  if (!isOpen || !order) return null;
-  const toggleTag = (tag) =>
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-
-  const currentDisplayRating = hoverRating || selectedRating;
-  const items = order.ChiTietDonHang || order.chitietdonhang || [];
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!');
-      if (onSubmitSuccess) onSubmitSuccess(order.MaDonHang);
-      onClose();
-    } catch {
-      toast.error('Có lỗi xảy ra. Vui lòng thử lại!');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Đánh giá đơn hàng"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/50 animate-backdrop-in"
-      onClick={() => !isSubmitting && onClose()}
-    >
-      <div
-        className="relative w-full max-w-lg bg-surface-card border border-line rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-line shrink-0">
-          <div>
-            <p className="font-mono text-xs font-bold text-accent-700">
-              Đơn hàng #{formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
-            </p>
-            <h3 className="font-display text-base font-bold text-ink mt-0.5">
-              Chia sẻ trải nghiệm mua sắm
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            className="w-9 h-9 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="bg-canvas rounded-xl p-3.5 space-y-2.5">
-            <p className="text-xs font-semibold text-ink-muted">Sản phẩm trong đơn</p>
-            {items.map((item, idx) => {
-              const itemImg = getOrderItemImage(item);
-              return (
-                <div key={idx} className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-surface-card border border-line-subtle overflow-hidden shrink-0 flex items-center justify-center p-1">
-                    {itemImg ? (
-                      <img
-                        src={itemImg}
-                        alt={item.TenSanPham || 'Sản phẩm'}
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <Smartphone className="w-5 h-5 text-line-strong" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-ink truncate">{item.TenSanPham}</p>
-                    <p className="text-xs text-ink-muted mt-0.5">
-                      Màu: <span className="font-medium text-ink">{item.MauSac || 'Mặc định'}</span>
-                      <span className="mx-1">·</span>
-                      {item.DungLuong || 'Tiêu chuẩn'}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="text-center space-y-2">
-            <p className="text-xs font-semibold text-ink-muted">Mức độ hài lòng</p>
-            <div className="flex items-center justify-center gap-1.5">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setSelectedRating(star)}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(0)}
-                  aria-label={`${star} sao`}
-                  className="p-1.5 transition-transform hover:scale-110 cursor-pointer"
-                >
-                  <Star
-                    className={`w-7 h-7 ${
-                      star <= currentDisplayRating
-                        ? 'text-status-warning fill-status-warning'
-                        : 'text-line-strong'
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-              ))}
-            </div>
-            <p className="text-xs font-bold text-accent-700 h-4">
-              {ratingDescriptions[currentDisplayRating]}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-ink-muted">Chọn nhanh điểm nổi bật</p>
-            <div className="flex flex-wrap gap-1.5">
-              {quickTags.map((tag) => {
-                const isSel = selectedTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
-                      isSel
-                        ? 'bg-brand-700 text-white border-brand-700'
-                        : 'bg-canvas text-ink-secondary border-line hover:border-brand-300'
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink-muted flex justify-between">
-              <span>Đánh giá chi tiết</span>
-              <span className="tabular-nums text-ink-subtle">{comment.length}/500</span>
-            </label>
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value.slice(0, 500))}
-              rows={3}
-              placeholder="Chia sẻ trải nghiệm sử dụng thực tế, đóng gói, tốc độ giao hàng..."
-              className="w-full border border-line-strong bg-canvas focus:bg-surface-card rounded-xl p-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-colors resize-none"
-            />
-          </div>
-        </div>
-
-        <div className="px-6 py-4 border-t border-line bg-canvas/50 flex items-center justify-end gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="px-4 h-10 rounded-xl text-sm font-semibold text-ink-secondary bg-surface-card border border-line hover:bg-surface-subtle transition-colors cursor-pointer"
-          >
-            Đóng
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="px-5 h-10 rounded-xl text-sm font-bold text-white bg-brand-700 hover:bg-brand-800 transition-colors inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-          >
-            {isSubmitting ? (
-              <span>Đang gửi...</span>
-            ) : (
-              <>
-                <Send className="w-4 h-4" aria-hidden="true" />
-                <span>Gửi đánh giá</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
   );
 };
 
@@ -1418,6 +1195,8 @@ const OrderAccordionDetail = ({ order, user }) => {
   if (!order) return null;
 
   const items = order.ChiTietDonHang || order.chitietdonhang || order.items || [];
+  const isPaid =
+    order.TrangThaiThanhToan === 'DaThanhToan' || isOrderDelivered(order.TrangThaiDonHang);
 
   return (
     <div className="pt-4 border-t border-line-subtle space-y-4 animate-fade-in">
@@ -1522,48 +1301,42 @@ const OrderAccordionDetail = ({ order, user }) => {
         </div>
 
         <div className="p-4 rounded-xl bg-canvas space-y-2.5">
-          <h4 className="font-display font-bold text-ink text-xs flex items-center gap-1.5 pb-2 border-b border-line-subtle">
-            <Wallet className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
-            <span>Thanh toán &amp; Voucher đã áp dụng</span>
-          </h4>
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-line-subtle">
+            <h4 className="font-display font-bold text-ink text-xs flex items-center gap-1.5">
+              <Wallet className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
+              <span>Thanh toán &amp; Voucher đã áp dụng</span>
+            </h4>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                isPaid
+                  ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                  : 'bg-status-warning-bg text-status-warning-text border-status-warning-border'
+              }`}
+            >
+              {isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
+            </span>
+          </div>
           <OrderPaymentBreakdown order={order} items={items} />
         </div>
       </div>
 
       {/* 4. Thông tin giao hàng từ Shipper */}
-      {(order.TenShipper || order.NgayGiaoThanhCong || order.AnhBangChungGiao) && (
-        <div className="p-4 rounded-xl bg-status-success-bg border border-status-success-border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-          <div className="space-y-1.5">
-            <h4 className="font-display font-bold text-status-success-text flex items-center gap-1.5">
-              <Truck className="w-4 h-4" aria-hidden="true" />
-              <span>Thông tin vận chuyển &amp; Giao nhận</span>
-            </h4>
-            {order.TenShipper && (
-              <p className="text-status-success-text">
-                Nhân viên giao hàng: <strong>{order.TenShipper}</strong>
-                {order.SoDienThoaiShipper ? ` (${order.SoDienThoaiShipper})` : ''}
-              </p>
-            )}
-            {order.NgayGiaoThanhCong && (
-              <p className="text-status-success-text tabular-nums">
-                Thời gian giao thành công: <strong>{formatDateTime(order.NgayGiaoThanhCong)}</strong>
-              </p>
-            )}
-          </div>
-          {order.AnhBangChungGiao && (
-            <a
-              href={order.AnhBangChungGiao}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 p-2 rounded-xl bg-surface-card border border-status-success-border hover:border-status-success transition-colors shrink-0"
-            >
-              <img
-                src={order.AnhBangChungGiao}
-                alt="Bằng chứng giao hàng"
-                className="w-11 h-11 rounded-lg object-cover"
-              />
-              <span className="font-semibold text-status-success-text pr-1">Xem ảnh giao hàng</span>
-            </a>
+      {(order.TenShipper || order.NgayGiaoThanhCong) && (
+        <div className="p-4 rounded-xl bg-status-success-bg border border-status-success-border space-y-1.5 text-xs">
+          <h4 className="font-display font-bold text-status-success-text flex items-center gap-1.5">
+            <Truck className="w-4 h-4" aria-hidden="true" />
+            <span>Thông tin vận chuyển &amp; Giao nhận</span>
+          </h4>
+          {order.TenShipper && (
+            <p className="text-status-success-text">
+              Nhân viên giao hàng: <strong>{order.TenShipper}</strong>
+              {order.SoDienThoaiShipper ? ` (${order.SoDienThoaiShipper})` : ''}
+            </p>
+          )}
+          {order.NgayGiaoThanhCong && (
+            <p className="text-status-success-text tabular-nums">
+              Thời gian giao thành công: <strong>{formatDateTime(order.NgayGiaoThanhCong)}</strong>
+            </p>
           )}
         </div>
       )}
@@ -1621,7 +1394,6 @@ const OrderHistoryPage = () => {
   const [copiedCode, setCopiedCode] = useState(null);
   const [reorderingOrderId, setReorderingOrderId] = useState(null);
   const [retryingPaymentOrderId, setRetryingPaymentOrderId] = useState(null);
-  const [reviewOrder, setReviewOrder] = useState(null);
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [expandedOrderIds, setExpandedOrderIds] = useState([]);
@@ -1710,25 +1482,35 @@ const OrderHistoryPage = () => {
   }, [fetchOrders]);
 
   useEffect(() => {
-    const hasOpenModal = !!(reviewOrder || cancelTargetOrder);
+    const hasOpenModal = !!cancelTargetOrder;
     document.body.style.overflow = hasOpenModal ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [reviewOrder, cancelTargetOrder]);
+  }, [cancelTargetOrder]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (cancelTargetOrder && !isCancelling) {
         setCancelTargetOrder(null);
-      } else if (reviewOrder) {
-        setReviewOrder(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [cancelTargetOrder, isCancelling, reviewOrder]);
+  }, [cancelTargetOrder, isCancelling]);
+
+  const handleGoToProductReview = (order) => {
+    const items = order?.ChiTietDonHang || order?.chitietdonhang || order?.items || [];
+    const targetItem = items.find((it) => it?.MaSanPham);
+    if (!targetItem) {
+      toast.error('Không tìm thấy thông tin sản phẩm để đánh giá.');
+      return;
+    }
+    navigate(`/products/${targetItem.MaSanPham}#product-reviews-section`, {
+      state: { scrollToReviews: true },
+    });
+  };
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
@@ -2249,7 +2031,7 @@ const OrderHistoryPage = () => {
                         {isOrderDelivered(order.TrangThaiDonHang) && (
                           <button
                             type="button"
-                            onClick={() => setReviewOrder(order)}
+                            onClick={() => handleGoToProductReview(order)}
                             className="px-3.5 h-9 bg-accent-50 hover:bg-accent-100 text-accent-700 border border-accent-200 text-xs font-semibold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Star
@@ -2348,13 +2130,6 @@ const OrderHistoryPage = () => {
       </div>
 
       {/* Modals */}
-      <ReviewModal
-        isOpen={!!reviewOrder}
-        onClose={() => setReviewOrder(null)}
-        order={reviewOrder}
-        onSubmitSuccess={() => fetchOrders({ silent: true })}
-      />
-
       <CancelOrderConfirmModal
         isOpen={!!cancelTargetOrder}
         onClose={() => setCancelTargetOrder(null)}

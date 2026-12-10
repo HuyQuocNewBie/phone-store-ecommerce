@@ -6,7 +6,13 @@ const {
   canTransitionOrderStatus
 } = require('../../utils/orderStatus');
 const { pushNotification } = require('../../utils/notificationHelper');
-const { restoreOrderItemStock, formatVariantLabel, ensureOrderDeliveryColumns } = require('../../utils/variantStockHelper');
+const {
+  restoreOrderItemStock,
+  formatVariantLabel,
+  ensureOrderDeliveryColumns,
+  resolveOrderPaymentStatus,
+  syncCodOrderPaymentAsPaid
+} = require('../../utils/variantStockHelper');
 
 /**
  * 1. GET /api/v1/admin/orders
@@ -31,7 +37,13 @@ const getAllOrders = async (req, res, next) => {
          d.MaShipper,
          d.AnhBangChungGiao,
          d.NgayGiaoThanhCong,
-         s.TaiKhoan AS TenShipper
+         s.TaiKhoan AS TenShipper,
+         COALESCE(
+           (SELECT pt1.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt1 ON tt.MaPhuongThucThanhToan = pt1.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
+           (SELECT pt2.TenPhuongThucThanhToan FROM lichsumuahang lsm JOIN phuongthucthanhtoan pt2 ON lsm.MaPhuongThucThanhToan = pt2.MaPhuongThucThanhToan WHERE lsm.MaDonHang = d.MaDonHang ORDER BY lsm.MaLichSuMuaHang DESC LIMIT 1),
+           'COD'
+         ) AS PhuongThucThanhToan,
+         (SELECT tt.MaTrangThaiThanhToan FROM thanhtoan tt WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1) AS MaTrangThaiThanhToan
        FROM donhang d
        LEFT JOIN nguoidung u ON d.MaNguoiDung = u.MaNguoiDung
        LEFT JOIN nguoidung s ON d.MaShipper = s.MaNguoiDung
@@ -100,6 +112,12 @@ const getAllOrders = async (req, res, next) => {
         SoTienGiamShip: soTienGiamShip,
         vouchers: appliedList,
         TrangThaiDonHang: row.TrangThaiDonHang,
+        PhuongThucThanhToan: row.PhuongThucThanhToan || 'COD',
+        TrangThaiThanhToan: resolveOrderPaymentStatus(
+          row.PhuongThucThanhToan,
+          row.MaTrangThaiThanhToan,
+          row.TrangThaiDonHang
+        ),
         MaShipper: row.MaShipper || null,
         TenShipper: row.TenShipper || null,
         AnhBangChungGiao: row.AnhBangChungGiao || null,
@@ -156,6 +174,7 @@ const getOrderDetail = async (req, res, next) => {
            (SELECT pt1.TenPhuongThucThanhToan FROM thanhtoan tt JOIN phuongthucthanhtoan pt1 ON tt.MaPhuongThucThanhToan = pt1.MaPhuongThucThanhToan WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1),
            pt.TenPhuongThucThanhToan
          ) AS PhuongThucThanhToan,
+         (SELECT tt.MaTrangThaiThanhToan FROM thanhtoan tt WHERE tt.MaDonHang = d.MaDonHang ORDER BY tt.MaThanhToan DESC LIMIT 1) AS MaTrangThaiThanhToan,
          u.Email,
          u.TaiKhoan
        FROM donhang d
@@ -268,6 +287,11 @@ const getOrderDetail = async (req, res, next) => {
         GhiChu: order.GhiChu,
         MaVoucher: order.MaVoucher,
         PhuongThucThanhToan: order.PhuongThucThanhToan || 'COD',
+        TrangThaiThanhToan: resolveOrderPaymentStatus(
+          order.PhuongThucThanhToan,
+          order.MaTrangThaiThanhToan,
+          order.TrangThaiDonHang
+        ),
         TongTien: Number(order.TongTien),
         PhiShip: Number(order.PhiShip || 0),
         SoTienGiam: finalSoTienGiam,
@@ -334,7 +358,7 @@ const updateOrderStatus = async (req, res, next) => {
 
     // Kiểm tra đơn hàng có tồn tại không & khóa dòng tránh xung đột đồng thời
     const [existing] = await connection.query(
-      `SELECT MaDonHang, TrangThaiDonHang, MaVoucher, NgayMuaHang, TenNguoiNhan FROM donhang WHERE MaDonHang = ? FOR UPDATE`,
+      `SELECT MaDonHang, MaNguoiDung, TongTien, TrangThaiDonHang, MaVoucher, NgayMuaHang, TenNguoiNhan FROM donhang WHERE MaDonHang = ? FOR UPDATE`,
       [orderId]
     );
 
@@ -373,6 +397,11 @@ const updateOrderStatus = async (req, res, next) => {
         `UPDATE donhang SET TrangThaiDonHang = ?, NgayGiaoThanhCong = COALESCE(NgayGiaoThanhCong, NOW()) WHERE MaDonHang = ?`,
         [targetStatus, orderId]
       );
+      await syncCodOrderPaymentAsPaid(connection, {
+        orderId,
+        maNguoiDung: order.MaNguoiDung,
+        tongTien: order.TongTien
+      });
     } else {
       await connection.query(
         `UPDATE donhang SET TrangThaiDonHang = ? WHERE MaDonHang = ?`,
