@@ -113,6 +113,38 @@ const findSpec = (specs, keywords) => {
   return null;
 };
 
+const parseDescriptionBlocks = (rawText) => {
+  if (!rawText || typeof rawText !== "string") return [];
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return lines.map((line, index) => {
+    const labeledMatch = line.match(/^([^:]{2,42}):\s+(.+)$/);
+    if (labeledMatch && !labeledMatch[1].includes(". ")) {
+      return {
+        type: "labeled",
+        label: labeledMatch[1].trim(),
+        content: labeledMatch[2].trim(),
+      };
+    }
+
+    const isShortHeading =
+      lines.length > 1 &&
+      index < lines.length - 1 &&
+      line.length <= 48 &&
+      !line.includes(":") &&
+      !/[.!?;,]$/.test(line);
+
+    if (isShortHeading) {
+      return { type: "heading", content: line };
+    }
+
+    return { type: "paragraph", content: line };
+  });
+};
+
 /* ─── Skeleton Loader ────────────────────────────────────────────────────── */
 const SkeletonLoader = () => (
   <div className="min-h-screen bg-canvas flex flex-col">
@@ -467,6 +499,11 @@ const ProductDetailPage = () => {
       { key: "ram", label: "RAM", value: ram },
     ].filter((s) => s.value);
   }, [product]);
+
+  const descriptionBlocks = React.useMemo(
+    () => parseDescriptionBlocks(product?.MoTa),
+    [product?.MoTa]
+  );
 
   const isFavorite = product && isWished(product.MaSanPham) === true;
 
@@ -1038,7 +1075,15 @@ const ProductDetailPage = () => {
                 </div>
 
                 {quickSpecs.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-line-subtle">
+                  <div
+                    className={`grid grid-cols-1 gap-px bg-line-subtle ${
+                      quickSpecs.length === 2
+                        ? "sm:grid-cols-2"
+                        : quickSpecs.length >= 3
+                          ? "sm:grid-cols-3"
+                          : ""
+                    }`}
+                  >
                     {quickSpecs.map((spec) => (
                       <div key={spec.key} className="bg-surface-card px-4 py-3.5">
                         <p className="text-[11px] font-medium text-ink-subtle mb-1">{spec.label}</p>
@@ -1613,10 +1658,38 @@ const ProductDetailPage = () => {
                 <p className="text-xs text-ink-muted">Thông tin chi tiết từ nhà sản xuất</p>
               </div>
             </div>
-            <div className="px-6 py-5">
-              <p className="text-ink-secondary leading-relaxed whitespace-pre-line text-sm sm:text-[15px] max-w-[75ch]">
-                {product.MoTa}
-              </p>
+            <div className="px-6 py-5 space-y-3.5 text-sm sm:text-[15px] leading-relaxed text-ink-secondary">
+              {descriptionBlocks.length > 0 ? (
+                descriptionBlocks.map((block, idx) => {
+                  if (block.type === "heading") {
+                    return (
+                      <h3
+                        key={idx}
+                        className={`font-display text-[15px] sm:text-base font-bold text-ink ${
+                          idx > 0 ? "pt-2" : ""
+                        }`}
+                      >
+                        {block.content}
+                      </h3>
+                    );
+                  }
+                  if (block.type === "labeled") {
+                    return (
+                      <p key={idx} className="leading-relaxed">
+                        <span className="font-semibold text-ink">{block.label}:</span>{" "}
+                        <span>{block.content}</span>
+                      </p>
+                    );
+                  }
+                  return (
+                    <p key={idx} className="leading-relaxed">
+                      {block.content}
+                    </p>
+                  );
+                })
+              ) : (
+                <p className="whitespace-pre-line leading-relaxed">{product.MoTa}</p>
+              )}
             </div>
           </section>
         )}
