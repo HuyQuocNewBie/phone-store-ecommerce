@@ -292,7 +292,7 @@ const AdminSuppliersPage = () => {
             <span>Quản lý Nhà cung cấp</span>
           </h2>
           <p className="text-sm text-ink-muted mt-1">
-            Quản lý đối tác phân phối và gán thương hiệu để đồng bộ tự động với bộ lọc tạo đơn đặt hàng nhập (PO).
+            Quản lý đối tác phân phối và gán thương hiệu để đồng bộ tự động với bộ lọc tạo đơn đặt hàng nhập.
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">

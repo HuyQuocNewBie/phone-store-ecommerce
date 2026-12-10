@@ -16,7 +16,7 @@ const ROUTE_TITLES = {
   '/admin/suppliers':              'Quản lý Nhà cung cấp',
   '/admin/inventory':              'Theo dõi Tồn kho',
   '/admin/purchase-orders':        'Đặt hàng nhập',
-  '/admin/purchase-orders/new':    'Tạo Đơn Đặt Hàng NCC (PO)',
+  '/admin/purchase-orders/new':    'Tạo đơn đặt hàng nhà cung cấp',
   '/admin/inventory/adjustments':  'Duyệt phiếu nhập kho',
   '/admin/orders':                 'Quản lý Đơn hàng',
   '/admin/returns':                'Hoàn tiền hủy đơn Online',

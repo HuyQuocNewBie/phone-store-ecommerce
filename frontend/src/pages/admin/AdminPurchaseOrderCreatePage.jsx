@@ -877,7 +877,7 @@ const AdminPurchaseOrderCreatePage = () => {
             </div>
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
-                Tạo đơn đặt hàng nhà cung cấp (PO)
+                Tạo đơn đặt hàng nhà cung cấp
               </h2>
               <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
                 Chọn đối tác cung cấp, thêm các biến thể SKU cần nhập, nhập số lượng và đơn giá theo báo giá để gửi sang cổng Nhà cung cấp.
@@ -1262,7 +1262,7 @@ const AdminPurchaseOrderCreatePage = () => {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto lg:overflow-x-visible">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-surface-subtle/70 border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
@@ -1497,7 +1497,7 @@ const AdminPurchaseOrderCreatePage = () => {
             <div className="px-5 py-4 border-t border-line bg-surface-subtle/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-0.5 tabular-nums">
                 <p className="text-xs text-ink-muted">
-                  Tổng đơn PO:{' '}
+                  Tổng đơn đặt hàng:{' '}
                   <strong className="text-ink">{formItems.length} SKU</strong> (
                   <strong className="text-ink">{draftTotals.totalQty}</strong> sản phẩm)
                 </p>
@@ -1525,7 +1525,7 @@ const AdminPurchaseOrderCreatePage = () => {
                   {submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      Đang gửi đơn PO...
+                      Đang gửi đơn đặt hàng...
                     </>
                   ) : (
                     <>
@@ -1576,7 +1576,7 @@ const AdminPurchaseOrderCreatePage = () => {
 
             <div className="p-5 space-y-2 text-sm text-ink-secondary">
               <p>
-                Giỏ đơn đặt hàng (PO) hiện đang có{' '}
+                Giỏ đơn đặt hàng hiện đang có{' '}
                 <strong className="text-ink tabular-nums">
                   {formItems.length} biến thể
                 </strong>{' '}
@@ -1589,11 +1589,11 @@ const AdminPurchaseOrderCreatePage = () => {
                     <strong className="text-brand-700">
                       {pendingSupplierObj.TenNhaCungCap}
                     </strong>
-                    , các sản phẩm hiện tại trong giỏ PO sẽ được xóa và danh sách
+                    , các sản phẩm hiện tại trong giỏ đơn đặt hàng sẽ được xóa và danh sách
                     biến thể sẽ tự động làm mới để khớp với Nhà cung cấp mới.
                   </>
                 ) : (
-                  'Nếu bỏ chọn Nhà cung cấp hiện tại, các sản phẩm trong giỏ PO sẽ được xóa và danh sách biến thể sẽ được làm mới.'
+                  'Nếu bỏ chọn Nhà cung cấp hiện tại, các sản phẩm trong giỏ đơn đặt hàng sẽ được xóa và danh sách biến thể sẽ được làm mới.'
                 )}
               </p>
             </div>

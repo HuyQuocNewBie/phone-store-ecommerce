@@ -48,8 +48,8 @@ const isCancelOnlineRefund = (item) =>
 
 const REFUND_TABS = [
   { id: 'ALL', label: 'Tất cả yêu cầu hoàn tiền' },
-  { id: 'ChoDuyet', label: 'Chờ duyệt hoàn tiền (GĐ 1)' },
-  { id: 'DangHoanTien', label: 'Đang xử lý chuyển tiền (GĐ 2)' },
+  { id: 'ChoDuyet', label: 'Chờ duyệt hoàn tiền' },
+  { id: 'DangHoanTien', label: 'Đang xử lý chuyển tiền' },
   { id: 'DaHoanTien', label: 'Đã hoàn tiền' },
 ];
 
@@ -532,7 +532,7 @@ const AdminRefundsPage = () => {
           </div>
         </button>
 
-        {/* Card 2: Chờ duyệt lệnh (GĐ 1) */}
+        {/* Card 2: Chờ duyệt lệnh */}
         <button
           type="button"
           onClick={() => setRefundFilter('ChoDuyet')}
@@ -544,7 +544,7 @@ const AdminRefundsPage = () => {
         >
           <div className="min-w-0">
             <p className="text-xs font-semibold text-status-warning-text">
-              Chờ duyệt lệnh (GĐ 1)
+              Chờ duyệt lệnh
             </p>
             <p className="font-display text-2xl font-bold text-status-warning-strong tabular-nums mt-1">
               {metrics.pendingCount}
@@ -558,7 +558,7 @@ const AdminRefundsPage = () => {
           </div>
         </button>
 
-        {/* Card 3: Đang chuyển tiền (GĐ 2) */}
+        {/* Card 3: Đang hoàn tiền */}
         <button
           type="button"
           onClick={() => setRefundFilter('DangHoanTien')}
@@ -570,7 +570,7 @@ const AdminRefundsPage = () => {
         >
           <div className="min-w-0">
             <p className="text-xs font-semibold text-status-info-text">
-              Đang hoàn tiền (GĐ 2)
+              Đang hoàn tiền
             </p>
             <p className="font-display text-2xl font-bold text-status-info-strong tabular-nums mt-1">
               {metrics.processingCount}
@@ -824,7 +824,7 @@ const AdminRefundsPage = () => {
                     <div className="lg:col-span-5 space-y-3.5 border-b lg:border-b-0 lg:border-r border-line pb-4 lg:pb-0 lg:pr-5">
                       {/* Sản phẩm (flat tonal surface, no nested card border) */}
                       <div className="flex items-start gap-3.5 bg-surface-subtle/75 p-3 rounded-xl">
-                        <div className="w-16 h-16 rounded-lg bg-surface-card border border-line overflow-hidden shrink-0 flex items-center justify-center p-1">
+                        <div className="w-16 h-16 rounded-lg bg-surface-card overflow-hidden shrink-0 flex items-center justify-center p-1">
                           {productImg ? (
                             <img
                               src={formatImageUrl(productImg)}
@@ -935,11 +935,25 @@ const AdminRefundsPage = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenLightbox([item.AnhQRHoanTien], 0)}
-                              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface-card text-brand-700 border border-brand-200 text-xs font-semibold hover:bg-brand-50 transition-colors cursor-pointer"
-                              title="Xem ảnh mã VietQR nhận hoàn tiền"
+                              className="w-full flex items-center gap-3 p-2 rounded-xl bg-surface-card hover:bg-brand-50/70 transition-colors text-left cursor-pointer group"
+                              title="Bấm để phóng to ảnh mã VietQR nhận hoàn tiền"
                             >
-                              <ZoomIn className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
-                              <span>Xem ảnh mã VietQR nhận tiền</span>
+                              <div className="w-12 h-12 rounded-lg bg-surface-subtle overflow-hidden shrink-0 p-1 flex items-center justify-center">
+                                <img
+                                  src={formatImageUrl(item.AnhQRHoanTien)}
+                                  alt="Mã VietQR nhận hoàn tiền"
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold text-brand-700 group-hover:text-brand-800">
+                                  Mã VietQR nhận hoàn tiền
+                                </p>
+                                <p className="text-[11px] text-ink-muted">
+                                  Bấm để phóng to &amp; quét chuyển khoản
+                                </p>
+                              </div>
+                              <ZoomIn className="w-4 h-4 text-brand-600 shrink-0 mr-1" aria-hidden="true" />
                             </button>
                           )}
                         </div>
@@ -974,7 +988,7 @@ const AdminRefundsPage = () => {
                           <div className="pt-3 border-t border-status-info-border/70 text-xs text-status-info-text space-y-1">
                             <div className="flex items-center gap-2 font-bold">
                               <RefreshCw className="w-3.5 h-3.5 text-status-info-strong shrink-0" aria-hidden="true" />
-                              <span>Giai đoạn 2: Lệnh hoàn tiền đã được tạo</span>
+                              <span>Lệnh hoàn tiền đã được duyệt — Chờ chuyển khoản &amp; tải biên lai</span>
                             </div>
                             <p className="text-xs text-ink-secondary leading-relaxed">
                               {channel.guideNote}
@@ -1026,7 +1040,7 @@ const AdminRefundsPage = () => {
                                   <img
                                     src={formatImageUrl(item.AnhBienLaiHoanTien)}
                                     alt="Biên lai chuyển khoản hoàn tiền"
-                                    className="w-10 h-10 rounded-md object-cover border border-line shrink-0"
+                                    className="w-10 h-10 rounded-lg object-cover shrink-0 bg-surface-subtle"
                                   />
                                   <span className="text-xs font-semibold text-ink truncate">
                                     Biên lai chuyển khoản xác nhận hoàn tất
@@ -1137,8 +1151,17 @@ const AdminRefundsPage = () => {
       {/* ── MODAL GIAI ĐOẠN 1: DUYỆT YÊU CẦU HOÀN TIỀN & TẠO LỆNH ── */}
       {stage1ModalItem &&
         createPortal(
-          <div className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4">
-            <div className="bg-surface-card rounded-2xl max-w-lg w-full shadow-modal overflow-hidden">
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !stage1Submitting) {
+                setStage1ModalItem(null);
+              }
+            }}
+            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
+          >
+            <div className="bg-surface-card rounded-2xl max-w-lg w-full shadow-modal overflow-hidden animate-modal-in">
               {/* Modal Header */}
               <div className="px-6 py-4 bg-surface-subtle/75 border-b border-line flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -1252,8 +1275,17 @@ const AdminRefundsPage = () => {
       {/* ── MODAL GIAI ĐOẠN 2: NHẬP MÃ GIAO DỊCH ĐỐI SOÁT, TẢI BIÊN LAI & XÁC NHẬN ĐÃ CHUYỂN TIỀN ── */}
       {stage2ModalItem &&
         createPortal(
-          <div className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4">
-            <div className="bg-surface-card rounded-2xl max-w-xl w-full shadow-modal overflow-hidden max-h-[92vh] flex flex-col">
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                handleCloseStage2Modal();
+              }
+            }}
+            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
+          >
+            <div className="bg-surface-card rounded-2xl max-w-xl w-full shadow-modal overflow-hidden max-h-[92vh] flex flex-col animate-modal-in">
               {/* Modal Header */}
               <div className="px-6 py-4 bg-surface-subtle/75 border-b border-line flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5">
@@ -1353,7 +1385,7 @@ const AdminRefundsPage = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenLightbox([stage2ModalItem.AnhQRHoanTien], 0)}
-                        className="w-36 h-36 sm:w-40 sm:h-40 rounded-xl bg-surface-card border border-status-success-border hover:border-status-success-strong p-2 transition-colors flex items-center justify-center overflow-hidden cursor-pointer"
+                        className="w-36 h-36 sm:w-40 sm:h-40 rounded-xl bg-surface-card p-2 transition-colors flex items-center justify-center overflow-hidden cursor-pointer"
                         title="Bấm vào ảnh để phóng to mã QR"
                       >
                         <img
@@ -1479,7 +1511,7 @@ const AdminRefundsPage = () => {
                       <img
                         src={receiptImage.previewUrl}
                         alt="Xem trước ảnh biên lai"
-                        className="w-16 h-16 rounded-lg object-cover border border-line bg-surface-card shrink-0"
+                        className="w-16 h-16 rounded-lg object-cover bg-surface-card shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-ink truncate">{receiptImage.name}</p>

@@ -430,7 +430,7 @@ const ManufacturerFormPage = () => {
                 <span>Nhà cung cấp phân phối hãng này</span>
               </h2>
               <p className="text-xs text-ink-muted mt-1">
-                Chọn nhanh các Nhà cung cấp được phép phân phối thương hiệu này để tự động đồng bộ với bộ lọc tạo đơn đặt hàng nhập (PO).
+                Chọn nhanh các Nhà cung cấp được phép phân phối thương hiệu này để tự động đồng bộ với bộ lọc tạo đơn đặt hàng nhập.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

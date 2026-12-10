@@ -753,7 +753,7 @@ const UserEditPage = () => {
                   </p>
                 ) : (
                   <p className="text-xs text-ink-secondary">
-                    Tài khoản này sẽ được gắn với đối tác được chọn để nhận thông báo và xử lý đơn đặt hàng (PO) trên cổng Nhà cung cấp.
+                    Tài khoản này sẽ được gắn với đối tác được chọn để nhận thông báo và xử lý đơn đặt hàng trên cổng Nhà cung cấp.
                   </p>
                 )}
 

@@ -473,7 +473,7 @@ const AdminAdjustmentsPage = () => {
             Đối chiếu &amp; Phê duyệt phiếu nhập kho
           </h2>
           <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
-            Đối chiếu 3 chứng từ (PO · Hóa đơn NCC · Biên bản kiểm đếm Kho), kiểm tra phân loại SKU và biên giá trước khi cộng tồn kho.
+            Đối chiếu 3 chứng từ (Đơn đặt hàng · Hóa đơn NCC · Biên bản kiểm đếm Kho), kiểm tra phân loại SKU và biên giá trước khi cộng tồn kho.
           </p>
         </div>
 
@@ -483,7 +483,7 @@ const AdminAdjustmentsPage = () => {
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:bg-surface-subtle hover:border-line-strong text-xs font-semibold transition-colors"
           >
             <Boxes className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
-            <span>Theo dõi Tồn kho SKU</span>
+            <span>Theo dõi Tồn kho</span>
           </Link>
 
           <button
@@ -645,7 +645,7 @@ const AdminAdjustmentsPage = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Tìm mã phiếu #PN..., mã PO, số HĐ NCC, sản phẩm, SKU..."
+            placeholder="Tìm mã phiếu #PN..., mã đơn đặt, số HĐ NCC, sản phẩm, SKU..."
             className="w-full pl-9 pr-9 py-2 bg-surface-subtle/50 border border-line rounded-xl text-xs sm:text-sm text-ink placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
           />
           {searchTerm && (
@@ -749,18 +749,18 @@ const AdminAdjustmentsPage = () => {
                           </span>
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-50 border border-brand-200 text-[11px] font-semibold text-brand-700">
                             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                            Đối chiếu 3 chứng từ (PO · NCC · Kho)
+                            Đối chiếu 3 chứng từ (Đơn đặt · NCC · Kho)
                           </span>
                           {po.TrangThai === 'DaNhapKho' && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-success-bg border border-status-success-border text-[11px] font-semibold text-status-success-text">
                               <PackageCheck className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
-                              PO đã nhập kho
+                              Đơn đặt đã nhập kho
                             </span>
                           )}
                         </>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-subtle text-[11px] font-semibold text-ink-muted">
-                          Nhập kho trực tiếp (Không qua PO)
+                          Nhập kho trực tiếp
                         </span>
                       )}
 
@@ -864,12 +864,12 @@ const AdminAdjustmentsPage = () => {
                   <>
                     {/* 3-COLUMN RECONCILIATION STRIP (Flat divider ledger — zero nested card borders) */}
                     <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line border-b border-line bg-canvas/55">
-                      {/* Chứng từ 1: Đơn đặt hàng (PO) của Admin */}
+                      {/* Chứng từ 1: Đơn đặt hàng của Admin */}
                       <div className="p-4 sm:p-5 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700">
                             <ClipboardList className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            1. Đơn đặt hàng (PO)
+                            1. Đơn đặt hàng nhập
                           </span>
                           <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-700">
                             {po.MaPO}
@@ -877,7 +877,7 @@ const AdminAdjustmentsPage = () => {
                         </div>
                         <div className="text-xs text-ink-secondary space-y-1.5 tabular-nums">
                           <div className="flex justify-between gap-2">
-                            <span className="text-ink-muted">Người tạo PO:</span>
+                            <span className="text-ink-muted">Người tạo đơn:</span>
                             <strong className="text-ink">{po.TenAdminTao || 'Admin'}</strong>
                           </div>
                           <div className="flex justify-between gap-2">
@@ -887,14 +887,14 @@ const AdminAdjustmentsPage = () => {
                             </strong>
                           </div>
                           <div className="flex justify-between gap-2">
-                            <span className="text-ink-muted">Giá trị PO ban đầu:</span>
+                            <span className="text-ink-muted">Giá trị đặt ban đầu:</span>
                             <strong className="text-ink">
                               {formatVND(po.TongTienDat)}
                             </strong>
                           </div>
                           {po.GhiChuAdmin && (
                             <p className="text-[11px] text-ink-muted pt-1.5 border-t border-line-subtle">
-                              Ghi chú PO: &ldquo;{po.GhiChuAdmin}&rdquo;
+                              Ghi chú đặt hàng: &ldquo;{po.GhiChuAdmin}&rdquo;
                             </p>
                           )}
                         </div>
@@ -1037,10 +1037,10 @@ const AdminAdjustmentsPage = () => {
                               Biến thể SKU &amp; Đối chiếu giá bán
                             </th>
                             <th className="py-3 px-2.5 text-right bg-brand-50/50 text-brand-700 whitespace-nowrap">
-                              PO đặt
+                              SL đặt
                             </th>
                             <th className="py-3 px-2.5 text-right bg-brand-50/50 text-brand-700 whitespace-nowrap">
-                              Đơn giá PO
+                              Đơn giá đặt
                             </th>
                             <th className="py-3 px-2.5 text-right whitespace-nowrap">
                               Kho nhận
@@ -1224,7 +1224,7 @@ const AdminAdjustmentsPage = () => {
                                   </div>
                                   {datYC !== dat && (
                                     <div className="text-[11px] text-ink-subtle line-through">
-                                      PO: {formatVND(dat * importPrice)}
+                                      Đặt: {formatVND(dat * importPrice)}
                                     </div>
                                   )}
                                 </td>

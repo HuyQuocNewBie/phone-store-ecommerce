@@ -583,7 +583,7 @@ const AdminPurchaseOrdersPage = () => {
           </div>
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
-              Đặt hàng Nhà cung cấp (PO)
+              Đặt hàng nhập
             </h2>
             <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
               Kiểm tra tồn kho thấp, tạo đơn đặt hàng nhập theo báo giá và gửi trực tiếp sang cổng Nhà cung cấp.
@@ -617,7 +617,7 @@ const AdminPurchaseOrdersPage = () => {
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <div className="bg-surface-card rounded-2xl border border-line p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-ink-muted">Tổng đơn PO</span>
+            <span className="text-xs font-semibold text-ink-muted">Tổng đơn đặt hàng</span>
             <ClipboardList className="w-4 h-4 text-brand-700" aria-hidden="true" />
           </div>
           <p className="font-display text-2xl font-extrabold text-ink tabular-nums">{summary.ALL}</p>
@@ -680,7 +680,7 @@ const AdminPurchaseOrdersPage = () => {
                 </span>
               </div>
               <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
-                Hiển thị các biến thể có tồn kho ≤ {lowStockThreshold}. Bấm đặt nhập nhanh để tạo PO gửi Nhà cung cấp.
+                Hiển thị các biến thể có tồn kho ≤ {lowStockThreshold}. Bấm đặt nhập nhanh để tạo đơn đặt hàng gửi Nhà cung cấp.
               </p>
             </div>
           </div>
@@ -834,7 +834,7 @@ const AdminPurchaseOrdersPage = () => {
         )}
       </div>
 
-      {/* ── Danh sách Đơn Đặt Hàng Nhà Cung Cấp (PO) ── */}
+      {/* ── Danh sách Đơn Đặt Hàng Nhà Cung Cấp ── */}
       <div className="bg-surface-card rounded-2xl border border-line overflow-hidden">
         {/* Tabs trạng thái */}
         <div className="px-4 sm:px-5 pt-3.5 border-b border-line flex items-center gap-1.5 overflow-x-auto">
@@ -873,7 +873,7 @@ const AdminPurchaseOrdersPage = () => {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm theo mã PO, nhà cung cấp, tên sản phẩm, SKU..."
+              placeholder="Tìm theo mã đơn đặt, nhà cung cấp, tên sản phẩm, SKU..."
               className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-line bg-surface-subtle/50 text-ink placeholder-ink-subtle focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none transition-colors"
             />
           </div>
@@ -908,7 +908,7 @@ const AdminPurchaseOrdersPage = () => {
                 Chưa có đơn đặt hàng nhà cung cấp nào
               </h4>
               <p className="text-sm text-ink-muted mb-4 max-w-md mx-auto">
-                Bắt đầu tạo đơn đặt hàng nhập (PO) từ cảnh báo tồn kho thấp hoặc bấm nút bên dưới để gửi yêu cầu nhập hàng tới NCC.
+                Bắt đầu tạo đơn đặt hàng nhập từ cảnh báo tồn kho thấp hoặc bấm nút bên dưới để gửi yêu cầu nhập hàng tới NCC.
               </p>
               <button
                 type="button"
@@ -923,7 +923,7 @@ const AdminPurchaseOrdersPage = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-subtle/70 border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  <th className="py-3 pl-5 pr-3 whitespace-nowrap">Mã PO</th>
+                  <th className="py-3 pl-5 pr-3 whitespace-nowrap">Mã đơn đặt</th>
                   <th className="py-3 px-3">Nhà cung cấp</th>
                   <th className="py-3 px-3">Biến thể đặt nhập</th>
                   <th className="py-3 px-3 text-right whitespace-nowrap">Tổng giá trị</th>
@@ -1025,7 +1025,7 @@ const AdminPurchaseOrdersPage = () => {
         </div>
       </div>
 
-      {/* MODAL XEM CHI TIẾT ĐƠN ĐẶT HÀNG NCC (PO) */}
+      {/* MODAL XEM CHI TIẾT ĐƠN ĐẶT HÀNG NCC */}
       {selectedPO && (
         <div
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 animate-backdrop-in"
