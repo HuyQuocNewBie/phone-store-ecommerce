@@ -155,110 +155,139 @@ const CategoryListPage = () => {
   }, [filteredCategories, currentPage]);
 
   return (
-    <div className="flex-1 p-6 space-y-6 overflow-auto relative">
+    <div className="max-w-7xl mx-auto w-full space-y-6 relative">
+      {/* ── Top Header & Action Bar ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2.5">
+            <Tag className="w-6 h-6 text-brand-600 shrink-0" aria-hidden="true" />
+            <span>Quản lý Danh mục sản phẩm</span>
+          </h2>
+          <p className="text-sm text-ink-muted mt-1">
+            Tổ chức phân loại danh mục sản phẩm hiển thị trên cửa hàng và bộ lọc quản trị.
+          </p>
+        </div>
 
-      {/* ── Action Bar (Top Right) ── */}
-      <div className="flex justify-end items-center gap-3">
-        <button
-          onClick={fetchCategories}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-800 hover:border-slate-300 hover:bg-slate-50 text-xs font-medium transition-all shadow-sm"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
-        </button>
-        <button
-          onClick={handleOpenAddDrawer}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 text-white font-semibold text-xs shadow-lg shadow-sky-500/20 hover:brightness-110 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Thêm danh mục
-        </button>
-      </div>
-
-      {/* Search Bar */}
-      <div className="flex items-center gap-3 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm">
-        <Search className="w-5 h-5 text-slate-400 ml-1 shrink-0" />
-        <input
-          type="text"
-          placeholder="Tìm kiếm theo Tên loại sản phẩm..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 bg-transparent border-none text-slate-700 text-sm focus:outline-none placeholder-slate-400"
-        />
-        {searchTerm && (
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
-            onClick={() => setSearchTerm('')}
-            className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            type="button"
+            onClick={fetchCategories}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
           >
-            Xóa
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
+            <span>Làm mới</span>
           </button>
-        )}
+          <button
+            type="button"
+            onClick={handleOpenAddDrawer}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Thêm danh mục</span>
+          </button>
+        </div>
       </div>
 
-      {/* Table Section */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+      {/* ── Unified Search & Table Section ── */}
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-line">
+          <div className="relative max-w-md">
+            <Search
+              className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Tìm kiếm theo Tên loại sản phẩm..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-14 py-2 bg-surface-subtle border border-line rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-muted hover:text-ink px-2 py-1 bg-surface-card hover:bg-surface-hover rounded-lg transition-colors cursor-pointer"
+              >
+                Xóa
+              </button>
+            )}
+          </div>
+        </div>
+
         {error ? (
-          <div className="p-8 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-            <p className="text-slate-700 font-medium">{error}</p>
+          <div className="p-10 text-center space-y-3">
+            <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+            <p className="text-ink font-medium">{error}</p>
             <button
+              type="button"
               onClick={fetchCategories}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+              className="px-4 py-2 bg-surface-subtle hover:bg-surface-hover text-ink-secondary rounded-xl text-xs font-semibold cursor-pointer transition-colors"
             >
               Thử lại
             </button>
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <table className="w-full text-left text-ink-secondary">
+              <thead className="bg-surface-subtle/75 text-xs font-semibold text-ink-muted border-b border-line">
                 <tr>
-                  <th className="px-6 py-4 w-16 text-center">STT</th>
-                  <th className="px-6 py-4">Tên loại sản phẩm</th>
-                  <th className="px-6 py-4 text-center w-28">Thao tác</th>
+                  <th className="px-6 py-3.5 w-16 text-center">STT</th>
+                  <th className="px-6 py-3.5">Tên loại sản phẩm</th>
+                  <th className="px-6 py-3.5 text-center w-28">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-line text-sm">
                 {loading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td className="px-6 py-4 text-center"><div className="h-4 bg-slate-100 rounded w-6 mx-auto" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-48" /></td>
-                      <td className="px-6 py-4 text-center"><div className="h-4 bg-slate-100 rounded w-12 mx-auto" /></td>
+                      <td className="px-6 py-4 text-center"><div className="h-4 bg-surface-subtle rounded w-6 mx-auto" /></td>
+                      <td className="px-6 py-4"><div className="h-4 bg-surface-subtle rounded w-48" /></td>
+                      <td className="px-6 py-4 text-center"><div className="h-4 bg-surface-subtle rounded w-12 mx-auto" /></td>
                     </tr>
                   ))
                 ) : filteredCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-6 py-12 text-center text-slate-400">
-                      <FolderTree className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      {searchTerm ? 'Không tìm thấy loại sản phẩm phù hợp' : 'Chưa có loại sản phẩm nào'}
+                    <td colSpan={3} className="px-6 py-14 text-center text-ink-muted">
+                      <FolderTree className="w-10 h-10 mx-auto mb-2 text-ink-subtle opacity-60" aria-hidden="true" />
+                      <p className="font-medium">
+                        {searchTerm ? 'Không tìm thấy loại sản phẩm phù hợp' : 'Chưa có loại sản phẩm nào'}
+                      </p>
                     </td>
                   </tr>
                 ) : (
                   paginatedCategories.map((c, index) => (
-                    <tr key={c.MaLoaiSanPham} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 text-center font-medium text-slate-400">
+                    <tr key={c.MaLoaiSanPham} className="hover:bg-surface-subtle/50 transition-colors">
+                      <td className="px-6 py-4 text-center font-medium text-ink-subtle tabular-nums text-xs">
                         {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
                       </td>
-                      <td className="px-6 py-4 font-bold text-slate-800 flex items-center gap-2">
-                        <Tag className="w-4 h-4 text-sky-500 shrink-0" />
-                        <span>{c.TenLoaiSanPham}</span>
+                      <td className="px-6 py-4 font-semibold text-ink">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                            <Tag className="w-4 h-4" aria-hidden="true" />
+                          </div>
+                          <span>{c.TenLoaiSanPham}</span>
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => handleOpenEditDrawer(c)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg border border-transparent hover:border-sky-200 transition-colors cursor-pointer"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-ink-muted hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                             title="Sửa tên loại sản phẩm"
+                            aria-label={`Sửa ${c.TenLoaiSanPham}`}
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-4 h-4" aria-hidden="true" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteCategory(c)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-ink-muted hover:text-status-danger hover:bg-status-danger-bg rounded-lg transition-colors cursor-pointer"
                             title="Xóa loại sản phẩm"
+                            aria-label={`Xóa ${c.TenLoaiSanPham}`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
                       </td>
@@ -277,7 +306,7 @@ const CategoryListPage = () => {
             totalItems={filteredCategories.length}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
-            className="border-t border-slate-200"
+            className="border-t border-line"
           />
         )}
       </div>
@@ -286,58 +315,60 @@ const CategoryListPage = () => {
       {/* Backdrop */}
       <div
         onClick={handleCloseDrawer}
-        className={`fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm transition-opacity duration-300 ease-in-out ${
+        className={`fixed inset-0 z-50 bg-ink/55 transition-opacity duration-200 ease-out ${
           isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
 
       {/* Right Drawer Panel */}
       <div
-        className={`fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out ${
+        className={`fixed inset-y-0 right-0 z-50 w-full max-w-md bg-surface-card shadow-modal flex flex-col transform transition-transform duration-200 ease-out ${
           isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-200 bg-white">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-surface-subtle/75">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-600">
-              <Tag className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <Tag className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-800">
+              <h2 className="font-display text-base font-bold text-ink">
                 {editingCategory ? `Chỉnh sửa danh mục #${editingCategory.MaLoaiSanPham}` : 'Thêm danh mục mới'}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-ink-muted">
                 {editingCategory ? 'Cập nhật thông tin tên phân loại sản phẩm' : 'Nhập tên loại sản phẩm muốn tạo trong cửa hàng'}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleCloseDrawer}
-            className="text-slate-400 hover:text-slate-700 p-2 rounded-xl hover:bg-slate-100 transition-colors"
+            className="text-ink-subtle hover:text-ink p-2 rounded-xl hover:bg-surface-hover transition-colors cursor-pointer"
             title="Đóng panel (Esc)"
+            aria-label="Đóng hộp thoại"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Drawer Form Body */}
-        <form onSubmit={handleSubmitCategory} className="flex-1 p-6 space-y-6 overflow-y-auto">
+        <form onSubmit={handleSubmitCategory} className="flex-1 p-6 space-y-5 overflow-y-auto">
           {drawerError && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-xs font-medium flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="p-3.5 bg-status-danger-bg border border-status-danger-border rounded-xl text-status-danger-text text-xs font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-status-danger" aria-hidden="true" />
               <span>{drawerError}</span>
             </div>
           )}
 
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Tên loại sản phẩm / Danh mục <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Tên loại sản phẩm / Danh mục <span className="text-status-danger">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Tag className="w-4 h-4 text-sky-500" />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-brand-600">
+                  <Tag className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <input
                   type="text"
@@ -348,17 +379,17 @@ const CategoryListPage = () => {
                     setTenLoaiSanPham(e.target.value);
                     if (drawerError) setDrawerError(null);
                   }}
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm font-semibold placeholder-slate-400 focus:outline-none transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 rounded-xl text-ink text-sm font-semibold placeholder-ink-subtle focus:outline-none transition-colors"
                 />
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-xs space-y-2">
-              <div className="flex items-center gap-2 font-medium text-slate-600">
-                <Sparkles className="w-4 h-4 text-sky-500" />
-                <span>Gợi ý đặt tên:</span>
+            <div className="p-4 rounded-xl bg-surface-subtle/75 text-ink-muted text-xs space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-ink-secondary">
+                <Sparkles className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                <span>Gợi ý đặt tên</span>
               </div>
-              <ul className="list-disc list-inside text-slate-500 space-y-1 pl-1">
+              <ul className="list-disc list-inside text-ink-muted space-y-1 pl-1">
                 <li>Đặt tên rõ ràng, dễ hiểu cho người mua (vd: Smartwatch, Tai nghe).</li>
                 <li>Không chứa ký tự đặc biệt không hợp lệ.</li>
               </ul>
@@ -370,12 +401,12 @@ const CategoryListPage = () => {
         </form>
 
         {/* Drawer Footer Actions */}
-        <div className="p-6 border-t border-slate-200 bg-white flex items-center justify-end gap-3">
+        <div className="px-6 py-4 border-t border-line bg-surface-subtle/75 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={handleCloseDrawer}
             disabled={drawerLoading}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-hover text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
           >
             Hủy bỏ
           </button>
@@ -384,16 +415,16 @@ const CategoryListPage = () => {
             type="button"
             onClick={handleSubmitCategory}
             disabled={drawerLoading}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-sky-500/20 transition-all hover:brightness-110 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
           >
             {drawerLoading ? (
               <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 <span>Đang lưu...</span>
               </>
             ) : (
               <>
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4" aria-hidden="true" />
                 <span>{editingCategory ? 'Cập nhật danh mục' : 'Tạo danh mục'}</span>
               </>
             )}

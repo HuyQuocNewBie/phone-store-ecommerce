@@ -37,7 +37,6 @@ const HISTORY_TYPES = [
   { id: 'NhapKho', label: 'Nhập kho' },
   { id: 'XuatBan', label: 'Xuất bán' },
   { id: 'HuyDon', label: 'Hoàn tồn hủy đơn' },
-  { id: 'CapNhatThuCong', label: 'Điều chỉnh kho' },
 ];
 
 const formatImageUrl = (url) => {
@@ -113,8 +112,8 @@ const ProductThumb = ({ src, alt }) => {
 
   if (!src || failed) {
     return (
-      <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-        <Smartphone className="w-4 h-4 text-slate-400" />
+      <div className="w-10 h-10 rounded-xl bg-surface-subtle flex items-center justify-center shrink-0">
+        <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
       </div>
     );
   }
@@ -124,7 +123,7 @@ const ProductThumb = ({ src, alt }) => {
       src={formatImageUrl(src)}
       alt={alt}
       onError={() => setFailed(true)}
-      className="w-10 h-10 rounded-xl object-contain bg-slate-50 border border-slate-200 p-0.5 shrink-0"
+      className="w-10 h-10 rounded-xl object-contain bg-surface-subtle p-0.5 shrink-0"
     />
   );
 };
@@ -134,23 +133,23 @@ const getStatusBadge = (trangThai, tonKho) => {
   const qty = Number(tonKho) || 0;
   if (qty >= 5 || trangThai === 'Còn hàng') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text border border-status-success-border">
+        <span className="w-1.5 h-1.5 rounded-full bg-status-success" />
         Còn hàng
       </span>
     );
   }
   if (qty > 0 || trangThai === 'Sắp hết') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text border border-status-warning-border">
+        <span className="w-1.5 h-1.5 rounded-full bg-status-warning" />
         Sắp hết
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-600 border border-rose-200">
-      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-danger-bg text-status-danger-text border border-status-danger-border">
+      <span className="w-1.5 h-1.5 rounded-full bg-status-danger" />
       Hết hàng
     </span>
   );
@@ -160,30 +159,30 @@ const getMovementBadge = (type) => {
   switch (type) {
     case 'NhapKho':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-          <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text border border-status-success-border">
+          <ArrowDownLeft className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
           Nhập kho
         </span>
       );
     case 'XuatBan':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-          <ArrowUpRight className="w-3.5 h-3.5 text-sky-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-200">
+          <ArrowUpRight className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
           Xuất bán
         </span>
       );
     case 'HuyDon':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-violet-50 text-violet-700 border border-violet-200">
-          <RotateCcw className="w-3.5 h-3.5 text-violet-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-accent-50 text-accent-700 border border-accent-200">
+          <RotateCcw className="w-3.5 h-3.5 text-accent-600" aria-hidden="true" />
           Hoàn tồn hủy đơn
         </span>
       );
     case 'CapNhatThuCong':
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-          <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text border border-status-warning-border">
+          <SlidersHorizontal className="w-3.5 h-3.5 text-status-warning" aria-hidden="true" />
           Điều chỉnh kho
         </span>
       );
@@ -427,26 +426,24 @@ const AdminInventoryPage = () => {
   }, [filteredHistory, currentPage]);
 
   return (
-    <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
-      {/* ── Read-only Inventory Oversight Banner ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
+      {/* ── Page Header ── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Boxes className="w-5 h-5 text-blue-600" />
-            Theo dõi Tồn kho theo Biến thể SKU &amp; Lịch sử Kho
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
+            Theo dõi tồn kho SKU &amp; Lịch sử kho
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Theo dõi tồn kho chi tiết trên từng <strong>Màu sắc</strong>, <strong>Dung lượng</strong>{' '}
-            cùng lịch sử biến động nhập/xuất kho của hệ thống.
+          <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+            Theo dõi tồn kho chi tiết trên từng màu sắc, dung lượng cùng lịch sử biến động nhập/xuất kho toàn hệ thống.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             to="/admin/inventory/adjustments"
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition-all shadow-2xs"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors"
           >
-            <ClipboardCheck className="w-4 h-4 text-amber-600" />
+            <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
             <span>Duyệt phiếu nhập kho</span>
           </Link>
 
@@ -454,10 +451,10 @@ const AdminInventoryPage = () => {
             type="button"
             onClick={() => fetchInventoryOverview({ silent: true })}
             disabled={loading || refreshing}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
             title="Tải lại dữ liệu tồn kho"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
             <span>Làm mới</span>
           </button>
         </div>
@@ -471,29 +468,27 @@ const AdminInventoryPage = () => {
             setActiveTab('stock');
             setStockFilter('all');
           }}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             activeTab === 'stock' && stockFilter === 'all'
-              ? 'border-blue-400 ring-2 ring-blue-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
+              ? 'border-brand-600 bg-brand-50/35'
+              : 'border-line hover:border-line-strong'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Tổng Biến thể SKU
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-slate-900">
+            <p className="text-xs font-semibold text-ink-muted">Tổng biến thể SKU</p>
+            <div className="flex items-baseline gap-2 mt-1 tabular-nums">
+              <span className="font-display text-2xl font-extrabold text-ink">
                 {summary.totalVariants}
               </span>
-              <span className="text-xs text-slate-500 font-medium">biến thể</span>
+              <span className="text-xs text-ink-muted font-medium">biến thể</span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Tổng tồn hệ thống:{' '}
-              <strong className="text-blue-600">{summary.totalUnits.toLocaleString('vi-VN')}</strong> máy
+            <p className="text-xs text-ink-muted mt-1 tabular-nums">
+              Tổng tồn:{' '}
+              <strong className="text-brand-700">{summary.totalUnits.toLocaleString('vi-VN')}</strong> máy
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-            <Package className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-brand-50 flex items-center justify-center text-brand-700 shrink-0">
+            <Package className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
@@ -503,28 +498,26 @@ const AdminInventoryPage = () => {
             setActiveTab('stock');
             setStockFilter('low_stock');
           }}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             activeTab === 'stock' && stockFilter === 'low_stock'
-              ? 'border-amber-400 ring-2 ring-amber-500/15 shadow-md'
-              : 'border-slate-200 hover:border-amber-200 shadow-sm'
+              ? 'border-status-warning bg-status-warning-bg/40'
+              : 'border-line hover:border-status-warning-border'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Sắp hết hàng (1–4)
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-amber-600">
+            <p className="text-xs font-semibold text-ink-muted">Sắp hết hàng (1–4)</p>
+            <div className="flex items-baseline gap-2 mt-1 tabular-nums">
+              <span className="font-display text-2xl font-extrabold text-status-warning-text">
                 {summary.lowStockCount}
               </span>
-              <span className="text-xs text-slate-500 font-medium">biến thể</span>
+              <span className="text-xs text-ink-muted font-medium">biến thể</span>
             </div>
-            <p className="text-[11px] text-amber-600 font-medium mt-1">
+            <p className="text-xs text-status-warning-text font-medium mt-1">
               Cần theo dõi nhập bổ sung
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-            <AlertTriangle className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning shrink-0">
+            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
@@ -534,79 +527,75 @@ const AdminInventoryPage = () => {
             setActiveTab('stock');
             setStockFilter('out_of_stock');
           }}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             activeTab === 'stock' && stockFilter === 'out_of_stock'
-              ? 'border-rose-400 ring-2 ring-rose-500/15 shadow-md'
-              : 'border-slate-200 hover:border-rose-200 shadow-sm'
+              ? 'border-status-danger bg-status-danger-bg/40'
+              : 'border-line hover:border-status-danger-border'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Hết hàng (0)
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-rose-600">
+            <p className="text-xs font-semibold text-ink-muted">Hết hàng (0)</p>
+            <div className="flex items-baseline gap-2 mt-1 tabular-nums">
+              <span className="font-display text-2xl font-extrabold text-status-danger-text">
                 {summary.outOfStockCount}
               </span>
-              <span className="text-xs text-slate-500 font-medium">biến thể</span>
+              <span className="text-xs text-ink-muted font-medium">biến thể</span>
             </div>
-            <p className="text-[11px] text-rose-500 font-medium mt-1">
+            <p className="text-xs text-status-danger-text font-medium mt-1">
               Không còn tồn khả dụng
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-            <XCircle className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-danger-bg flex items-center justify-center text-status-danger shrink-0">
+            <XCircle className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('history')}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             activeTab === 'history'
-              ? 'border-indigo-400 ring-2 ring-indigo-500/15 shadow-md'
-              : 'border-slate-200 hover:border-indigo-200 shadow-sm'
+              ? 'border-brand-600 bg-brand-50/35'
+              : 'border-line hover:border-line-strong'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Lịch sử nhập / xuất kho
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-extrabold text-indigo-600">
+            <p className="text-xs font-semibold text-ink-muted">Lịch sử nhập / xuất kho</p>
+            <div className="flex items-baseline gap-2 mt-1 tabular-nums">
+              <span className="font-display text-2xl font-extrabold text-ink">
                 {summary.totalHistory}
               </span>
-              <span className="text-xs text-slate-500 font-medium">lượt ghi nhận</span>
+              <span className="text-xs text-ink-muted font-medium">lượt</span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Nhập kho: <strong className="text-emerald-600">{summary.importCount}</strong> · Xuất bán:{' '}
-              <strong className="text-sky-600">{summary.exportCount}</strong>
+            <p className="text-xs text-ink-muted mt-1 tabular-nums">
+              Nhập: <strong className="text-status-success-text">{summary.importCount}</strong> · Xuất:{' '}
+              <strong className="text-brand-700">{summary.exportCount}</strong>
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-            <History className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-surface-subtle flex items-center justify-center text-ink-secondary shrink-0">
+            <History className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
       </div>
 
       {/* ── Main Card: Tabs + Filters + Table ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
         {/* Tabs Header */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 border-b border-line">
           <button
             type="button"
             onClick={() => setActiveTab('stock')}
-            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'stock'
-                ? 'border-blue-600 text-blue-700 bg-blue-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                ? 'border-brand-700 text-brand-700 bg-brand-50/45'
+                : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-subtle/60'
             }`}
           >
-            <Boxes className="w-4 h-4" />
+            <Boxes className="w-4 h-4" aria-hidden="true" />
             <span>Danh sách tồn kho SKU</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'stock' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+              className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                activeTab === 'stock' ? 'bg-brand-700 text-white' : 'bg-surface-subtle text-ink-muted'
               }`}
             >
               {stockList.length}
@@ -616,17 +605,17 @@ const AdminInventoryPage = () => {
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'history'
-                ? 'border-indigo-600 text-indigo-700 bg-indigo-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                ? 'border-brand-700 text-brand-700 bg-brand-50/45'
+                : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface-subtle/60'
             }`}
           >
-            <History className="w-4 h-4" />
+            <History className="w-4 h-4" aria-hidden="true" />
             <span>Lịch sử nhập / xuất kho</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                activeTab === 'history' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+              className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                activeTab === 'history' ? 'bg-brand-700 text-white' : 'bg-surface-subtle text-ink-muted'
               }`}
             >
               {historyList.length}
@@ -635,7 +624,7 @@ const AdminInventoryPage = () => {
         </div>
 
         {/* Toolbar */}
-        <div className="p-4 bg-slate-50/60 border-b border-slate-200 space-y-3">
+        <div className="p-4 bg-canvas/50 border-b border-line space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {activeTab === 'stock' ? (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -644,10 +633,10 @@ const AdminInventoryPage = () => {
                     key={f.id}
                     type="button"
                     onClick={() => setStockFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                       stockFilter === f.id
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        ? 'bg-brand-700 text-white border-brand-700'
+                        : 'bg-surface-card text-ink-secondary border-line hover:bg-surface-subtle'
                     }`}
                   >
                     {f.label}
@@ -661,10 +650,10 @@ const AdminInventoryPage = () => {
                     key={t.id}
                     type="button"
                     onClick={() => setHistoryType(t.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                       historyType === t.id
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        ? 'bg-brand-700 text-white border-brand-700'
+                        : 'bg-surface-card text-ink-secondary border-line hover:bg-surface-subtle'
                     }`}
                   >
                     {t.label}
@@ -674,7 +663,7 @@ const AdminInventoryPage = () => {
             )}
 
             <div className="relative w-full lg:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 type="text"
                 placeholder={
@@ -684,51 +673,51 @@ const AdminInventoryPage = () => {
                 }
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 placeholder-slate-400"
+                className="w-full pl-9 pr-9 py-2 bg-surface-card border border-line rounded-xl text-xs sm:text-sm text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
                   aria-label="Xóa tìm kiếm"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
 
           {activeTab === 'history' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-200/80">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-line-subtle">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                  <Calendar className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                   <span>Khoảng thời gian:</span>
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                    <span className="font-medium text-slate-500">Từ ngày</span>
+                  <label className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
+                    <span className="font-medium text-ink-muted">Từ ngày</span>
                     <input
                       type="date"
                       value={fromDate}
                       max={toDate || undefined}
                       onChange={(e) => setFromDate(e.target.value)}
-                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      className="px-2.5 py-1.5 bg-surface-card border border-line rounded-xl text-xs font-medium text-ink tabular-nums focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                     />
                   </label>
 
-                  <span className="text-slate-400 text-xs">–</span>
+                  <span className="text-ink-subtle text-xs">–</span>
 
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                    <span className="font-medium text-slate-500">Đến ngày</span>
+                  <label className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
+                    <span className="font-medium text-ink-muted">Đến ngày</span>
                     <input
                       type="date"
                       value={toDate}
                       min={fromDate || undefined}
                       onChange={(e) => setToDate(e.target.value)}
-                      className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      className="px-2.5 py-1.5 bg-surface-card border border-line rounded-xl text-xs font-medium text-ink tabular-nums focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                     />
                   </label>
 
@@ -739,9 +728,9 @@ const AdminInventoryPage = () => {
                         setFromDate('');
                         setToDate('');
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Xóa ngày</span>
                     </button>
                   )}
@@ -749,13 +738,13 @@ const AdminInventoryPage = () => {
               </div>
 
               {isDateRangeInvalid ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-status-danger-text">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Từ ngày không được lớn hơn Đến ngày</span>
                 </span>
               ) : (
-                <span className="text-[11px] text-slate-500">
-                  Hiển thị <strong className="text-indigo-700">{filteredHistory.length}</strong> bản ghi biến động
+                <span className="text-xs text-ink-muted tabular-nums">
+                  Hiển thị <strong className="text-brand-700">{filteredHistory.length}</strong> bản ghi biến động
                 </span>
               )}
             </div>
@@ -765,126 +754,128 @@ const AdminInventoryPage = () => {
         {/* Table Content */}
         {error ? (
           <div className="p-10 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-            <p className="text-slate-600 font-medium">{error}</p>
+            <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+            <p className="text-ink-secondary font-medium">{error}</p>
             <button
               type="button"
               onClick={() => fetchInventoryOverview()}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-surface-subtle hover:bg-surface-hover text-ink-secondary rounded-xl text-xs font-semibold transition-colors cursor-pointer"
             >
               Thử lại
             </button>
           </div>
         ) : activeTab === 'stock' ? (
-          /* ── Tab 1: Danh sách tồn kho theo từng Biến thể SKU ── */
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[820px]">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="px-5 py-3.5 w-14 text-center">STT</th>
-                  <th className="px-5 py-3.5">Biến thể SKU (Tên SP, Màu sắc, Dung lượng)</th>
-                  <th className="px-5 py-3.5 text-right w-44">Giá nhập gần nhất</th>
-                  <th className="px-5 py-3.5 text-right w-44">Giá bán hiện tại</th>
-                  <th className="px-5 py-3.5 text-center w-32">Tồn biến thể</th>
-                  <th className="px-5 py-3.5 text-center w-36">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {loading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i} className="animate-pulse">
-                      <td className="px-5 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-6 mx-auto" /></td>
-                      <td className="px-5 py-4"><div className="h-4 bg-slate-200 rounded w-56" /></td>
-                      <td className="px-5 py-4 text-right"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
-                      <td className="px-5 py-4 text-right"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
-                      <td className="px-5 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-12 mx-auto" /></td>
-                      <td className="px-5 py-4 text-center"><div className="h-6 bg-slate-200 rounded-full w-24 mx-auto" /></td>
-                    </tr>
-                  ))
-                ) : filteredStock.length === 0 ? (
+          /* Tab 1: Danh sách tồn kho theo từng Biến thể SKU */
+          <>
+            <div className="w-full overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full text-left text-ink-secondary">
+                <thead className="bg-surface-subtle/70 text-[11px] font-semibold text-ink-muted uppercase tracking-wider border-b border-line">
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
-                      <Boxes className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      <p className="text-sm font-medium text-slate-500">
-                        {searchTerm || stockFilter !== 'all'
-                          ? 'Không tìm thấy biến thể SKU khớp bộ lọc'
-                          : 'Chưa có biến thể SKU nào trong hệ thống'}
-                      </p>
-                    </td>
+                    <th className="pl-5 pr-2.5 py-3.5 w-12 text-center whitespace-nowrap">STT</th>
+                    <th className="px-3 py-3.5">Biến thể SKU (Tên SP, Màu sắc, Dung lượng)</th>
+                    <th className="px-3 py-3.5 text-right w-36 whitespace-nowrap">Giá nhập gần nhất</th>
+                    <th className="px-3 py-3.5 text-right w-36 whitespace-nowrap">Giá bán hiện tại</th>
+                    <th className="px-3 py-3.5 text-right w-28 whitespace-nowrap">Tồn biến thể</th>
+                    <th className="pl-2.5 pr-5 py-3.5 text-center w-32 whitespace-nowrap">Trạng thái</th>
                   </tr>
-                ) : (
-                  paginatedStock.map((item, index) => (
-                    <tr key={item.MaBienThe || `${item.MaSanPham}-${index}`} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-5 py-3.5 text-center font-medium text-slate-400 text-xs">
-                        {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                </thead>
+                <tbody className="divide-y divide-line-subtle text-sm">
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <tr key={i} className="animate-pulse">
+                        <td className="pl-5 pr-2.5 py-4 text-center"><div className="h-4 bg-surface-hover rounded w-6 mx-auto" /></td>
+                        <td className="px-3 py-4"><div className="h-4 bg-surface-hover rounded w-56" /></td>
+                        <td className="px-3 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-24 ml-auto" /></td>
+                        <td className="px-3 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-24 ml-auto" /></td>
+                        <td className="px-3 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-12 ml-auto" /></td>
+                        <td className="pl-2.5 pr-5 py-4 text-center"><div className="h-6 bg-surface-hover rounded-full w-24 mx-auto" /></td>
+                      </tr>
+                    ))
+                  ) : filteredStock.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-12 text-center text-ink-muted">
+                        <Boxes className="w-10 h-10 mx-auto mb-2 opacity-35" aria-hidden="true" />
+                        <p className="text-sm font-medium text-ink-secondary">
+                          {searchTerm || stockFilter !== 'all'
+                            ? 'Không tìm thấy biến thể SKU khớp bộ lọc'
+                            : 'Chưa có biến thể SKU nào trong hệ thống'}
+                        </p>
                       </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <ProductThumb src={item.Anh} alt={item.TenSanPham} />
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="font-bold text-slate-800 truncate">
-                                {item.TenSanPham}
-                              </p>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-600">
-                                <Barcode className="w-3 h-3 text-slate-400" />
-                                {item.MaSKU}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                    item.MauSac
-                                  )}`}
-                                />
-                                <Palette className="w-3 h-3" />
-                                <span>Màu: {item.MauSac}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                <HardDrive className="w-3 h-3" />
-                                <span>Dung lượng: {item.DungLuong}</span>
-                              </span>
-                              {item.TenNhaSanXuat && (
-                                <span className="text-[11px] text-slate-400">
-                                  • {item.TenNhaSanXuat}
+                    </tr>
+                  ) : (
+                    paginatedStock.map((item, index) => (
+                      <tr key={item.MaBienThe || `${item.MaSanPham}-${index}`} className="hover:bg-surface-subtle/50 transition-colors">
+                        <td className="pl-5 pr-2.5 py-3.5 text-center font-medium text-ink-subtle text-xs tabular-nums">
+                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <ProductThumb src={item.Anh} alt={item.TenSanPham} />
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-semibold text-ink truncate">
+                                  {item.TenSanPham}
+                                </p>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle font-mono text-[11px] font-bold text-ink-secondary">
+                                  <Barcode className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                  {item.MaSKU}
                                 </span>
-                              )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-subtle text-ink-secondary font-semibold">
+                                  <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                      item.MauSac
+                                    )}`}
+                                  />
+                                  <Palette className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                  <span>{item.MauSac}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-semibold">
+                                  <HardDrive className="w-3 h-3" aria-hidden="true" />
+                                  <span>{item.DungLuong}</span>
+                                </span>
+                                {item.TenNhaSanXuat && (
+                                  <span className="text-xs text-ink-muted">
+                                    · {item.TenNhaSanXuat}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-semibold text-emerald-700">
-                        {item.GiaNhapGanNhat > 0 ? (
-                          formatVND(item.GiaNhapGanNhat)
-                        ) : (
-                          <span className="text-xs text-slate-400 font-normal">Chưa có lô nhập</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-bold text-blue-700">
-                        {formatVND(item.GiaBan)}
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <span
-                          className={`inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-lg font-bold text-sm ${
-                            item.TonKho <= 0
-                              ? 'bg-rose-50 text-rose-700'
-                              : item.TonKho < 5
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-slate-100 text-slate-800'
-                          }`}
-                        >
-                          {item.TonKho.toLocaleString('vi-VN')}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        {getStatusBadge(item.TrangThaiTonKho, item.TonKho)}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-semibold text-status-success-text whitespace-nowrap tabular-nums">
+                          {item.GiaNhapGanNhat > 0 ? (
+                            formatVND(item.GiaNhapGanNhat)
+                          ) : (
+                            <span className="text-xs text-ink-subtle font-normal">Chưa có lô nhập</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-bold text-ink whitespace-nowrap tabular-nums">
+                          {formatVND(item.GiaBan)}
+                        </td>
+                        <td className="px-3 py-3.5 text-right tabular-nums">
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-lg font-bold text-sm ${
+                              item.TonKho <= 0
+                                ? 'bg-status-danger-bg text-status-danger-text'
+                                : item.TonKho < 5
+                                ? 'bg-status-warning-bg text-status-warning-text'
+                                : 'bg-surface-subtle text-ink'
+                            }`}
+                          >
+                            {item.TonKho.toLocaleString('vi-VN')}
+                          </span>
+                        </td>
+                        <td className="pl-2.5 pr-5 py-3.5 text-center whitespace-nowrap">
+                          {getStatusBadge(item.TrangThaiTonKho, item.TonKho)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
             {filteredStock.length > 0 && (
               <Pagination
                 currentPage={currentPage}
@@ -892,150 +883,147 @@ const AdminInventoryPage = () => {
                 totalItems={filteredStock.length}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setCurrentPage}
-                className="border-t border-slate-200"
+                className="border-t border-line"
               />
             )}
-          </div>
+          </>
         ) : (
-          /* ── Tab 2: Lịch sử nhập / xuất kho (Chỉ xem) ── */
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[1060px]">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="px-4 py-3.5 w-40 whitespace-nowrap">Thời gian</th>
-                  <th className="px-4 py-3.5 min-w-[200px]">Sản phẩm</th>
-                  <th className="px-4 py-3.5 w-40 whitespace-nowrap">Mã SKU</th>
-                  <th className="px-4 py-3.5 min-w-[210px]">Phân loại (Màu / Dung lượng)</th>
-                  <th className="px-4 py-3.5 w-40 text-center whitespace-nowrap">Loại biến động</th>
-                  <th className="px-4 py-3.5 w-24 text-center whitespace-nowrap">Thay đổi</th>
-                  <th className="px-4 py-3.5 w-28 text-center whitespace-nowrap">Tồn sau đổi</th>
-                  <th className="px-4 py-3.5 min-w-[200px]">Ghi chú</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {loading || historyLoading ? (
-                  Array.from({ length: 6 }).map((_, i) => (
-                    <tr key={i} className="animate-pulse">
-                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
-                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-40" /></td>
-                      <td className="px-4 py-4"><div className="h-5 bg-slate-200 rounded w-28" /></td>
-                      <td className="px-4 py-4"><div className="h-5 bg-slate-200 rounded-full w-40" /></td>
-                      <td className="px-4 py-4 text-center"><div className="h-6 bg-slate-200 rounded-full w-24 mx-auto" /></td>
-                      <td className="px-4 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
-                      <td className="px-4 py-4 text-center"><div className="h-4 bg-slate-200 rounded w-10 mx-auto" /></td>
-                      <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-44" /></td>
-                    </tr>
-                  ))
-                ) : filteredHistory.length === 0 ? (
+          /* Tab 2: Lịch sử nhập / xuất kho */
+          <>
+            <div className="w-full overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full text-left text-ink-secondary">
+                <thead className="bg-surface-subtle/70 text-[11px] font-semibold text-ink-muted uppercase tracking-wider border-b border-line">
                   <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
-                      <History className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      <p className="text-sm font-medium text-slate-500">
-                        {isDateRangeInvalid
-                          ? 'Khoảng ngày không hợp lệ — Từ ngày phải nhỏ hơn hoặc bằng Đến ngày'
-                          : 'Chưa có dữ liệu lịch sử nhập/xuất phù hợp'}
-                      </p>
-                      {(historyType !== 'ALL' || searchTerm || fromDate || toDate) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHistoryType('ALL');
-                            setSearchTerm('');
-                            setFromDate('');
-                            setToDate('');
-                          }}
-                          className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>Đặt lại bộ lọc</span>
-                        </button>
-                      )}
-                    </td>
+                    <th className="pl-5 pr-3 py-3.5 w-32 whitespace-nowrap">Thời gian</th>
+                    <th className="px-3 py-3.5">Biến thể SKU</th>
+                    <th className="px-3 py-3.5 w-36 text-center whitespace-nowrap">Loại biến động</th>
+                    <th className="px-3 py-3.5 w-20 text-right whitespace-nowrap">Thay đổi</th>
+                    <th className="px-3 py-3.5 w-24 text-right whitespace-nowrap">Tồn sau đổi</th>
+                    <th className="pl-3 pr-5 py-3.5 w-52 xl:w-64">Ghi chú</th>
                   </tr>
-                ) : (
-                  paginatedHistory.map((log) => {
-                    const delta = Number(log.SoLuongThayDoi) || 0;
-                    const isPositive = delta > 0;
-                    return (
-                      <tr key={log.MaLichSuTon} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
-                          {formatDateTime(log.NgayThucHien)}
+                </thead>
+                <tbody className="divide-y divide-line-subtle text-sm">
+                  {loading || historyLoading ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <tr key={i} className="animate-pulse">
+                        <td className="pl-5 pr-3 py-4"><div className="h-4 bg-surface-hover rounded w-24" /></td>
+                        <td className="px-3 py-4">
+                          <div className="h-4 bg-surface-hover rounded w-48 mb-2" />
+                          <div className="h-4 bg-surface-hover rounded-full w-36" />
                         </td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <ProductThumb src={log.AnhBienThe || log.Anh} alt={log.TenSanPham} />
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-800 truncate max-w-[220px]">
-                                {log.TenSanPham}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          {log.MaSKU ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
-                              <Barcode className="w-3 h-3 text-slate-400 shrink-0" />
-                              {log.MaSKU}
-                            </span>
-                          ) : log.MaBienThe ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 font-mono text-[11px] font-semibold text-slate-500">
-                              #BT{log.MaBienThe}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          {log.MauSac || log.DungLuong ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold whitespace-nowrap">
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                    log.MauSac
-                                  )}`}
-                                />
-                                <Palette className="w-3 h-3 shrink-0" />
-                                <span>{log.MauSac || 'Mặc định'}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold whitespace-nowrap">
-                                <HardDrive className="w-3 h-3 shrink-0" />
-                                <span>{log.DungLuong || 'Tiêu chuẩn'}</span>
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400 italic">Mặc định</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                          {getMovementBadge(log.LoaiBienDong)}
-                        </td>
-                        <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-mono text-xs font-bold ${
-                              isPositive
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : delta < 0
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {isPositive ? `+${delta}` : delta}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-center font-bold text-slate-800 whitespace-nowrap">
-                          {Number(log.TonThucTeSauDoi).toLocaleString('vi-VN')}
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-slate-600">
-                          <p className="leading-relaxed">
-                            {log.GhiChu || 'Biến động tồn kho hệ thống'}
-                          </p>
-                        </td>
+                        <td className="px-3 py-4 text-center"><div className="h-6 bg-surface-hover rounded-full w-24 mx-auto" /></td>
+                        <td className="px-3 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-10 ml-auto" /></td>
+                        <td className="px-3 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-10 ml-auto" /></td>
+                        <td className="pl-3 pr-5 py-4"><div className="h-4 bg-surface-hover rounded w-40" /></td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    ))
+                  ) : filteredHistory.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-12 text-center text-ink-muted">
+                        <History className="w-10 h-10 mx-auto mb-2 opacity-35" aria-hidden="true" />
+                        <p className="text-sm font-medium text-ink-secondary">
+                          {isDateRangeInvalid
+                            ? 'Khoảng ngày không hợp lệ — Từ ngày phải nhỏ hơn hoặc bằng Đến ngày'
+                            : 'Chưa có dữ liệu lịch sử nhập/xuất phù hợp'}
+                        </p>
+                        {(historyType !== 'ALL' || searchTerm || fromDate || toDate) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHistoryType('ALL');
+                              setSearchTerm('');
+                              setFromDate('');
+                              setToDate('');
+                            }}
+                            className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink-secondary text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Đặt lại bộ lọc</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedHistory.map((log) => {
+                      const delta = Number(log.SoLuongThayDoi) || 0;
+                      const isPositive = delta > 0;
+                      const noteText = log.GhiChu || 'Biến động tồn kho hệ thống';
+                      return (
+                        <tr key={log.MaLichSuTon} className="hover:bg-surface-subtle/50 transition-colors">
+                          <td className="pl-5 pr-3 py-3.5 text-xs text-ink-muted font-medium whitespace-nowrap tabular-nums">
+                            {formatDateTime(log.NgayThucHien)}
+                          </td>
+                          <td className="px-3 py-3.5 min-w-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <ProductThumb src={log.AnhBienThe || log.Anh} alt={log.TenSanPham} />
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="font-semibold text-ink truncate max-w-[220px]" title={log.TenSanPham}>
+                                    {log.TenSanPham}
+                                  </p>
+                                  {log.MaSKU ? (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-subtle font-mono text-[11px] font-bold text-ink-secondary">
+                                      <Barcode className="w-3 h-3 text-ink-subtle shrink-0" aria-hidden="true" />
+                                      {log.MaSKU}
+                                    </span>
+                                  ) : log.MaBienThe ? (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-surface-subtle font-mono text-[11px] font-semibold text-ink-muted">
+                                      #BT{log.MaBienThe}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {log.MauSac || log.DungLuong ? (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-subtle text-ink-secondary font-semibold whitespace-nowrap">
+                                      <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                          log.MauSac
+                                        )}`}
+                                      />
+                                      <span>{log.MauSac || 'Mặc định'}</span>
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-semibold whitespace-nowrap">
+                                      <HardDrive className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                      <span>{log.DungLuong || 'Tiêu chuẩn'}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-ink-subtle">Mặc định</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3.5 text-center whitespace-nowrap">
+                            {getMovementBadge(log.LoaiBienDong)}
+                          </td>
+                          <td className="px-3 py-3.5 text-right whitespace-nowrap tabular-nums">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-mono text-xs font-bold ${
+                                isPositive
+                                  ? 'bg-status-success-bg text-status-success-text'
+                                  : delta < 0
+                                  ? 'bg-status-danger-bg text-status-danger-text'
+                                  : 'bg-surface-subtle text-ink-secondary'
+                              }`}
+                            >
+                              {isPositive ? `+${delta}` : delta}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3.5 text-right font-bold text-ink whitespace-nowrap tabular-nums">
+                            {Number(log.TonThucTeSauDoi).toLocaleString('vi-VN')}
+                          </td>
+                          <td className="pl-3 pr-5 py-3.5 text-xs text-ink-secondary">
+                            <p className="leading-relaxed line-clamp-2" title={noteText}>
+                              {noteText}
+                            </p>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
             {filteredHistory.length > 0 && (
               <Pagination
                 currentPage={currentPage}
@@ -1043,10 +1031,10 @@ const AdminInventoryPage = () => {
                 totalItems={filteredHistory.length}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setCurrentPage}
-                className="border-t border-slate-200"
+                className="border-t border-line"
               />
             )}
-          </div>
+          </>
         )}
       </div>
     </div>

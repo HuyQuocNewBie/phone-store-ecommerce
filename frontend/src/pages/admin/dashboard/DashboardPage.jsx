@@ -14,6 +14,7 @@ import {
   ArrowRight,
   TrendingUp,
   Calendar,
+  Award,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -74,8 +75,8 @@ const ProductThumb = ({ src, alt }) => {
 
   if (!src || failed) {
     return (
-      <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-        <Smartphone className="w-5 h-5 text-slate-400" />
+      <div className="w-11 h-11 rounded-xl bg-surface-subtle flex items-center justify-center shrink-0">
+        <Smartphone className="w-5 h-5 text-ink-subtle" aria-hidden="true" />
       </div>
     );
   }
@@ -85,38 +86,38 @@ const ProductThumb = ({ src, alt }) => {
       src={formatImageUrl(src)}
       alt={alt}
       onError={() => setFailed(true)}
-      className="w-12 h-12 rounded-xl object-contain bg-slate-50 border border-slate-200 p-1 shrink-0 group-hover:border-blue-300 transition-colors"
+      className="w-11 h-11 rounded-xl object-contain bg-surface-subtle p-1 shrink-0"
     />
   );
 };
 
 // ─── Status Colors ────────────────────────────────────────────────────────────
 const STATUS_MAP = {
-  'Đã hoàn thành': { color: '#059669' },
-  DaGiao:          { color: '#059669' },
-  'Đã giao':       { color: '#059669' },
-  HoanTat:         { color: '#059669' },
-  'Đang xử lý':    { color: '#0284c7' },
-  DaXacNhan:       { color: '#0284c7' },
-  'Đã xác nhận':   { color: '#0284c7' },
-  DangDongGoi:     { color: '#4f46e5' },
-  'Đang đóng gói': { color: '#4f46e5' },
-  ChoGiaoHang:     { color: '#0891b2' },
-  'Chờ giao hàng': { color: '#0891b2' },
-  'Đang giao':     { color: '#d97706' },
-  DangGiao:        { color: '#d97706' },
-  'Đã hủy':        { color: '#dc2626' },
-  DaHuy:           { color: '#dc2626' },
-  GiaoThatBai:     { color: '#e11d48' },
-  'Giao thất bại': { color: '#e11d48' },
-  'Chờ xác nhận':  { color: '#7c3aed' },
-  ChoXacNhan:      { color: '#7c3aed' },
-  YeuCauDoiTra:    { color: '#ea580c' },
-  'Yêu cầu đổi trả': { color: '#ea580c' },
-  DaHoanTien:      { color: '#0d9488' },
-  'Đã hoàn tiền':  { color: '#0d9488' },
+  'Đã hoàn thành':   { color: '#059669' },
+  DaGiao:            { color: '#059669' },
+  'Đã giao':         { color: '#059669' },
+  HoanTat:           { color: '#059669' },
+  'Đang xử lý':      { color: '#2563EB' },
+  DaXacNhan:         { color: '#2563EB' },
+  'Đã xác nhận':     { color: '#2563EB' },
+  DangDongGoi:       { color: '#1D4ED8' },
+  'Đang đóng gói':   { color: '#1D4ED8' },
+  ChoGiaoHang:       { color: '#0891B2' },
+  'Chờ giao hàng':   { color: '#0891B2' },
+  'Đang giao':       { color: '#D97706' },
+  DangGiao:          { color: '#D97706' },
+  'Đã hủy':          { color: '#DC2626' },
+  DaHuy:             { color: '#DC2626' },
+  GiaoThatBai:       { color: '#B91C1C' },
+  'Giao thất bại':   { color: '#B91C1C' },
+  'Chờ xác nhận':    { color: '#475569' },
+  ChoXacNhan:        { color: '#475569' },
+  YeuCauDoiTra:      { color: '#EA580C' },
+  'Yêu cầu đổi trả': { color: '#EA580C' },
+  DaHoanTien:        { color: '#0F766E' },
+  'Đã hoàn tiền':    { color: '#0F766E' },
 };
-const FALLBACK_COLORS = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0d9488'];
+const FALLBACK_COLORS = ['#2563EB', '#0F766E', '#059669', '#D97706', '#DC2626', '#475569'];
 
 const TIME_FRAMES = [
   { id: 'day', label: 'Ngày' },
@@ -126,13 +127,13 @@ const TIME_FRAMES = [
 
 // ─── Skeleton & Error Components ──────────────────────────────────────────────
 const SkeletonBox = ({ className = '' }) => (
-  <div className={`animate-pulse bg-slate-200 rounded-xl ${className}`} />
+  <div className={`animate-pulse bg-surface-hover rounded-xl ${className}`} />
 );
 
 const StatCardSkeleton = () => (
-  <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm">
+  <div className="bg-surface-card border border-line rounded-2xl p-5 space-y-4">
     <div className="flex items-start justify-between">
-      <SkeletonBox className="w-11 h-11 rounded-xl" />
+      <SkeletonBox className="w-10 h-10 rounded-xl" />
       <SkeletonBox className="w-20 h-5 rounded-full" />
     </div>
     <SkeletonBox className="h-7 w-2/3 rounded-lg" />
@@ -141,16 +142,16 @@ const StatCardSkeleton = () => (
 );
 
 const ErrorAlert = ({ message, onRetry }) => (
-  <div className="flex items-center gap-3 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-sm">
-    <AlertCircle className="w-4 h-4 shrink-0" />
-    <span className="flex-1">{message}</span>
+  <div className="flex items-center gap-3 px-4 py-3 bg-status-danger-bg border border-status-danger-border rounded-xl text-status-danger-text text-sm">
+    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+    <span className="flex-1 font-medium">{message}</span>
     {onRetry && (
       <button
         type="button"
         onClick={onRetry}
-        className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-800 transition-colors px-2.5 py-1 rounded-lg hover:bg-rose-100 cursor-pointer"
+        className="flex items-center gap-1.5 text-xs font-semibold text-status-danger-text hover:text-status-danger-strong transition-colors px-2.5 py-1 rounded-lg hover:bg-status-danger-border/35 cursor-pointer"
       >
-        <RefreshCw className="w-3 h-3" /> Thử lại
+        <RefreshCw className="w-3 h-3" aria-hidden="true" /> Thử lại
       </button>
     )}
   </div>
@@ -161,23 +162,23 @@ const CustomRevenueTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const item = payload[0]?.payload;
   return (
-    <div className="bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-3 shadow-lg text-xs space-y-1.5 min-w-[170px]">
-      <p className="text-slate-500 font-semibold border-b border-slate-100 pb-1">
+    <div className="bg-surface-card border border-line rounded-xl p-3 shadow-popover text-xs space-y-1.5 min-w-[184px]">
+      <p className="text-ink-muted font-semibold border-b border-line-subtle pb-1.5">
         {item?.fullLabel || item?.label}
       </p>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600">
-          <span className="w-2 h-2 rounded-full bg-blue-600" />
+        <span className="flex items-center gap-1.5 text-ink-secondary">
+          <span className="w-2 h-2 rounded-full bg-brand-600" />
           Doanh thu
         </span>
-        <span className="text-slate-900 font-bold">{formatVND(item?.doanhThu || 0)}</span>
+        <span className="text-ink font-bold tabular-nums">{formatVND(item?.doanhThu || 0)}</span>
       </div>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+        <span className="flex items-center gap-1.5 text-ink-secondary">
+          <span className="w-2 h-2 rounded-full bg-status-success" />
           Đơn thành công
         </span>
-        <span className="text-emerald-700 font-semibold">
+        <span className="text-status-success-text font-semibold tabular-nums">
           {(item?.soDon || 0).toLocaleString('vi-VN')} đơn
         </span>
       </div>
@@ -190,11 +191,11 @@ const CustomPieTooltip = ({ active, payload }) => {
   const d = payload[0];
   const color = STATUS_MAP[d.name]?.color || FALLBACK_COLORS[0];
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-lg text-xs">
+    <div className="bg-surface-card border border-line rounded-xl p-3 shadow-popover text-xs">
       <p className="font-semibold mb-1" style={{ color }}>
         {getOrderStatusDisplayLabel(d.name)}
       </p>
-      <p className="text-slate-700 font-bold">{d.value?.toLocaleString('vi-VN')} đơn</p>
+      <p className="text-ink font-bold tabular-nums">{d.value?.toLocaleString('vi-VN')} đơn</p>
     </div>
   );
 };
@@ -307,7 +308,7 @@ const DashboardPage = () => {
     fetchTopProducts();
   }, [fetchCards, fetchAllRevenueCharts, fetchOrderStatus, fetchTopProducts]);
 
-  // Sub-filter handlers (lọc nhanh số ngày / chọn năm không gây giật UI)
+  // Sub-filter handlers
   const handleDayRangeChange = (nextDays) => {
     setDayRange(nextDays);
     setSwitchingRevenue(true);
@@ -332,7 +333,7 @@ const DashboardPage = () => {
       .finally(() => setSwitchingRevenue(false));
   };
 
-  // ── 4 Stat Cards Config ─────────────────────────────────────────────────────
+  // ── 4 KPI Stat Cards Config ─────────────────────────────────────────────────
   const statCards = useMemo(() => {
     if (!cards) return [];
     const totalOrdersCount = Number(cards.tongDonHang) || 0;
@@ -349,14 +350,12 @@ const DashboardPage = () => {
     return [
       {
         id: 'doanh-thu-tong',
-        label: 'Doanh thu tổng',
+        label: 'Doanh thu tích lũy',
         value: formatVND(cards.doanhThuTong ?? cards.doanhThuNam ?? 0),
         subtext: `Tháng này: ${formatVND(cards.doanhThuThang || 0)}`,
         icon: DollarSign,
-        cardBg: 'from-blue-50/90 via-white to-white',
-        border: 'border-blue-200/80 hover:border-blue-300',
-        iconBg: 'bg-blue-100 text-blue-600',
-        badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200',
+        iconBg: 'bg-brand-50 text-brand-700',
+        badgeClass: 'bg-brand-50 text-brand-700 border border-brand-200',
         badgeText: 'Tích lũy',
         onClick: () => navigate('/admin/analytics'),
       },
@@ -366,10 +365,8 @@ const DashboardPage = () => {
         value: `${successOrdersCount.toLocaleString('vi-VN')} đơn`,
         subtext: `Trên tổng ${totalOrdersCount.toLocaleString('vi-VN')} đơn hàng`,
         icon: CheckCircle2,
-        cardBg: 'from-emerald-50/90 via-white to-white',
-        border: 'border-emerald-200/80 hover:border-emerald-300',
-        iconBg: 'bg-emerald-100 text-emerald-600',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        iconBg: 'bg-status-success-bg text-status-success',
+        badgeClass: 'bg-status-success-bg text-status-success-text border border-status-success-border',
         badgeText: `${successRate}% tỷ lệ`,
         onClick: () => navigate('/admin/orders'),
       },
@@ -379,16 +376,14 @@ const DashboardPage = () => {
         value: `${lowStock.toLocaleString('vi-VN')} SP`,
         subtext:
           outOfStock > 0
-            ? `Cảnh báo thêm: ${outOfStock} SP đã hết hàng (0 máy)`
-            : `Ngưỡng cảnh báo tồn kho < 5 máy`,
+            ? `Có thêm ${outOfStock} SP đã hết hàng (0 máy)`
+            : 'Ngưỡng cảnh báo tồn kho < 5 máy',
         icon: AlertTriangle,
-        cardBg: 'from-amber-50/90 via-white to-white',
-        border: 'border-amber-200/80 hover:border-amber-300',
-        iconBg: 'bg-amber-100 text-amber-600',
+        iconBg: 'bg-status-warning-bg text-status-warning',
         badgeClass:
           lowStock > 0 || outOfStock > 0
-            ? 'bg-amber-100 text-amber-800 border border-amber-300'
-            : 'bg-slate-100 text-slate-600 border border-slate-200',
+            ? 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+            : 'bg-surface-subtle text-ink-muted border border-line',
         badgeText: lowStock > 0 ? 'Cần nhập thêm' : 'Ổn định',
         onClick: () => navigate('/admin/inventory', { state: { stockFilter: 'low_stock' } }),
       },
@@ -396,16 +391,14 @@ const DashboardPage = () => {
         id: 'tong-don-doi-tra',
         label: 'Hoàn tiền hủy đơn Online',
         value: `${returnCount.toLocaleString('vi-VN')} đơn`,
-        subtext: `Đã hoàn tiền: ${refundedCount} · Chờ hoàn: ${pendingRefundCount}`,
+        subtext: `Đã hoàn: ${refundedCount} · Chờ hoàn: ${pendingRefundCount}`,
         icon: RotateCcw,
-        cardBg: 'from-rose-50/90 via-white to-white',
-        border: 'border-rose-200/80 hover:border-rose-300',
-        iconBg: 'bg-rose-100 text-rose-600',
+        iconBg: 'bg-status-danger-bg text-status-danger',
         badgeClass:
           pendingRefundCount > 0
-            ? 'bg-rose-100 text-rose-700 border border-rose-300'
-            : 'bg-rose-50 text-rose-600 border border-rose-200',
-        badgeText: pendingRefundCount > 0 ? `${pendingRefundCount} chờ duyệt` : 'Hoàn tiền',
+            ? 'bg-status-danger-bg text-status-danger-text border border-status-danger-border'
+            : 'bg-surface-subtle text-ink-muted border border-line',
+        badgeText: pendingRefundCount > 0 ? `${pendingRefundCount} chờ hoàn` : 'Đã xử lý',
         onClick: () => navigate('/admin/returns'),
       },
     ];
@@ -435,10 +428,17 @@ const DashboardPage = () => {
   );
 
   const rankStyle = (index) => {
-    if (index === 0) return 'bg-amber-100 text-amber-700 ring-1 ring-amber-300';
-    if (index === 1) return 'bg-slate-200 text-slate-700 ring-1 ring-slate-300';
-    if (index === 2) return 'bg-orange-100 text-orange-700 ring-1 ring-orange-300';
-    return 'bg-slate-100 text-slate-500';
+    if (index === 0) return 'bg-status-warning-bg text-status-warning-text border border-status-warning-border';
+    if (index === 1) return 'bg-surface-subtle text-ink-secondary border border-line-strong';
+    if (index === 2) return 'bg-accent-50 text-accent-700 border border-accent-200';
+    return 'bg-surface-subtle text-ink-muted';
+  };
+
+  const rankBarColor = (index) => {
+    if (index === 0) return '#D97706';
+    if (index === 1) return '#475569';
+    if (index === 2) return '#EA580C';
+    return '#2563EB';
   };
 
   const handleRefreshAll = () => {
@@ -449,14 +449,14 @@ const DashboardPage = () => {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
       {/* ── Top Title & Quick Actions ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Tổng quan Hoạt động Kinh doanh
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
+            Tổng quan hoạt động kinh doanh
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
             Theo dõi doanh thu, đơn hàng thành công, cảnh báo tồn kho và hoàn tiền hủy đơn Online toàn hệ thống
           </p>
         </div>
@@ -465,21 +465,22 @@ const DashboardPage = () => {
           <button
             type="button"
             onClick={() => navigate('/admin/analytics')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-semibold transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
-            <BarChart3 className="w-3.5 h-3.5" />
+            <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Báo cáo chi tiết</span>
           </button>
 
           <button
             type="button"
             onClick={handleRefreshAll}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-all shadow-2xs active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
             title="Làm mới dữ liệu"
           >
             <RefreshCw
+              aria-hidden="true"
               className={`w-3.5 h-3.5 ${
-                loadingCards || loadingRevenue || switchingRevenue ? 'animate-spin text-blue-600' : ''
+                loadingCards || loadingRevenue || switchingRevenue ? 'animate-spin text-brand-600' : ''
               }`}
             />
             <span>Làm mới</span>
@@ -490,7 +491,7 @@ const DashboardPage = () => {
       {/* ── Error (Cards) ── */}
       {errorCards && <ErrorAlert message={errorCards} onRetry={fetchCards} />}
 
-      {/* ── 4 Stat Cards Grid ── */}
+      {/* ── 4 KPI Stat Cards Grid ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {loadingCards
           ? Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)
@@ -499,34 +500,36 @@ const DashboardPage = () => {
                 key={card.id}
                 type="button"
                 onClick={card.onClick}
-                className={`text-left relative overflow-hidden bg-gradient-to-br ${card.cardBg}
-                            border ${card.border} rounded-2xl p-5 shadow-sm
-                            transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md
-                            group cursor-pointer`}
+                className="text-left bg-surface-card border border-line hover:border-brand-300 rounded-2xl p-5 transition-colors group cursor-pointer flex flex-col justify-between"
               >
-                <div className="flex items-start justify-between mb-3.5">
-                  <div className={`p-2.5 rounded-xl ${card.iconBg}`}>
-                    <card.icon className="w-5 h-5" />
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-3.5">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}>
+                      <card.icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap ${card.badgeClass}`}
+                    >
+                      {card.badgeText}
+                    </span>
                   </div>
-                  <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${card.badgeClass}`}
-                  >
-                    {card.badgeText}
-                  </span>
+
+                  <p className="text-xs font-semibold text-ink-muted">
+                    {card.label}
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-ink leading-tight tracking-tight mt-1 tabular-nums truncate">
+                    {card.value}
+                  </p>
                 </div>
 
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  {card.label}
-                </p>
-                <p className="text-2xl font-extrabold text-slate-900 leading-tight tracking-tight mt-1 truncate">
-                  {card.value}
-                </p>
-
-                <div className="flex items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-slate-100">
-                  <p className="text-[11px] text-slate-500 font-medium truncate">
+                <div className="flex items-center justify-between gap-2 mt-3.5 pt-3 border-t border-line-subtle">
+                  <p className="text-xs text-ink-muted font-medium truncate">
                     {card.subtext}
                   </p>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-ink-subtle group-hover:text-brand-700 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
                 </div>
               </button>
             ))}
@@ -535,27 +538,27 @@ const DashboardPage = () => {
       {/* ── Charts Row (8 cols Revenue + 4 cols Order Status) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Revenue Chart with smooth Day / Month / Year filter */}
-        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
+        <div className="lg:col-span-8 bg-surface-card border border-line rounded-2xl p-5 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-blue-600" />
-                  Biểu đồ Doanh thu
+                <h3 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-brand-700" aria-hidden="true" />
+                  Biểu đồ doanh thu
                 </h3>
                 {switchingRevenue && (
-                  <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                  <RefreshCw className="w-3.5 h-3.5 text-brand-600 animate-spin" aria-hidden="true" />
                 )}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">{chartSubtitle}</p>
+              <p className="text-xs text-ink-muted mt-0.5">{chartSubtitle}</p>
             </div>
 
-            {/* Smooth Segmented Controls: Ngày / Tháng / Năm */}
+            {/* Segmented Controls: Ngày / Tháng / Năm */}
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="tablist"
                 aria-label="Lọc biểu đồ doanh thu theo Ngày, Tháng, Năm"
-                className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80"
+                className="inline-flex items-center p-1 rounded-xl bg-surface-subtle"
               >
                 {TIME_FRAMES.map((tf) => {
                   const active = timeFrame === tf.id;
@@ -566,10 +569,10 @@ const DashboardPage = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setTimeFrame(tf.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         active
-                          ? 'bg-white text-blue-600 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-surface-card text-brand-700'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
                       {tf.label}
@@ -578,13 +581,12 @@ const DashboardPage = () => {
                 })}
               </div>
 
-              {/* Contextual sub-filter */}
               {timeFrame === 'day' && (
                 <select
                   aria-label="Khoảng ngày hiển thị"
                   value={dayRange}
                   onChange={(e) => handleDayRangeChange(Number(e.target.value))}
-                  className="bg-white border border-slate-200 text-slate-700 text-xs rounded-xl px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  className="bg-surface-card border border-line text-ink-secondary text-xs rounded-xl px-2.5 py-1.5 font-medium focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 cursor-pointer"
                 >
                   <option value={7}>7 ngày qua</option>
                   <option value={14}>14 ngày qua</option>
@@ -597,7 +599,7 @@ const DashboardPage = () => {
                   aria-label="Năm thống kê"
                   value={selectedYear}
                   onChange={(e) => handleYearChange(Number(e.target.value))}
-                  className="bg-white border border-slate-200 text-slate-700 text-xs rounded-xl px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                  className="bg-surface-card border border-line text-ink-secondary text-xs rounded-xl px-2.5 py-1.5 font-medium focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 cursor-pointer"
                 >
                   {[currentYear, currentYear - 1, currentYear - 2].map((y) => (
                     <option key={y} value={y}>
@@ -608,14 +610,14 @@ const DashboardPage = () => {
               )}
 
               {/* Chart Visual Style Toggle (Area / Bar) */}
-              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+              <div className="inline-flex items-center p-1 rounded-xl bg-surface-subtle">
                 <button
                   type="button"
                   onClick={() => setChartStyle('area')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     chartStyle === 'area'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-surface-card text-ink'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   Đường
@@ -623,10 +625,10 @@ const DashboardPage = () => {
                 <button
                   type="button"
                   onClick={() => setChartStyle('bar')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     chartStyle === 'bar'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-surface-card text-ink'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   Cột
@@ -635,17 +637,17 @@ const DashboardPage = () => {
             </div>
           </div>
 
-          {/* Period Summary Strip */}
-          <div className="flex flex-wrap items-center gap-4 px-3.5 py-2.5 mb-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-            <div className="flex items-center gap-1.5 text-slate-600">
-              <Calendar className="w-3.5 h-3.5 text-blue-600" />
+          {/* Period Summary Strip (flat tonal band, no nested card border) */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2.5 mb-4 rounded-xl bg-surface-subtle/75 text-xs">
+            <div className="flex items-center gap-1.5 text-ink-secondary">
+              <Calendar className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
               <span>Tổng doanh thu kỳ đang xem:</span>
-              <strong className="text-slate-900">{formatVND(periodRevenueSum)}</strong>
+              <strong className="text-ink font-bold tabular-nums">{formatVND(periodRevenueSum)}</strong>
             </div>
-            <span className="text-slate-300 hidden sm:inline">|</span>
-            <div className="flex items-center gap-1.5 text-slate-600">
+            <span className="text-line-strong hidden sm:inline" aria-hidden="true">|</span>
+            <div className="flex items-center gap-1.5 text-ink-secondary">
               <span>Đơn hoàn thành:</span>
-              <strong className="text-emerald-600">
+              <strong className="text-status-success-text font-bold tabular-nums">
                 {periodOrderSum.toLocaleString('vi-VN')} đơn
               </strong>
             </div>
@@ -656,9 +658,9 @@ const DashboardPage = () => {
           ) : errorRevenue ? (
             <ErrorAlert message={errorRevenue} onRetry={() => fetchAllRevenueCharts()} />
           ) : activeRevenueChart.length === 0 ? (
-            <div className="h-64 flex flex-col items-center justify-center text-slate-400 gap-2">
-              <BarChart3 className="w-8 h-8 opacity-40" />
-              <p className="text-sm">Chưa có dữ liệu doanh thu</p>
+            <div className="h-64 flex flex-col items-center justify-center text-ink-subtle gap-2">
+              <BarChart3 className="w-8 h-8 opacity-40" aria-hidden="true" />
+              <p className="text-sm font-medium">Chưa có dữ liệu doanh thu</p>
             </div>
           ) : (
             <div className="w-full h-64">
@@ -668,22 +670,16 @@ const DashboardPage = () => {
                     data={activeRevenueChart}
                     margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                   >
-                    <defs>
-                      <linearGradient id="dashBarGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#2563eb" stopOpacity={0.95} />
-                        <stop offset="100%" stopColor="#60a5fa" stopOpacity={0.75} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{ fill: '#475569', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       dy={6}
                     />
                     <YAxis
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{ fill: '#475569', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => formatShort(v)}
@@ -696,10 +692,10 @@ const DashboardPage = () => {
                     />
                     <Bar
                       dataKey="doanhThu"
-                      fill="url(#dashBarGrad)"
+                      fill="#2563EB"
                       radius={[6, 6, 0, 0]}
                       maxBarSize={36}
-                      animationDuration={400}
+                      animationDuration={350}
                     />
                   </BarChart>
                 ) : (
@@ -708,25 +704,21 @@ const DashboardPage = () => {
                     margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                   >
                     <defs>
-                      <linearGradient id="dashAreaStroke" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#2563eb" />
-                        <stop offset="100%" stopColor="#6366f1" />
-                      </linearGradient>
                       <linearGradient id="dashAreaFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.22} />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.01} />
+                        <stop offset="0%" stopColor="#2563EB" stopOpacity={0.18} />
+                        <stop offset="100%" stopColor="#2563EB" stopOpacity={0.01} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{ fill: '#475569', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       dy={6}
                     />
                     <YAxis
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{ fill: '#475569', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => formatShort(v)}
@@ -735,17 +727,17 @@ const DashboardPage = () => {
                     />
                     <Tooltip
                       content={<CustomRevenueTooltip />}
-                      cursor={{ stroke: '#cbd5e1', strokeWidth: 1, strokeDasharray: '4 4' }}
+                      cursor={{ stroke: '#CBD5E1', strokeWidth: 1, strokeDasharray: '4 4' }}
                     />
                     <Area
                       type="monotone"
                       dataKey="doanhThu"
-                      stroke="url(#dashAreaStroke)"
+                      stroke="#2563EB"
                       strokeWidth={2.5}
                       fill="url(#dashAreaFill)"
-                      dot={{ fill: '#2563eb', r: 3.5, strokeWidth: 2, stroke: '#ffffff' }}
-                      activeDot={{ r: 6, fill: '#2563eb', strokeWidth: 2.5, stroke: '#dbeafe' }}
-                      animationDuration={400}
+                      dot={{ fill: '#2563EB', r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                      activeDot={{ r: 5.5, fill: '#1D4ED8', strokeWidth: 2, stroke: '#DBEAFE' }}
+                      animationDuration={350}
                     />
                   </AreaChart>
                 )}
@@ -755,10 +747,10 @@ const DashboardPage = () => {
         </div>
 
         {/* Order Status Donut Chart */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
+        <div className="lg:col-span-4 bg-surface-card border border-line rounded-2xl p-5 flex flex-col">
           <div className="mb-4">
-            <h3 className="text-base font-bold text-slate-900">Phân bổ Trạng thái Đơn hàng</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h3 className="font-display text-base font-bold text-ink">Phân bổ trạng thái đơn hàng</h3>
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               Tổng cộng {totalOrdersPie.toLocaleString('vi-VN')} đơn hàng
             </p>
           </div>
@@ -768,9 +760,9 @@ const DashboardPage = () => {
           ) : errorStatus ? (
             <ErrorAlert message={errorStatus} onRetry={fetchOrderStatus} />
           ) : orderStatus.length === 0 ? (
-            <div className="h-64 flex flex-col items-center justify-center text-slate-400 gap-2">
-              <ShoppingCart className="w-8 h-8 opacity-40" />
-              <p className="text-sm">Chưa có dữ liệu đơn hàng</p>
+            <div className="h-64 flex flex-col items-center justify-center text-ink-subtle gap-2">
+              <ShoppingCart className="w-8 h-8 opacity-40" aria-hidden="true" />
+              <p className="text-sm font-medium">Chưa có dữ liệu đơn hàng</p>
             </div>
           ) : (
             <div className="flex-1 flex flex-col justify-between">
@@ -784,8 +776,8 @@ const DashboardPage = () => {
                       cx="50%"
                       cy="50%"
                       outerRadius={72}
-                      innerRadius={44}
-                      paddingAngle={3}
+                      innerRadius={46}
+                      paddingAngle={2.5}
                       strokeWidth={0}
                     >
                       {orderStatus.map((entry, index) => (
@@ -802,17 +794,17 @@ const DashboardPage = () => {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-lg font-extrabold text-slate-900">
+                  <span className="font-display text-lg font-extrabold text-ink tabular-nums">
                     {totalOrdersPie.toLocaleString('vi-VN')}
                   </span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-medium text-ink-muted">
                     Đơn hàng
                   </span>
                 </div>
               </div>
 
               {/* Legend */}
-              <div className="mt-3 space-y-2 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
+              <div className="mt-3 pt-3 border-t border-line-subtle space-y-1.5 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
                 {orderStatus.map((entry, index) => {
                   const color =
                     STATUS_MAP[entry.trangThai]?.color ||
@@ -824,9 +816,9 @@ const DashboardPage = () => {
                   return (
                     <div
                       key={entry.trangThai}
-                      className="flex items-center justify-between text-xs py-1 px-2 rounded-lg hover:bg-slate-50 transition-colors"
+                      className="flex items-center justify-between text-xs py-1 px-2 rounded-lg hover:bg-surface-subtle transition-colors"
                     >
-                      <span className="flex items-center gap-2 text-slate-600 min-w-0">
+                      <span className="flex items-center gap-2 text-ink-secondary min-w-0">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: color }}
@@ -835,11 +827,11 @@ const DashboardPage = () => {
                           {getOrderStatusDisplayLabel(entry.trangThai)}
                         </span>
                       </span>
-                      <div className="flex items-center gap-2.5 shrink-0 ml-2">
-                        <span className="font-bold text-slate-800">
+                      <div className="flex items-center gap-2.5 shrink-0 ml-2 tabular-nums">
+                        <span className="font-bold text-ink">
                           {entry.soLuong.toLocaleString('vi-VN')}
                         </span>
-                        <span className="text-slate-400 w-11 text-right font-mono text-[11px]">
+                        <span className="text-ink-subtle w-11 text-right font-mono text-[11px]">
                           {pct}%
                         </span>
                       </div>
@@ -853,22 +845,20 @@ const DashboardPage = () => {
       </div>
 
       {/* ── Top 5 Sản phẩm bán chạy nhất ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-4 border-b border-slate-100">
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-4 border-b border-line-subtle">
           <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-100 text-amber-600 text-xs">
-                🏆
-              </span>
-              Top 5 Sản phẩm bán chạy nhất
+            <h3 className="font-display text-base font-bold text-ink flex items-center gap-2">
+              <Award className="w-4 h-4 text-status-warning" aria-hidden="true" />
+              Top 5 sản phẩm bán chạy nhất
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Xếp hạng theo số lượng đã bán thành công &amp; tổng doanh thu mang lại
+            <p className="text-xs text-ink-muted mt-0.5">
+              Xếp hạng theo số lượng đã bán thành công và tổng doanh thu mang lại
             </p>
           </div>
           {topProducts.length > 0 && (
-            <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
-              Tổng DT Top 5: <strong className="text-slate-800">{formatVND(totalTop5Revenue)}</strong>
+            <span className="text-xs font-medium text-ink-secondary bg-surface-subtle px-3 py-1.5 rounded-lg self-start sm:self-auto tabular-nums">
+              Tổng DT Top 5: <strong className="text-ink font-bold">{formatVND(totalTop5Revenue)}</strong>
             </span>
           )}
         </div>
@@ -878,7 +868,7 @@ const DashboardPage = () => {
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex items-center gap-4">
                 <SkeletonBox className="w-7 h-7 rounded-full shrink-0" />
-                <SkeletonBox className="w-12 h-12 rounded-xl shrink-0" />
+                <SkeletonBox className="w-11 h-11 rounded-xl shrink-0" />
                 <div className="flex-1 space-y-2">
                   <SkeletonBox className="h-3.5 w-2/3 rounded" />
                   <SkeletonBox className="h-2.5 w-1/3 rounded" />
@@ -893,28 +883,28 @@ const DashboardPage = () => {
             <ErrorAlert message={errorTopProducts} onRetry={fetchTopProducts} />
           </div>
         ) : topProducts.length === 0 ? (
-          <div className="py-12 px-4 flex flex-col items-center justify-center text-slate-400 gap-2 text-center">
-            <Package className="w-9 h-9 opacity-35" />
-            <p className="text-sm font-medium text-slate-500">
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-ink-subtle gap-2 text-center">
+            <Package className="w-9 h-9 opacity-35" aria-hidden="true" />
+            <p className="text-sm font-semibold text-ink-secondary">
               Chưa có dữ liệu sản phẩm bán chạy
             </p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-ink-muted">
               Top 5 máy bán chạy sẽ tự động cập nhật khi có đơn hàng giao thành công
             </p>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[680px]">
-              <thead className="bg-slate-50/90 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+          <div className="w-full overflow-x-auto lg:overflow-x-visible">
+            <table className="w-full text-left text-ink-secondary">
+              <thead className="bg-surface-subtle/70 text-[11px] font-semibold text-ink-muted uppercase tracking-wider border-b border-line">
                 <tr>
                   <th className="px-5 py-3 w-14 text-center">#</th>
                   <th className="px-4 py-3">Sản phẩm</th>
-                  <th className="px-4 py-3 text-center w-28">Tồn kho</th>
-                  <th className="px-4 py-3 w-48">Số lượng đã bán</th>
+                  <th className="px-4 py-3 text-right w-32">Tồn kho</th>
+                  <th className="px-4 py-3 w-52">Số lượng đã bán</th>
                   <th className="px-5 py-3 text-right w-48">Tổng doanh thu</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-line-subtle text-sm">
                 {topProducts.map((product, index) => {
                   const maxSold = Math.max(Number(topProducts[0]?.SoLuongDaBan) || 1, 1);
                   const soldQty = Number(product.SoLuongDaBan) || 0;
@@ -927,12 +917,12 @@ const DashboardPage = () => {
                   return (
                     <tr
                       key={product.MaSanPham}
-                      className="hover:bg-slate-50/80 transition-colors group"
+                      className="hover:bg-surface-subtle/50 transition-colors group"
                     >
                       {/* Rank */}
                       <td className="px-5 py-3.5 text-center">
                         <span
-                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold ${rankStyle(
+                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold tabular-nums ${rankStyle(
                             index
                           )}`}
                         >
@@ -945,16 +935,16 @@ const DashboardPage = () => {
                         <div className="flex items-center gap-3.5 min-w-0">
                           <ProductThumb src={product.Anh} alt={product.TenSanPham} />
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-800 group-hover:text-blue-700 transition-colors truncate">
+                            <p className="font-semibold text-ink group-hover:text-brand-700 transition-colors truncate">
                               {product.TenSanPham}
                             </p>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                            <div className="flex items-center gap-2 text-xs text-ink-muted mt-0.5 tabular-nums">
                               {product.TenNhaSanXuat && (
-                                <span className="font-medium text-slate-500">
+                                <span className="font-medium text-ink-secondary">
                                   {product.TenNhaSanXuat}
                                 </span>
                               )}
-                              {product.TenNhaSanXuat && <span>•</span>}
+                              {product.TenNhaSanXuat && <span aria-hidden="true">·</span>}
                               <span>Đơn giá: {formatVND(product.Gia)}</span>
                             </div>
                           </div>
@@ -962,14 +952,14 @@ const DashboardPage = () => {
                       </td>
 
                       {/* Tồn kho */}
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-4 py-3.5 text-right tabular-nums">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             (product.TonKho || 0) <= 0
-                              ? 'bg-rose-50 text-rose-600'
+                              ? 'bg-status-danger-bg text-status-danger-text border border-status-danger-border'
                               : (product.TonKho || 0) < 5
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+                              : 'bg-surface-subtle text-ink-secondary'
                           }`}
                         >
                           {(product.TonKho ?? 0).toLocaleString('vi-VN')} máy
@@ -978,36 +968,29 @@ const DashboardPage = () => {
 
                       {/* Số lượng đã bán */}
                       <td className="px-4 py-3.5">
-                        <div className="flex items-center justify-between text-xs mb-1.5">
-                          <span className="font-bold text-slate-800 text-sm">
+                        <div className="flex items-center justify-between text-xs mb-1.5 tabular-nums">
+                          <span className="font-bold text-ink text-sm">
                             {soldQty.toLocaleString('vi-VN')}
                           </span>
-                          <span className="text-[11px] text-slate-400">máy đã bán</span>
+                          <span className="text-[11px] text-ink-muted">máy đã bán</span>
                         </div>
-                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-1.5 bg-surface-subtle rounded-full overflow-hidden">
                           <div
-                            className="h-full rounded-full transition-all duration-700"
+                            className="h-full rounded-full transition-all duration-500"
                             style={{
                               width: `${barPct}%`,
-                              background:
-                                index === 0
-                                  ? 'linear-gradient(90deg, #f59e0b, #fbbf24)'
-                                  : index === 1
-                                  ? 'linear-gradient(90deg, #64748b, #94a3b8)'
-                                  : index === 2
-                                  ? 'linear-gradient(90deg, #ea580c, #f97316)'
-                                  : 'linear-gradient(90deg, #2563eb, #60a5fa)',
+                              backgroundColor: rankBarColor(index),
                             }}
                           />
                         </div>
                       </td>
 
                       {/* Tổng doanh thu */}
-                      <td className="px-5 py-3.5 text-right">
-                        <p className="font-extrabold text-emerald-600 text-sm sm:text-base">
+                      <td className="px-5 py-3.5 text-right tabular-nums">
+                        <p className="font-display font-bold text-status-success-text text-sm sm:text-base">
                           {formatVND(totalRev)}
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                        <p className="text-[11px] text-ink-muted mt-0.5">
                           Chiếm {revShare}% Top 5
                         </p>
                       </td>

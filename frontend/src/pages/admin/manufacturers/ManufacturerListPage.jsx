@@ -88,161 +88,188 @@ const ManufacturerListPage = () => {
   }, [filteredManufacturers, currentPage]);
 
   return (
-    <div className="flex-1 p-6 space-y-6 overflow-auto">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
+      {/* ── Top Header & Action Bar ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2.5">
+            <Building2 className="w-6 h-6 text-brand-600 shrink-0" aria-hidden="true" />
+            <span>Quản lý Nhà sản xuất</span>
+          </h2>
+          <p className="text-sm text-ink-muted mt-1">
+            Quản lý danh mục thương hiệu, thông tin liên hệ và liên kết nhà cung cấp phân phối chính hãng.
+          </p>
+        </div>
 
-      {/* ── Action Bar (Top Right) ── */}
-      <div className="flex justify-end items-center gap-3">
-        <button
-          onClick={fetchManufacturers}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-800 hover:border-slate-300 hover:bg-slate-50 text-xs font-medium transition-all shadow-sm"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
-        </button>
-        <button
-          onClick={() => navigate('/admin/manufacturers/new')}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 text-white font-semibold text-xs shadow-lg shadow-sky-500/20 hover:brightness-110 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Thêm nhà sản xuất
-        </button>
-      </div>
-
-      {/* Search Bar */}
-      <div className="flex items-center gap-3 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm">
-        <Search className="w-5 h-5 text-slate-400 ml-1 shrink-0" />
-        <input
-          type="text"
-          placeholder="Tìm kiếm theo Tên, Email, SĐT hoặc Địa chỉ nhà sản xuất..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 bg-transparent border-none text-slate-700 text-sm focus:outline-none placeholder-slate-400"
-        />
-        {searchTerm && (
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
-            onClick={() => setSearchTerm('')}
-            className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            type="button"
+            onClick={fetchManufacturers}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
           >
-            Xóa
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
+            <span>Làm mới</span>
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => navigate('/admin/manufacturers/new')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Thêm nhà sản xuất</span>
+          </button>
+        </div>
       </div>
 
-      {/* Table Section */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+      {/* ── Unified Search & Table Section ── */}
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-line">
+          <div className="relative max-w-lg">
+            <Search
+              className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Tìm kiếm theo Tên, Email, SĐT, Địa chỉ hoặc NCC phân phối..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-14 py-2 bg-surface-subtle border border-line rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-muted hover:text-ink px-2 py-1 bg-surface-card hover:bg-surface-hover rounded-lg transition-colors cursor-pointer"
+              >
+                Xóa
+              </button>
+            )}
+          </div>
+        </div>
+
         {error ? (
-          <div className="p-8 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-            <p className="text-slate-700 font-medium">{error}</p>
+          <div className="p-10 text-center space-y-3">
+            <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+            <p className="text-ink font-medium">{error}</p>
             <button
+              type="button"
               onClick={fetchManufacturers}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+              className="px-4 py-2 bg-surface-subtle hover:bg-surface-hover text-ink-secondary rounded-xl text-xs font-semibold cursor-pointer transition-colors"
             >
               Thử lại
             </button>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+          <div className="w-full overflow-x-auto lg:overflow-x-visible">
+            <table className="w-full text-left text-ink-secondary">
+              <thead className="bg-surface-subtle/75 text-xs font-semibold text-ink-muted border-b border-line">
                 <tr>
-                  <th className="px-6 py-4 w-16 text-center">STT</th>
-                  <th className="px-6 py-4">Tên nhà sản xuất</th>
-                  <th className="px-6 py-4">Địa chỉ</th>
-                  <th className="px-6 py-4">Số điện thoại</th>
-                  <th className="px-6 py-4">Email</th>
-                  <th className="px-6 py-4">Nhà cung cấp phân phối</th>
-                  <th className="px-6 py-4 text-center w-28">Thao tác</th>
+                  <th className="pl-5 pr-2.5 py-3.5 w-12 text-center whitespace-nowrap">STT</th>
+                  <th className="px-3 py-3.5 whitespace-nowrap">Tên nhà sản xuất</th>
+                  <th className="px-3 py-3.5">Địa chỉ</th>
+                  <th className="px-3 py-3.5 whitespace-nowrap">Số điện thoại</th>
+                  <th className="px-3 py-3.5">Email</th>
+                  <th className="px-3 py-3.5">NCC phân phối</th>
+                  <th className="pl-2.5 pr-5 py-3.5 text-center w-24 whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-line text-sm">
                 {loading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td className="px-6 py-4 text-center"><div className="h-4 bg-slate-100 rounded w-6 mx-auto" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-32" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-40" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-24" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-32" /></td>
-                      <td className="px-6 py-4"><div className="h-4 bg-slate-100 rounded w-28" /></td>
-                      <td className="px-6 py-4 text-center"><div className="h-4 bg-slate-100 rounded w-12 mx-auto" /></td>
+                      <td className="pl-5 pr-2.5 py-4 text-center"><div className="h-4 bg-surface-subtle rounded w-6 mx-auto" /></td>
+                      <td className="px-3 py-4"><div className="h-4 bg-surface-subtle rounded w-32" /></td>
+                      <td className="px-3 py-4"><div className="h-4 bg-surface-subtle rounded w-40" /></td>
+                      <td className="px-3 py-4"><div className="h-4 bg-surface-subtle rounded w-24" /></td>
+                      <td className="px-3 py-4"><div className="h-4 bg-surface-subtle rounded w-32" /></td>
+                      <td className="px-3 py-4"><div className="h-4 bg-surface-subtle rounded w-28" /></td>
+                      <td className="pl-2.5 pr-5 py-4 text-center"><div className="h-4 bg-surface-subtle rounded w-12 mx-auto" /></td>
                     </tr>
                   ))
                 ) : filteredManufacturers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
-                      <Building2 className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                      {searchTerm ? 'Không tìm thấy nhà sản xuất phù hợp' : 'Chưa có nhà sản xuất nào'}
+                    <td colSpan={7} className="px-6 py-14 text-center text-ink-muted">
+                      <Building2 className="w-10 h-10 mx-auto mb-2 text-ink-subtle opacity-60" aria-hidden="true" />
+                      <p className="font-medium">
+                        {searchTerm ? 'Không tìm thấy nhà sản xuất phù hợp' : 'Chưa có nhà sản xuất nào'}
+                      </p>
                     </td>
                   </tr>
                 ) : (
                   paginatedManufacturers.map((m, index) => (
-                    <tr key={m.MaNhaSanXuat} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 text-center font-medium text-slate-400">
+                    <tr key={m.MaNhaSanXuat} className="hover:bg-surface-subtle/50 transition-colors">
+                      <td className="pl-5 pr-2.5 py-4 text-center font-medium text-ink-subtle tabular-nums text-xs">
                         {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
                       </td>
-                      <td className="px-6 py-4 font-bold text-slate-800">
-                        <span className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-sky-500 shrink-0" />
+                      <td className="px-3 py-4 font-semibold text-ink whitespace-nowrap">
+                        <span className="flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                            <Building2 className="w-4 h-4" aria-hidden="true" />
+                          </span>
                           <span>{m.TenNhaSanXuat}</span>
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-slate-600 text-xs font-medium">
+                      <td className="px-3 py-4 text-ink-secondary text-xs font-medium">
                         <span className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          {m.DiaChi}
+                          <MapPin className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
+                          <span className="line-clamp-2 max-w-[200px]">{m.DiaChi}</span>
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-slate-600 text-xs font-mono font-medium">
+                      <td className="px-3 py-4 text-ink-secondary text-xs font-mono tabular-nums font-medium whitespace-nowrap">
                         <span className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          {m.SoDienThoai}
+                          <Phone className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
+                          <span>{m.SoDienThoai}</span>
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-slate-600 text-xs font-medium">
+                      <td className="px-3 py-4 text-ink-secondary text-xs font-medium">
                         <span className="flex items-center gap-1.5">
-                          <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          {m.Email}
+                          <Mail className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
+                          <span className="truncate max-w-[160px]" title={m.Email}>{m.Email}</span>
                         </span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         {Array.isArray(m.NhaCungCapPhanPhoi) && m.NhaCungCapPhanPhoi.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 max-w-[260px]">
+                          <div className="flex flex-wrap gap-1.5 max-w-[230px]">
                             {m.NhaCungCapPhanPhoi.map((sup) => (
                               <span
                                 key={sup.MaNhaCungCap}
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                                   Number(sup.TrangThai) === 1
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                                    ? 'bg-status-success-bg text-status-success-text'
+                                    : 'bg-surface-subtle text-ink-muted'
                                 }`}
                               >
-                                <Truck className="w-3 h-3 shrink-0" />
-                                <span className="truncate max-w-[160px]">{sup.TenNhaCungCap}</span>
+                                <Truck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate max-w-[140px]">{sup.TenNhaCungCap}</span>
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text whitespace-nowrap">
                             Chưa gán NCC
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="pl-2.5 pr-5 py-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => navigate(`/admin/manufacturers/${m.MaNhaSanXuat}/edit`)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg border border-slate-200 hover:border-sky-200 transition-colors cursor-pointer"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-ink-muted hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                             title="Sửa nhà sản xuất"
+                            aria-label={`Sửa ${m.TenNhaSanXuat}`}
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-4 h-4" aria-hidden="true" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteManufacturer(m)}
-                            className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-ink-muted hover:text-status-danger hover:bg-status-danger-bg rounded-lg transition-colors cursor-pointer"
                             title="Xóa nhà sản xuất"
+                            aria-label={`Xóa ${m.TenNhaSanXuat}`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
                       </td>
@@ -261,7 +288,7 @@ const ManufacturerListPage = () => {
             totalItems={filteredManufacturers.length}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
-            className="border-t border-slate-200"
+            className="border-t border-line"
           />
         )}
       </div>

@@ -84,11 +84,11 @@ const InvoicePreviewThumb = ({ url, alt, onClick }) => {
       <button
         type="button"
         onClick={onClick}
-        className="w-11 h-11 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex flex-col items-center justify-center shrink-0 cursor-pointer hover:bg-rose-100 transition-colors"
+        className="w-11 h-11 rounded-lg bg-status-danger-bg border border-status-danger-border text-status-danger flex flex-col items-center justify-center shrink-0 cursor-pointer hover:bg-status-danger-border/35 transition-colors"
         title="Xem chứng từ PDF"
       >
-        <FileText className="w-4 h-4" />
-        <span className="text-[9px] font-extrabold leading-none mt-0.5">PDF</span>
+        <FileText className="w-4 h-4" aria-hidden="true" />
+        <span className="text-[10px] font-extrabold leading-none mt-0.5">PDF</span>
       </button>
     );
   }
@@ -98,10 +98,10 @@ const InvoicePreviewThumb = ({ url, alt, onClick }) => {
       <button
         type="button"
         onClick={onClick}
-        className="w-11 h-11 rounded-lg bg-slate-100 border border-cyan-200 text-slate-400 flex items-center justify-center shrink-0 cursor-pointer hover:bg-slate-200/70 transition-colors"
+        className="w-11 h-11 rounded-lg bg-surface-subtle border border-line text-ink-subtle flex items-center justify-center shrink-0 cursor-pointer hover:bg-surface-hover transition-colors"
         title="Xem chứng từ"
       >
-        <ImageIcon className="w-4 h-4" />
+        <ImageIcon className="w-4 h-4" aria-hidden="true" />
       </button>
     );
   }
@@ -112,7 +112,7 @@ const InvoicePreviewThumb = ({ url, alt, onClick }) => {
       alt={alt}
       onClick={onClick}
       onError={() => setImgError(true)}
-      className="w-11 h-11 rounded-lg object-cover border border-cyan-300 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+      className="w-11 h-11 rounded-lg object-cover border border-brand-200 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
     />
   );
 };
@@ -156,23 +156,23 @@ const getColorDotClass = (colorName) => {
 const getStatusBadge = (status) => {
   if (status === 'DaDuyet') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text border border-status-success-border">
+        <CheckCircle2 className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
         Đã phê duyệt
       </span>
     );
   }
   if (status === 'TuChoi') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-        <XCircle className="w-3.5 h-3.5 text-rose-600" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-danger-bg text-status-danger-text border border-status-danger-border">
+        <XCircle className="w-3.5 h-3.5 text-status-danger" aria-hidden="true" />
         Đã từ chối
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-      <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text border border-status-warning-border">
+      <Clock className="w-3.5 h-3.5 text-status-warning" aria-hidden="true" />
       Chờ duyệt
     </span>
   );
@@ -465,26 +465,24 @@ const AdminAdjustmentsPage = () => {
   };
 
   return (
-    <div className="flex-1 p-4 sm:p-6 space-y-6 overflow-auto max-w-7xl mx-auto w-full">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
       {/* ── Top Action Bar ── */}
-      <div className="flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-            Cổng Đối chiếu &amp; Phê duyệt Phiếu nhập kho từ Nhà cung cấp
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
+            Đối chiếu &amp; Phê duyệt phiếu nhập kho
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Đối chiếu 3 bên (PO · Chứng từ NCC · Biên bản kiểm đếm Kho), kiểm tra{' '}
-            <strong>Màu sắc</strong>, <strong>Dung lượng</strong> và so sánh{' '}
-            <strong>Giá nhập lô mới</strong> với <strong>Giá bán hiện tại</strong> trước khi duyệt.
+          <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+            Đối chiếu 3 chứng từ (PO · Hóa đơn NCC · Biên bản kiểm đếm Kho), kiểm tra phân loại SKU và biên giá trước khi cộng tồn kho.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
           <Link
             to="/admin/inventory"
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold transition-all shadow-sm"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:bg-surface-subtle hover:border-line-strong text-xs font-semibold transition-colors"
           >
-            <Boxes className="w-3.5 h-3.5 text-sky-600" />
+            <Boxes className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
             <span>Theo dõi Tồn kho SKU</span>
           </Link>
 
@@ -492,12 +490,13 @@ const AdminAdjustmentsPage = () => {
             type="button"
             onClick={() => fetchAllData({ silent: true })}
             disabled={loading || refreshing}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-all shadow-sm disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
             title="Tải lại danh sách"
           >
             <RefreshCw
+              aria-hidden="true"
               className={`w-3.5 h-3.5 ${
-                loading || refreshing ? 'animate-spin text-blue-600' : ''
+                loading || refreshing ? 'animate-spin text-brand-600' : ''
               }`}
             />
             <span>Làm mới</span>
@@ -510,98 +509,98 @@ const AdminAdjustmentsPage = () => {
         <button
           type="button"
           onClick={() => setStatusFilter('ALL')}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             statusFilter === 'ALL'
-              ? 'border-blue-400 ring-2 ring-blue-500/15 shadow-md'
-              : 'border-slate-200 hover:border-slate-300 shadow-sm'
+              ? 'border-brand-600 bg-brand-50/35'
+              : 'border-line hover:border-line-strong'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Tổng phiếu nhập kho
-            </p>
-            <h3 className="text-2xl font-bold text-slate-800 mt-1">{importStats.total}</h3>
-            <span className="text-[11px] text-slate-400 mt-0.5 block">
-              Tất cả các phiếu theo biến thể SKU
+            <p className="text-xs font-semibold text-ink-muted">Tổng phiếu nhập kho</p>
+            <h3 className="font-display text-2xl font-extrabold text-ink mt-1 tabular-nums">
+              {importStats.total}
+            </h3>
+            <span className="text-xs text-ink-muted mt-0.5 block">
+              Tất cả phiếu theo biến thể SKU
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-            <PackagePlus className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-brand-50 flex items-center justify-center text-brand-700 shrink-0">
+            <PackagePlus className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('ChoDuyet')}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             statusFilter === 'ChoDuyet'
-              ? 'border-amber-400 ring-2 ring-amber-500/15 shadow-md'
-              : 'border-slate-200 hover:border-amber-200 shadow-sm'
+              ? 'border-status-warning bg-status-warning-bg/40'
+              : 'border-line hover:border-status-warning-border'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Chờ Admin duyệt
-            </p>
-            <h3 className="text-2xl font-bold text-amber-600 mt-1">{importStats.pending}</h3>
-            <span className="text-[11px] text-amber-600 font-medium mt-0.5 block">
+            <p className="text-xs font-semibold text-ink-muted">Chờ Admin duyệt</p>
+            <h3 className="font-display text-2xl font-extrabold text-status-warning-text mt-1 tabular-nums">
+              {importStats.pending}
+            </h3>
+            <span className="text-xs text-status-warning-text font-medium mt-0.5 block">
               Cần đối chiếu &amp; phê duyệt
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-            <Clock className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning shrink-0">
+            <Clock className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('DaDuyet')}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             statusFilter === 'DaDuyet'
-              ? 'border-emerald-400 ring-2 ring-emerald-500/15 shadow-md'
-              : 'border-slate-200 hover:border-emerald-200 shadow-sm'
+              ? 'border-status-success bg-status-success-bg/40'
+              : 'border-line hover:border-status-success-border'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Đã phê duyệt
-            </p>
-            <h3 className="text-2xl font-bold text-emerald-600 mt-1">{importStats.approved}</h3>
-            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+            <p className="text-xs font-semibold text-ink-muted">Đã phê duyệt</p>
+            <h3 className="font-display text-2xl font-extrabold text-status-success-text mt-1 tabular-nums">
+              {importStats.approved}
+            </h3>
+            <span className="text-xs text-status-success-text font-medium mt-0.5 block">
               Đã cộng tồn kho biến thể
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-            <CheckCircle2 className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-success-bg flex items-center justify-center text-status-success shrink-0">
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('TuChoi')}
-          className={`text-left bg-white rounded-2xl p-5 border transition-all flex items-center justify-between cursor-pointer ${
+          className={`text-left bg-surface-card rounded-2xl p-4 sm:p-5 border transition-colors flex items-center justify-between cursor-pointer ${
             statusFilter === 'TuChoi'
-              ? 'border-rose-400 ring-2 ring-rose-500/15 shadow-md'
-              : 'border-slate-200 hover:border-rose-200 shadow-sm'
+              ? 'border-status-danger bg-status-danger-bg/40'
+              : 'border-line hover:border-status-danger-border'
           }`}
         >
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Đã từ chối
-            </p>
-            <h3 className="text-2xl font-bold text-rose-600 mt-1">{importStats.rejected}</h3>
-            <span className="text-[11px] text-rose-500 font-medium mt-0.5 block">
+            <p className="text-xs font-semibold text-ink-muted">Đã từ chối</p>
+            <h3 className="font-display text-2xl font-extrabold text-status-danger-text mt-1 tabular-nums">
+              {importStats.rejected}
+            </h3>
+            <span className="text-xs text-status-danger-text font-medium mt-0.5 block">
               Giữ nguyên tồn kho cũ
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-            <XCircle className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-danger-bg flex items-center justify-center text-status-danger shrink-0">
+            <XCircle className="w-5 h-5" aria-hidden="true" />
           </div>
         </button>
       </div>
 
       {/* ── Filter Tabs + Search Toolbar ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-surface-card border border-line rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {STATUS_TABS.map((tab) => {
             const active = statusFilter === tab.id;
@@ -619,18 +618,18 @@ const AdminAdjustmentsPage = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    ? 'bg-brand-700 text-white'
+                    : 'bg-surface-subtle text-ink-secondary hover:bg-surface-hover'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
                     active
                       ? 'bg-white/20 text-white'
-                      : 'bg-white text-slate-600 border border-slate-200'
+                      : 'bg-surface-card text-ink-secondary'
                   }`}
                 >
                   {count}
@@ -641,654 +640,650 @@ const AdminAdjustmentsPage = () => {
         </div>
 
         <div className="relative w-full lg:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Tìm mã phiếu #PN..., mã PO, số HĐ NCC, sản phẩm, SKU..."
-            className="w-full pl-9 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+            className="w-full pl-9 pr-9 py-2 bg-surface-subtle/50 border border-line rounded-xl text-xs sm:text-sm text-ink placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
           />
           {searchTerm && (
             <button
               type="button"
               onClick={() => setSearchTerm('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
               aria-label="Xóa từ khóa tìm kiếm"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
 
-      {/* ── Table Section ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        {loading ? (
-          <div className="p-14 text-center">
-            <Loader2 className="w-8 h-8 text-blue-600 animate-spin mx-auto mb-3" />
-            <p className="text-sm font-semibold text-slate-700">
-              Đang tải danh sách phiếu nhập kho...
-            </p>
+      {/* ── Receipt List Section (each receipt is its own clean top-level card — zero card-in-card nesting) ── */}
+      {loading ? (
+        <div className="bg-surface-card border border-line rounded-2xl p-14 text-center">
+          <Loader2 className="w-8 h-8 text-brand-600 animate-spin mx-auto mb-3" aria-hidden="true" />
+          <p className="text-sm font-semibold text-ink-secondary">
+            Đang tải danh sách phiếu nhập kho...
+          </p>
+        </div>
+      ) : error ? (
+        <div className="bg-surface-card border border-line rounded-2xl p-12 text-center space-y-3">
+          <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+          <p className="text-ink font-semibold">{error}</p>
+          <button
+            type="button"
+            onClick={() => fetchAllData()}
+            className="px-4 py-2 bg-surface-subtle hover:bg-surface-hover text-ink-secondary rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : filteredImports.length === 0 ? (
+        <div className="bg-surface-card border border-line rounded-2xl p-14 text-center">
+          <div className="w-12 h-12 rounded-xl bg-surface-subtle text-ink-subtle flex items-center justify-center mx-auto mb-3">
+            <PackagePlus className="w-6 h-6" aria-hidden="true" />
           </div>
-        ) : error ? (
-          <div className="p-12 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-            <p className="text-slate-700 font-semibold">{error}</p>
-            <button
-              type="button"
-              onClick={() => fetchAllData()}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Thử lại
-            </button>
-          </div>
-        ) : filteredImports.length === 0 ? (
-          /* ═════════════════════════════════════════════════════════════════ */
-          /* ── PHÊ DUYỆT PHIẾU NHẬP KHO HÀNG (ĐỐI CHIẾU GIÁ NHẬP & GIÁ BÁN BIẾN THỂ) ── */
-          /* ═════════════════════════════════════════════════════════════════ */
-            <div className="p-14 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                <PackagePlus className="w-7 h-7" />
-              </div>
-              <h3 className="text-base font-bold text-slate-800">
-                {searchTerm || statusFilter !== 'ALL'
-                  ? 'Không tìm thấy phiếu nhập kho phù hợp'
-                  : 'Chưa có phiếu nhập kho nào cần phê duyệt'}
-              </h3>
-              {(searchTerm || statusFilter !== 'ALL') && (
-                <div className="mt-2 space-y-3">
-                  <p className="text-xs text-slate-500">
-                    Thử thay đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchTerm('');
-                      setStatusFilter('ALL');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Đặt lại bộ lọc
-                  </button>
-                </div>
-              )}
+          <h3 className="font-display text-base font-bold text-ink">
+            {searchTerm || statusFilter !== 'ALL'
+              ? 'Không tìm thấy phiếu nhập kho phù hợp'
+              : 'Chưa có phiếu nhập kho nào cần phê duyệt'}
+          </h3>
+          {(searchTerm || statusFilter !== 'ALL') && (
+            <div className="mt-2 space-y-3">
+              <p className="text-xs text-ink-muted">
+                Thử thay đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setStatusFilter('ALL');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink-secondary text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                Đặt lại bộ lọc
+              </button>
             </div>
-          ) : (
-            <div className="divide-y divide-slate-200">
-              {paginatedImports.map((receipt) => {
-                const isPending = receipt.TrangThai === 'ChoDuyet';
-                const activeAction = processingMap[`import_${receipt.MaPhieuNhap}`];
-                const po = receipt.DonDatHang || null;
-                const isThreeWayMatch = Boolean(po);
-                const matchRows = isThreeWayMatch
-                  ? po.ChiTietDoiChieu || []
-                  : receipt.ChiTiet || [];
-                const receiptCode = `#PN${String(receipt.MaPhieuNhap).padStart(4, '0')}`;
+          )}
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {paginatedImports.map((receipt) => {
+            const isPending = receipt.TrangThai === 'ChoDuyet';
+            const activeAction = processingMap[`import_${receipt.MaPhieuNhap}`];
+            const po = receipt.DonDatHang || null;
+            const isThreeWayMatch = Boolean(po);
+            const matchRows = isThreeWayMatch
+              ? po.ChiTietDoiChieu || []
+              : receipt.ChiTiet || [];
+            const receiptCode = `#PN${String(receipt.MaPhieuNhap).padStart(4, '0')}`;
 
-                return (
-                  <div
-                    key={receipt.MaPhieuNhap}
-                    className={`p-5 space-y-4 transition-colors ${
-                      isPending ? 'bg-amber-50/15' : 'bg-white'
-                    }`}
-                  >
-                    {/* ── Card Header: Mã phiếu, Mã PO, Trạng thái & Nút Phê duyệt / Từ chối ── */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/80">
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 font-mono text-xs font-extrabold text-indigo-700">
-                            {receiptCode}
+            return (
+              <article
+                key={receipt.MaPhieuNhap}
+                className={`bg-surface-card border rounded-2xl overflow-hidden ${
+                  isPending ? 'border-status-warning-border' : 'border-line'
+                }`}
+              >
+                {/* Header: Mã phiếu, Mã PO, Trạng thái & Nút Phê duyệt / Từ chối */}
+                <div
+                  className={`px-5 py-4 border-b border-line flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                    isPending ? 'bg-status-warning-bg/35' : 'bg-surface-card'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-brand-50 border border-brand-200 font-mono text-xs font-bold text-brand-700">
+                        {receiptCode}
+                      </span>
+
+                      {isThreeWayMatch ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-subtle border border-line font-mono text-xs font-bold text-ink">
+                            <ClipboardList className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                            {po.MaPO}
                           </span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-50 border border-brand-200 text-[11px] font-semibold text-brand-700">
+                            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                            Đối chiếu 3 chứng từ (PO · NCC · Kho)
+                          </span>
+                          {po.TrangThai === 'DaNhapKho' && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-success-bg border border-status-success-border text-[11px] font-semibold text-status-success-text">
+                              <PackageCheck className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
+                              PO đã nhập kho
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-subtle text-[11px] font-semibold text-ink-muted">
+                          Nhập kho trực tiếp (Không qua PO)
+                        </span>
+                      )}
 
-                          {isThreeWayMatch ? (
-                            <>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 font-mono text-xs font-extrabold text-blue-700">
-                                <ClipboardList className="w-3.5 h-3.5 text-blue-600" />
-                                {po.MaPO}
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-[11px] font-bold text-cyan-800">
-                                <ShieldCheck className="w-3.5 h-3.5 text-cyan-600" />
-                                Đối chiếu 3 bên (PO · NCC · Kho)
-                              </span>
-                              {po.TrangThai === 'DaNhapKho' && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
-                                  <PackageCheck className="w-3.5 h-3.5 text-emerald-600" />
-                                  PO đã nhập kho
-                                </span>
-                              )}
-                            </>
+                      {getStatusBadge(receipt.TrangThai)}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                        <Building2 className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+                        {receipt.TenNhaSanXuat || po?.TenNhaCungCap || 'Nhà cung cấp đối tác'}
+                      </span>
+                      <span>Lập lúc: {formatDateTime(receipt.NgayNhap)}</span>
+                      {receipt.TaiKhoanKho && (
+                        <span className="inline-flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+                          Kho kiểm đếm:{' '}
+                          <strong className="text-ink-secondary">{receipt.TaiKhoanKho}</strong>
+                        </span>
+                      )}
+                      {!isPending && receipt.TaiKhoanAdmin && (
+                        <span>
+                          Admin xử lý:{' '}
+                          <strong className="text-ink-secondary">{receipt.TaiKhoanAdmin}</strong>
+                          {receipt.NgayDuyet ? ` (${formatDateTime(receipt.NgayDuyet)})` : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {isPending ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={Boolean(activeAction)}
+                          onClick={() => handleImportDecision(receipt, 'Approve')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-status-success hover:bg-status-success-strong text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer tabular-nums"
+                          title={
+                            isThreeWayMatch
+                              ? `Phê duyệt — CHỈ cộng ${po.TongSoLuongDatYeuCau} máy đạt yêu cầu vào tồn kho và chuyển ${po.MaPO} sang Đã nhập kho`
+                              : 'Phê duyệt phiếu nhập và cộng số lượng vào tồn kho biến thể'
+                          }
+                        >
+                          {activeAction === 'Approve' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
-                              Nhập kho trực tiếp (Không qua PO)
-                            </span>
+                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                           )}
-
-                          {getStatusBadge(receipt.TrangThai)}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                            <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                            {receipt.TenNhaSanXuat || po?.TenNhaCungCap || 'Nhà cung cấp đối tác'}
+                          <span>
+                            {isThreeWayMatch
+                              ? `Phê duyệt (+${po.TongSoLuongDatYeuCau} máy đạt)`
+                              : 'Phê duyệt'}
                           </span>
-                          <span>Lập lúc: {formatDateTime(receipt.NgayNhap)}</span>
-                          {receipt.TaiKhoanKho && (
-                            <span className="inline-flex items-center gap-1">
-                              <User className="w-3.5 h-3.5 text-slate-400" />
-                              Kho kiểm đếm:{' '}
-                              <strong className="text-slate-700">{receipt.TaiKhoanKho}</strong>
-                            </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={Boolean(activeAction)}
+                          onClick={() => openRejectModal(receipt)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-status-danger-bg hover:bg-status-danger-border/35 text-status-danger-text border border-status-danger-border text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          title="Từ chối phiếu nhập kho và yêu cầu nhập lý do"
+                        >
+                          {activeAction === 'Reject' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <XCircle className="w-4 h-4" aria-hidden="true" />
                           )}
-                          {!isPending && receipt.TaiKhoanAdmin && (
-                            <span>
-                              Admin xử lý:{' '}
-                              <strong className="text-slate-700">{receipt.TaiKhoanAdmin}</strong>
-                              {receipt.NgayDuyet ? ` (${formatDateTime(receipt.NgayDuyet)})` : ''}
-                            </span>
+                          <span>Từ chối</span>
+                        </button>
+                      </>
+                    ) : receipt.TrangThai === 'DaDuyet' ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-status-success-bg text-status-success-text border border-status-success-border text-xs font-semibold tabular-nums">
+                        <CheckCircle2 className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
+                        <span>
+                          {isThreeWayMatch
+                            ? `Đã cộng +${po.TongSoLuongDatYeuCau} máy đạt vào tồn kho`
+                            : 'Đã cộng tồn biến thể'}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-status-danger-bg text-status-danger-text border border-status-danger-border text-xs font-semibold">
+                        <XCircle className="w-4 h-4 text-status-danger shrink-0" aria-hidden="true" />
+                        <span>Đã từ chối</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {receipt.TrangThai === 'TuChoi' && receipt.LyDoTuChoi && (
+                  <div className="px-5 py-3 bg-status-danger-bg border-b border-status-danger-border flex items-start gap-2 text-xs text-status-danger-text">
+                    <XCircle className="w-4 h-4 text-status-danger shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <span className="font-bold">Lý do từ chối: </span>
+                      <span>{receipt.LyDoTuChoi}</span>
+                    </div>
+                  </div>
+                )}
+
+                {isThreeWayMatch ? (
+                  <>
+                    {/* 3-COLUMN RECONCILIATION STRIP (Flat divider ledger — zero nested card borders) */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line border-b border-line bg-canvas/55">
+                      {/* Chứng từ 1: Đơn đặt hàng (PO) của Admin */}
+                      <div className="p-4 sm:p-5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700">
+                            <ClipboardList className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            1. Đơn đặt hàng (PO)
+                          </span>
+                          <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-700">
+                            {po.MaPO}
+                          </span>
+                        </div>
+                        <div className="text-xs text-ink-secondary space-y-1.5 tabular-nums">
+                          <div className="flex justify-between gap-2">
+                            <span className="text-ink-muted">Người tạo PO:</span>
+                            <strong className="text-ink">{po.TenAdminTao || 'Admin'}</strong>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-ink-muted">Tổng SL đặt:</span>
+                            <strong className="text-brand-700 font-mono">
+                              {po.TongSoLuongDat} máy
+                            </strong>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-ink-muted">Giá trị PO ban đầu:</span>
+                            <strong className="text-ink">
+                              {formatVND(po.TongTienDat)}
+                            </strong>
+                          </div>
+                          {po.GhiChuAdmin && (
+                            <p className="text-[11px] text-ink-muted pt-1.5 border-t border-line-subtle">
+                              Ghi chú PO: &ldquo;{po.GhiChuAdmin}&rdquo;
+                            </p>
                           )}
                         </div>
                       </div>
 
-                      {/* Action Buttons */}
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {isPending ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={Boolean(activeAction)}
-                              onClick={() => handleImportDecision(receipt, 'Approve')}
-                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                              title={
-                                isThreeWayMatch
-                                  ? `Phê duyệt — CHỈ cộng ${po.TongSoLuongDatYeuCau} máy đạt yêu cầu vào tồn kho và chuyển ${po.MaPO} sang Đã nhập kho`
-                                  : 'Phê duyệt phiếu nhập và cộng số lượng vào tồn kho biến thể'
-                              }
-                            >
-                              {activeAction === 'Approve' ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-4 h-4" />
-                              )}
-                              <span>
-                                {isThreeWayMatch
-                                  ? `Phê duyệt (+${po.TongSoLuongDatYeuCau} máy đạt)`
-                                  : 'Phê duyệt'}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={Boolean(activeAction)}
-                              onClick={() => openRejectModal(receipt)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                              title="Từ chối phiếu nhập kho và yêu cầu nhập lý do"
-                            >
-                              {activeAction === 'Reject' ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <XCircle className="w-4 h-4" />
-                              )}
-                              <span>Từ chối</span>
-                            </button>
-                          </>
-                        ) : receipt.TrangThai === 'DaDuyet' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>
-                              {isThreeWayMatch
-                                ? `Đã cộng +${po.TongSoLuongDatYeuCau} máy đạt vào tồn kho`
-                                : 'Đã cộng tồn biến thể'}
+                      {/* Chứng từ 2: Hóa đơn / Chứng từ NCC */}
+                      <div className="p-4 sm:p-5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
+                            <Truck className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                            2. Hóa đơn &amp; Chứng từ NCC
+                          </span>
+                        </div>
+                        <div className="text-xs text-ink-secondary space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-ink-muted">Số hóa đơn NCC:</span>
+                            <span className="inline-flex items-center gap-1 font-mono font-bold text-ink bg-surface-card px-2 py-0.5 rounded border border-line">
+                              <Receipt className="w-3 h-3 text-brand-600" aria-hidden="true" />
+                              {po.SoHoaDonNCC || 'Chưa có'}
                             </span>
+                          </div>
+
+                          {(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC) ? (() => {
+                            const invoiceUrl = formatImageUrl(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC);
+                            const isPdf = isPdfDocumentUrl(invoiceUrl);
+                            const lightboxPayload = {
+                              url: invoiceUrl,
+                              title: `${isPdf ? 'Chứng từ PDF' : 'Ảnh hóa đơn / Chứng từ NCC'} — ${po.MaPO} (${receiptCode})`,
+                              subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
+                            };
+
+                            return (
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <InvoicePreviewThumb
+                                    url={invoiceUrl}
+                                    alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
+                                    onClick={() => openInvoiceLightbox(lightboxPayload)}
+                                  />
+                                  <span className="text-[11px] text-ink-muted leading-snug">
+                                    {isPdf
+                                      ? 'Chứng từ định dạng PDF'
+                                      : 'Ảnh hóa đơn / giao hàng'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openInvoiceLightbox(lightboxPayload)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                  >
+                                    {isPdf ? (
+                                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+                                    )}
+                                    <span>{isPdf ? 'Xem PDF' : 'Phóng to HĐ'}</span>
+                                  </button>
+                                  {isPdf && (
+                                    <a
+                                      href={invoiceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-surface-card border border-line text-ink-secondary hover:bg-surface-subtle text-[11px] font-semibold transition-colors"
+                                      title="Mở PDF ở tab mới"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>Tab mới</span>
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })() : (
+                            <p className="text-[11px] text-status-warning-text">
+                              Chưa đính kèm chứng từ / ảnh hóa đơn NCC
+                            </p>
+                          )}
+
+                          {po.GhiChuNCC && (
+                            <p className="text-[11px] text-ink-muted pt-1.5 border-t border-line-subtle">
+                              Ghi chú NCC: &ldquo;{po.GhiChuNCC}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Chứng từ 3: Biên bản kiểm đếm của Kho */}
+                      <div className="p-4 sm:p-5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-status-success-text">
+                            <ClipboardCheck className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
+                            3. Biên bản kiểm đếm Kho
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 text-xs font-bold">
-                            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                            <span>Đã từ chối</span>
+                        </div>
+                        <div className="grid grid-cols-3 divide-x divide-line rounded-xl bg-surface-card/90 py-2 text-center tabular-nums">
+                          <div className="px-1.5">
+                            <p className="text-[11px] font-semibold text-ink-muted">Thực nhận</p>
+                            <p className="font-display text-sm font-extrabold text-ink mt-0.5">
+                              {po.TongSoLuongThucNhan}
+                            </p>
+                          </div>
+                          <div className="px-1.5">
+                            <p className="text-[11px] font-semibold text-status-success-text">Đạt chuẩn</p>
+                            <p className="font-display text-sm font-extrabold text-status-success-text mt-0.5">
+                              {po.TongSoLuongDatYeuCau}
+                            </p>
+                          </div>
+                          <div className="px-1.5">
+                            <p className={`text-[11px] font-semibold ${po.TongSoLuongLoi > 0 ? 'text-status-danger-text' : 'text-ink-muted'}`}>
+                              Hàng lỗi
+                            </p>
+                            <p className={`font-display text-sm font-extrabold mt-0.5 ${po.TongSoLuongLoi > 0 ? 'text-status-danger-text' : 'text-ink-secondary'}`}>
+                              {po.TongSoLuongLoi}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs pt-1 tabular-nums">
+                          <span className="text-ink-muted font-medium">
+                            Giá trị nhập (theo SL đạt):
                           </span>
+                          <strong className="font-display text-sm font-extrabold text-status-success-text">
+                            {formatVND(receipt.TongTienNhap)}
+                          </strong>
+                        </div>
+                        {receipt.GhiChu && (
+                          <p className="text-[11px] text-ink-muted line-clamp-2">
+                            &ldquo;{receipt.GhiChu}&rdquo;
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    {receipt.TrangThai === 'TuChoi' && receipt.LyDoTuChoi && (
-                      <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                        <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <div>
-                          <span className="font-bold">Lý do từ chối: </span>
-                          <span>{receipt.LyDoTuChoi}</span>
-                        </div>
-                      </div>
-                    )}
+                    {/* BẢNG ĐỐI CHIẾU CHI TIẾT 3 BÊN THEO TỪNG BIẾN THỂ SKU (Edge-to-edge, right-aligned tabular numbers) */}
+                    <div className="w-full overflow-x-auto xl:overflow-x-visible">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-surface-subtle/70 border-b border-line text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+                            <th className="py-3 pl-5 pr-2.5">
+                              Biến thể SKU &amp; Đối chiếu giá bán
+                            </th>
+                            <th className="py-3 px-2.5 text-right bg-brand-50/50 text-brand-700 whitespace-nowrap">
+                              PO đặt
+                            </th>
+                            <th className="py-3 px-2.5 text-right bg-brand-50/50 text-brand-700 whitespace-nowrap">
+                              Đơn giá PO
+                            </th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">
+                              Kho nhận
+                            </th>
+                            <th className="py-3 px-2.5 text-right bg-status-success-bg/60 text-status-success-text whitespace-nowrap">
+                              SL đạt
+                            </th>
+                            <th className="py-3 px-2.5 text-right bg-status-danger-bg/50 text-status-danger-text whitespace-nowrap">
+                              SL lỗi
+                            </th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">
+                              Tồn biến thể
+                            </th>
+                            <th className="py-3 pl-2.5 pr-5 text-right whitespace-nowrap">
+                              Thành tiền đạt
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line-subtle">
+                          {matchRows.map((prod, idx) => {
+                            const currStock = Number(prod.TonKhoHienTai) || 0;
+                            const dat = Number(prod.SoLuongDat) || 0;
+                            const thucNhan = Number(prod.SoLuongThucNhan) || 0;
+                            const datYC = Number(prod.SoLuongDatYeuCau) || 0;
+                            const loi = Number(prod.SoLuongLoi) || 0;
+                            const importPrice = Number(prod.DonGiaNhap) || 0;
+                            const sellPrice = Number(prod.GiaBan) || 0;
+                            const isPriceWarning =
+                              sellPrice > 0 && importPrice >= sellPrice;
+                            const diffPO = thucNhan - dat;
 
-                    {isThreeWayMatch ? (
-                      <>
-                        {/* ── 3-COLUMN SOURCE OVERVIEW (3 NGUỒN DỮ LIỆU ĐỐI CHIẾU) ── */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                          {/* Nguồn 1: Đơn đặt hàng (PO) của Admin */}
-                          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-800 uppercase tracking-wide">
-                                <ClipboardList className="w-4 h-4 text-blue-600" />
-                                1. Đơn đặt hàng (PO) Admin
-                              </span>
-                              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200">
-                                {po.MaPO}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-700 space-y-1">
-                              <div className="flex justify-between">
-                                <span className="text-slate-500">Người tạo PO:</span>
-                                <strong className="text-slate-800">{po.TenAdminTao || 'Admin'}</strong>
-                              </div>
-                              <div className="flex justify-between">
-                                <span className="text-slate-500">Tổng SL đặt:</span>
-                                <strong className="text-blue-700 font-mono">
-                                  {po.TongSoLuongDat} máy
-                                </strong>
-                              </div>
-                              <div className="flex justify-between">
-                                <span className="text-slate-500">Giá trị PO ban đầu:</span>
-                                <strong className="text-slate-900">
-                                  {formatVND(po.TongTienDat)}
-                                </strong>
-                              </div>
-                              {po.GhiChuAdmin && (
-                                <p className="text-[11px] text-slate-500 italic pt-1 border-t border-blue-200/60">
-                                  Ghi chú PO: &ldquo;{po.GhiChuAdmin}&rdquo;
-                                </p>
-                              )}
-                            </div>
-                          </div>
+                            const validMauSac =
+                              prod.MauSac && String(prod.MauSac).trim()
+                                ? String(prod.MauSac).trim()
+                                : 'Mặc định';
+                            const validDungLuong =
+                              prod.DungLuong && String(prod.DungLuong).trim()
+                                ? String(prod.DungLuong).trim()
+                                : 'Tiêu chuẩn';
 
-                          {/* Nguồn 2: Chứng từ giao hàng NCC */}
-                          <div className="p-3.5 rounded-xl bg-cyan-50/60 border border-cyan-200/80 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-800 uppercase tracking-wide">
-                                <Truck className="w-4 h-4 text-cyan-600" />
-                                2. Chứng từ giao hàng NCC
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-700 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-slate-500">Số hóa đơn NCC:</span>
-                                <span className="inline-flex items-center gap-1 font-mono font-extrabold text-cyan-900 bg-white px-2 py-0.5 rounded border border-cyan-200">
-                                  <Receipt className="w-3 h-3 text-cyan-600" />
-                                  {po.SoHoaDonNCC || 'Chưa có'}
-                                </span>
-                              </div>
-
-                              {(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC) ? (() => {
-                                const invoiceUrl = formatImageUrl(po.AnhHoaDonNCC || receipt.AnhHoaDonNCC);
-                                const isPdf = isPdfDocumentUrl(invoiceUrl);
-                                const lightboxPayload = {
-                                  url: invoiceUrl,
-                                  title: `${isPdf ? 'Chứng từ PDF' : 'Ảnh hóa đơn / Chứng từ NCC'} — ${po.MaPO} (${receiptCode})`,
-                                  subtitle: `NCC: ${po.TenNhaCungCap || receipt.TenNhaSanXuat} · Số HĐ: ${po.SoHoaDonNCC || 'N/A'}`,
-                                };
-
-                                return (
-                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <InvoicePreviewThumb
-                                        url={invoiceUrl}
-                                        alt={`Hóa đơn ${po.SoHoaDonNCC || po.MaPO}`}
-                                        onClick={() => openInvoiceLightbox(lightboxPayload)}
-                                      />
-                                      <span className="text-[11px] text-slate-500 leading-tight">
-                                        {isPdf
-                                          ? 'Chứng từ hóa đơn định dạng PDF của NCC'
-                                          : 'Ảnh chụp hóa đơn / phiếu giao hàng của NCC'}
-                                      </span>
+                            return (
+                              <tr
+                                key={prod.MaCT || `${prod.MaBienThe}-${idx}`}
+                                className="hover:bg-surface-subtle/45 transition-colors"
+                              >
+                                <td className="py-3.5 pl-5 pr-2.5">
+                                  <div className="flex items-start gap-2.5">
+                                    <div className="w-10 h-10 rounded-lg bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                      {prod.Anh ? (
+                                        <img
+                                          src={formatImageUrl(prod.Anh)}
+                                          alt={prod.TenSanPham}
+                                          className="w-full h-full object-contain"
+                                        />
+                                      ) : (
+                                        <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
+                                      )}
                                     </div>
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => openInvoiceLightbox(lightboxPayload)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
-                                      >
-                                        {isPdf ? (
-                                          <Eye className="w-3.5 h-3.5" />
-                                        ) : (
-                                          <ZoomIn className="w-3.5 h-3.5" />
+                                    <div className="min-w-0 space-y-1">
+                                      <p className="font-semibold text-ink leading-snug">
+                                        {prod.TenSanPham}
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-subtle text-ink-secondary font-semibold">
+                                          <span
+                                            className={`w-2 h-2 rounded-full ${getColorDotClass(
+                                              validMauSac
+                                            )}`}
+                                          />
+                                          {validMauSac}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-semibold">
+                                          <HardDrive className="w-3 h-3" aria-hidden="true" />
+                                          {validDungLuong}
+                                        </span>
+                                        {prod.MaSKU && (
+                                          <span className="px-1.5 py-0.5 rounded bg-surface-subtle font-mono text-[11px] font-bold text-ink-secondary">
+                                            {prod.MaSKU}
+                                          </span>
                                         )}
-                                        <span>{isPdf ? 'Xem PDF' : 'Phóng to HĐ'}</span>
-                                      </button>
-                                      {isPdf && (
-                                        <a
-                                          href={invoiceUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-cyan-200 text-cyan-800 hover:bg-cyan-100/70 text-[11px] font-bold transition-colors"
-                                          title="Mở PDF ở tab mới"
+                                      </div>
+                                      {sellPrice > 0 && (
+                                        <p
+                                          className={`text-[11px] tabular-nums ${
+                                            isPriceWarning
+                                              ? 'text-status-danger-text font-bold'
+                                              : 'text-ink-muted font-medium'
+                                          }`}
                                         >
-                                          <ExternalLink className="w-3.5 h-3.5" />
-                                          <span>Tab mới</span>
-                                        </a>
+                                          Giá bán: {formatVND(sellPrice)}
+                                          {isPriceWarning
+                                            ? ' (Cảnh báo: Giá nhập ≥ Giá bán!)'
+                                            : ` (Biên ~${Math.round(
+                                                ((sellPrice - importPrice) / sellPrice) *
+                                                  100
+                                              )}%)`}
+                                        </p>
                                       )}
                                     </div>
                                   </div>
-                                );
-                              })() : (
-                                <p className="text-[11px] text-amber-700 italic">
-                                  Chưa đính kèm chứng từ / ảnh hóa đơn NCC
-                                </p>
-                              )}
+                                </td>
 
-                              {po.GhiChuNCC && (
-                                <p className="text-[11px] text-slate-500 italic pt-1 border-t border-cyan-200/60">
-                                  Ghi chú NCC: &ldquo;{po.GhiChuNCC}&rdquo;
-                                </p>
-                              )}
-                            </div>
-                          </div>
+                                {/* PO đặt */}
+                                <td className="py-3.5 px-2.5 text-right bg-brand-50/25 font-mono font-bold text-brand-700 tabular-nums whitespace-nowrap">
+                                  {dat}
+                                </td>
 
-                          {/* Nguồn 3: Biên bản kiểm đếm của Kho */}
-                          <div className="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 uppercase tracking-wide">
-                                <ClipboardCheck className="w-4 h-4 text-emerald-600" />
-                                3. Biên bản kiểm đếm Kho
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-3 gap-1.5 text-center">
-                              <div className="p-1.5 rounded-lg bg-white border border-slate-200">
-                                <p className="text-[10px] font-semibold text-slate-500">Thực nhận</p>
-                                <p className="text-sm font-extrabold text-slate-800">
-                                  {po.TongSoLuongThucNhan}
-                                </p>
-                              </div>
-                              <div className="p-1.5 rounded-lg bg-emerald-100/70 border border-emerald-300">
-                                <p className="text-[10px] font-bold text-emerald-800">Đạt chuẩn</p>
-                                <p className="text-sm font-extrabold text-emerald-700">
-                                  {po.TongSoLuongDatYeuCau}
-                                </p>
-                              </div>
-                              <div
-                                className={`p-1.5 rounded-lg border ${
-                                  po.TongSoLuongLoi > 0
-                                    ? 'bg-rose-100/70 border-rose-300'
-                                    : 'bg-white border-slate-200'
-                                }`}
-                              >
-                                <p
-                                  className={`text-[10px] font-bold ${
-                                    po.TongSoLuongLoi > 0 ? 'text-rose-800' : 'text-slate-500'
-                                  }`}
-                                >
-                                  Hàng lỗi
-                                </p>
-                                <p
-                                  className={`text-sm font-extrabold ${
-                                    po.TongSoLuongLoi > 0 ? 'text-rose-700' : 'text-slate-600'
-                                  }`}
-                                >
-                                  {po.TongSoLuongLoi}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center justify-between text-xs pt-1 border-t border-emerald-200/60">
-                              <span className="text-slate-600 font-medium">
-                                Giá trị nhập (theo SL đạt):
-                              </span>
-                              <strong className="text-sm font-extrabold text-emerald-700">
-                                {formatVND(receipt.TongTienNhap)}
-                              </strong>
-                            </div>
-                            {receipt.GhiChu && (
-                              <p className="text-[11px] text-slate-600 italic line-clamp-2">
-                                &ldquo;{receipt.GhiChu}&rdquo;
-                              </p>
-                            )}
-                          </div>
-                        </div>
+                                {/* Đơn giá PO */}
+                                <td className="py-3.5 px-2.5 text-right bg-brand-50/25 font-semibold text-ink-secondary whitespace-nowrap tabular-nums">
+                                  {formatVND(importPrice)}
+                                </td>
 
-                        {/* ── BẢNG ĐỐI CHIẾU CHI TIẾT 3 BÊN THEO TỪNG BIẾN THỂ SKU ── */}
-                        <div className="border border-slate-200 rounded-xl overflow-hidden">
-                          <div className="w-full overflow-x-auto">
-                            <table className="w-full min-w-[920px] text-left border-collapse text-xs sm:text-sm">
-                              <thead>
-                                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                  <th className="py-2.5 px-4 min-w-[260px]">
-                                    Biến thể SKU &amp; Đối chiếu giá bán
-                                  </th>
-                                  <th className="py-2.5 px-3 text-center bg-blue-50/70 text-blue-800 whitespace-nowrap">
-                                    PO đặt
-                                  </th>
-                                  <th className="py-2.5 px-3 text-right bg-blue-50/70 text-blue-800 whitespace-nowrap">
-                                    Đơn giá PO
-                                  </th>
-                                  <th className="py-2.5 px-3 text-center bg-slate-100/70 text-slate-700 whitespace-nowrap">
-                                    Kho thực nhận
-                                  </th>
-                                  <th className="py-2.5 px-3 text-center bg-emerald-50/80 text-emerald-800 whitespace-nowrap">
-                                    SL đạt yêu cầu
-                                  </th>
-                                  <th className="py-2.5 px-3 text-center bg-rose-50/70 text-rose-700 whitespace-nowrap">
-                                    SL lỗi
-                                  </th>
-                                  <th className="py-2.5 px-3 text-center whitespace-nowrap">
-                                    Tồn kho biến thể
-                                  </th>
-                                  <th className="py-2.5 px-4 text-right whitespace-nowrap">
-                                    Thành tiền đạt
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {matchRows.map((prod, idx) => {
-                                  const currStock = Number(prod.TonKhoHienTai) || 0;
-                                  const dat = Number(prod.SoLuongDat) || 0;
-                                  const thucNhan = Number(prod.SoLuongThucNhan) || 0;
-                                  const datYC = Number(prod.SoLuongDatYeuCau) || 0;
-                                  const loi = Number(prod.SoLuongLoi) || 0;
-                                  const importPrice = Number(prod.DonGiaNhap) || 0;
-                                  const sellPrice = Number(prod.GiaBan) || 0;
-                                  const isPriceWarning =
-                                    sellPrice > 0 && importPrice >= sellPrice;
-                                  const diffPO = thucNhan - dat;
-
-                                  const validMauSac =
-                                    prod.MauSac && String(prod.MauSac).trim()
-                                      ? String(prod.MauSac).trim()
-                                      : 'Mặc định';
-                                  const validDungLuong =
-                                    prod.DungLuong && String(prod.DungLuong).trim()
-                                      ? String(prod.DungLuong).trim()
-                                      : 'Tiêu chuẩn';
-
-                                  return (
-                                    <tr
-                                      key={prod.MaCT || `${prod.MaBienThe}-${idx}`}
-                                      className="hover:bg-slate-50/70"
+                                {/* Kho thực nhận */}
+                                <td className="py-3.5 px-2.5 text-right tabular-nums whitespace-nowrap">
+                                  <span className="font-mono font-bold text-ink">
+                                    {thucNhan}
+                                  </span>
+                                  {diffPO !== 0 && (
+                                    <div
+                                      className={`text-[11px] font-bold mt-0.5 ${
+                                        diffPO < 0 ? 'text-status-warning-text' : 'text-brand-700'
+                                      }`}
                                     >
-                                      <td className="py-3 px-4">
-                                        <div className="flex items-start gap-2.5">
-                                          <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                            {prod.Anh ? (
-                                              <img
-                                                src={formatImageUrl(prod.Anh)}
-                                                alt={prod.TenSanPham}
-                                                className="w-full h-full object-contain"
-                                              />
-                                            ) : (
-                                              <Smartphone className="w-4 h-4 text-slate-300" />
-                                            )}
-                                          </div>
-                                          <div className="min-w-0 space-y-1">
-                                            <p className="font-bold text-slate-900 leading-snug">
-                                              {prod.TenSanPham}
-                                            </p>
-                                            <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                                <span
-                                                  className={`w-2 h-2 rounded-full ${getColorDotClass(
-                                                    validMauSac
-                                                  )}`}
-                                                />
-                                                {validMauSac}
-                                              </span>
-                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                                <HardDrive className="w-3 h-3" />
-                                                {validDungLuong}
-                                              </span>
-                                              {prod.MaSKU && (
-                                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-600">
-                                                  {prod.MaSKU}
-                                                </span>
-                                              )}
-                                            </div>
-                                            {sellPrice > 0 && (
-                                              <p
-                                                className={`text-[11px] font-medium ${
-                                                  isPriceWarning
-                                                    ? 'text-rose-600 font-bold'
-                                                    : 'text-slate-500'
-                                                }`}
-                                              >
-                                                Giá bán: {formatVND(sellPrice)}
-                                                {isPriceWarning
-                                                  ? ' (Cảnh báo: Giá nhập ≥ Giá bán!)'
-                                                  : ` (Biên ~${Math.round(
-                                                      ((sellPrice - importPrice) / sellPrice) *
-                                                        100
-                                                    )}%)`}
-                                              </p>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </td>
+                                      {diffPO < 0 ? `Thiếu ${Math.abs(diffPO)}` : `Thừa +${diffPO}`}
+                                    </div>
+                                  )}
+                                </td>
 
-                                      {/* PO đặt */}
-                                      <td className="py-3 px-3 text-center bg-blue-50/30 font-mono font-bold text-blue-700">
-                                        {dat}
-                                      </td>
+                                {/* SL đạt yêu cầu */}
+                                <td className="py-3.5 px-2.5 text-right bg-status-success-bg/35 tabular-nums whitespace-nowrap">
+                                  <span className="inline-flex items-center justify-center min-w-[44px] px-2 py-0.5 rounded-lg bg-status-success-bg text-status-success-text border border-status-success-border font-mono font-bold text-xs">
+                                    +{datYC}
+                                  </span>
+                                </td>
 
-                                      {/* Đơn giá PO */}
-                                      <td className="py-3 px-3 text-right bg-blue-50/30 font-semibold text-slate-700 whitespace-nowrap">
-                                        {formatVND(importPrice)}
-                                      </td>
+                                {/* SL lỗi */}
+                                <td className="py-3.5 px-2.5 text-right bg-status-danger-bg/25 tabular-nums whitespace-nowrap">
+                                  {loi > 0 ? (
+                                    <div className="space-y-0.5 inline-flex flex-col items-end">
+                                      <span className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-status-danger-bg text-status-danger-text border border-status-danger-border font-mono font-bold text-xs">
+                                        {loi}
+                                      </span>
+                                      <span className="text-[11px] text-status-danger-text font-semibold">
+                                        Loại trừ
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <span className="text-ink-subtle font-mono">0</span>
+                                  )}
+                                </td>
 
-                                      {/* Kho thực nhận */}
-                                      <td className="py-3 px-3 text-center bg-slate-50/50">
-                                        <span className="font-mono font-bold text-slate-800">
-                                          {thucNhan}
-                                        </span>
-                                        {diffPO !== 0 && (
-                                          <div
-                                            className={`text-[10px] font-bold mt-0.5 ${
-                                              diffPO < 0 ? 'text-amber-600' : 'text-blue-600'
-                                            }`}
-                                          >
-                                            {diffPO < 0 ? `Thiếu ${Math.abs(diffPO)}` : `Thừa +${diffPO}`}
-                                          </div>
-                                        )}
-                                      </td>
+                                {/* Tồn kho biến thể trước -> sau duyệt */}
+                                <td className="py-3.5 px-2.5 text-right whitespace-nowrap text-xs tabular-nums">
+                                  {receipt.TrangThai === 'DaDuyet' ? (
+                                    <div className="inline-flex items-center justify-end gap-1 text-ink-muted">
+                                      <span>{Math.max(0, currStock - datYC)}</span>
+                                      <ArrowRight className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                      <strong className="text-status-success-text">
+                                        {currStock}
+                                      </strong>
+                                    </div>
+                                  ) : receipt.TrangThai === 'TuChoi' ? (
+                                    <span className="font-semibold text-ink-secondary">
+                                      {currStock} máy
+                                    </span>
+                                  ) : (
+                                    <div className="inline-flex items-center justify-end gap-1 text-ink-muted">
+                                      <span>{currStock}</span>
+                                      <ArrowRight className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                      <strong className="text-brand-700">
+                                        {currStock + datYC}
+                                      </strong>
+                                    </div>
+                                  )}
+                                </td>
 
-                                      {/* SL đạt yêu cầu (CHỈ CỘNG SỐ NÀY) */}
-                                      <td className="py-3 px-3 text-center bg-emerald-50/40">
-                                        <span className="inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono font-extrabold text-xs">
-                                          +{datYC}
-                                        </span>
-                                      </td>
+                                {/* Thành tiền đạt */}
+                                <td className="py-3.5 pl-2.5 pr-5 text-right whitespace-nowrap tabular-nums">
+                                  <div className="font-bold text-status-success-text">
+                                    {formatVND(datYC * importPrice)}
+                                  </div>
+                                  {datYC !== dat && (
+                                    <div className="text-[11px] text-ink-subtle line-through">
+                                      PO: {formatVND(dat * importPrice)}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-surface-subtle/60 border-t border-line text-xs font-bold tabular-nums">
+                            <td className="py-3 pl-5 pr-2.5 text-ink-secondary">
+                              Tổng đối chiếu ({matchRows.length} biến thể SKU)
+                            </td>
+                            <td className="py-3 px-2.5 text-right bg-brand-50/40 text-brand-700 font-mono">
+                              {po.TongSoLuongDat}
+                            </td>
+                            <td className="py-3 px-2.5 bg-brand-50/40" />
+                            <td className="py-3 px-2.5 text-right text-ink font-mono">
+                              {po.TongSoLuongThucNhan}
+                            </td>
+                            <td className="py-3 px-2.5 text-right bg-status-success-bg/50 text-status-success-text font-mono">
+                              +{po.TongSoLuongDatYeuCau}
+                            </td>
+                            <td className="py-3 px-2.5 text-right bg-status-danger-bg/40 text-status-danger-text font-mono">
+                              {po.TongSoLuongLoi}
+                            </td>
+                            <td className="py-3 px-2.5 text-right text-[11px] text-status-success-text whitespace-nowrap">
+                              Chỉ cộng SL đạt
+                            </td>
+                            <td className="py-3 pl-2.5 pr-5 text-right font-display text-sm font-extrabold text-status-success-text whitespace-nowrap">
+                              {formatVND(receipt.TongTienNhap)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  /* PHIẾU NHẬP KHO TRỰC TIẾP (KHÔNG LIÊN KẾT PO — Clean tabular layout) */
+                  <div>
+                    {receipt.GhiChu && (
+                      <div className="px-5 py-2.5 text-xs text-ink-secondary bg-surface-subtle/60 border-b border-line-subtle">
+                        <FileText className="w-3.5 h-3.5 inline mr-1.5 text-ink-subtle" aria-hidden="true" />
+                        Ghi chú Kho: &ldquo;{receipt.GhiChu}&rdquo;
+                      </div>
+                    )}
 
-                                      {/* SL lỗi */}
-                                      <td className="py-3 px-3 text-center bg-rose-50/25">
-                                        {loi > 0 ? (
-                                          <div className="space-y-0.5">
-                                            <span className="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 border border-rose-300 font-mono font-extrabold text-xs">
-                                              {loi}
-                                            </span>
-                                            <div className="text-[10px] text-rose-600 font-semibold">
-                                              Loại trừ
-                                            </div>
-                                          </div>
-                                        ) : (
-                                          <span className="text-slate-400 font-mono">0</span>
-                                        )}
-                                      </td>
-
-                                      {/* Tồn kho biến thể trước -> sau duyệt */}
-                                      <td className="py-3 px-3 text-center whitespace-nowrap text-xs">
-                                        {receipt.TrangThai === 'DaDuyet' ? (
-                                          <div className="inline-flex items-center gap-1 text-slate-500">
-                                            <span>{Math.max(0, currStock - datYC)}</span>
-                                            <ArrowRight className="w-3 h-3 text-slate-400" />
-                                            <strong className="text-emerald-700">
-                                              {currStock}
-                                            </strong>
-                                          </div>
-                                        ) : receipt.TrangThai === 'TuChoi' ? (
-                                          <span className="font-semibold text-slate-600">
-                                            {currStock} máy
-                                          </span>
-                                        ) : (
-                                          <div className="inline-flex items-center gap-1 text-slate-500">
-                                            <span>{currStock}</span>
-                                            <ArrowRight className="w-3 h-3 text-slate-400" />
-                                            <strong className="text-blue-700">
-                                              {currStock + datYC}
-                                            </strong>
-                                          </div>
-                                        )}
-                                      </td>
-
-                                      {/* Thành tiền đạt */}
-                                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                                        <div className="font-extrabold text-emerald-700">
-                                          {formatVND(datYC * importPrice)}
-                                        </div>
-                                        {datYC !== dat && (
-                                          <div className="text-[10px] text-slate-400 line-through">
-                                            PO: {formatVND(dat * importPrice)}
-                                          </div>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                              <tfoot>
-                                <tr className="bg-slate-50 border-t border-slate-200 text-xs font-extrabold">
-                                  <td className="py-2.5 px-4 text-slate-700">
-                                    Tổng đối chiếu ({matchRows.length} biến thể SKU)
-                                  </td>
-                                  <td className="py-2.5 px-3 text-center bg-blue-50/50 text-blue-800 font-mono">
-                                    {po.TongSoLuongDat}
-                                  </td>
-                                  <td className="py-2.5 px-3 bg-blue-50/50" />
-                                  <td className="py-2.5 px-3 text-center bg-slate-100/70 text-slate-800 font-mono">
-                                    {po.TongSoLuongThucNhan}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-center bg-emerald-50/70 text-emerald-800 font-mono">
-                                    +{po.TongSoLuongDatYeuCau}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-center bg-rose-50/50 text-rose-700 font-mono">
-                                    {po.TongSoLuongLoi}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-center text-[11px] text-emerald-700">
-                                    Chỉ cộng SL đạt
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right text-sm text-emerald-700">
-                                    {formatVND(receipt.TongTienNhap)}
-                                  </td>
-                                </tr>
-                              </tfoot>
-                            </table>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      /* ── PHIẾU NHẬP KHO TRỰC TIẾP (KHÔNG LIÊN KẾT PO) ── */
-                      <div className="space-y-3">
-                        {receipt.GhiChu && (
-                          <p className="text-xs text-slate-600 italic bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80">
-                            <FileText className="w-3.5 h-3.5 inline mr-1.5 text-slate-400" />
-                            Ghi chú Kho: &ldquo;{receipt.GhiChu}&rdquo;
-                          </p>
-                        )}
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="w-full overflow-x-auto lg:overflow-x-visible">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-surface-subtle/70 border-b border-line text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+                            <th className="py-3 pl-5 pr-3">Biến thể SKU</th>
+                            <th className="py-3 px-3 text-right whitespace-nowrap">SL nhập</th>
+                            <th className="py-3 px-3 text-right whitespace-nowrap">Giá nhập</th>
+                            <th className="py-3 px-3 text-right whitespace-nowrap">Giá bán &amp; Biên</th>
+                            <th className="py-3 px-3 text-right whitespace-nowrap">Tồn biến thể</th>
+                            <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">Thành tiền</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line-subtle">
                           {matchRows.map((prod, idx) => {
                             const currStock = Number(prod.TonKhoHienTai) || 0;
                             const importQty = Number(prod.SoLuongNhap) || 0;
@@ -1315,162 +1310,129 @@ const AdminAdjustmentsPage = () => {
                               currentSellPrice > 0 && newImportPrice >= currentSellPrice;
 
                             return (
-                              <div
-                                key={
-                                  prod.MaChiTietNhap || `${prod.MaBienThe || prod.MaSanPham}-${idx}`
-                                }
-                                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5"
+                              <tr
+                                key={prod.MaChiTietNhap || `${prod.MaBienThe || prod.MaSanPham}-${idx}`}
+                                className="hover:bg-surface-subtle/45 transition-colors"
                               >
-                                <div className="flex items-start gap-2.5">
-                                  <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                    {prod.Anh ? (
-                                      <img
-                                        src={formatImageUrl(prod.Anh)}
-                                        alt={prod.TenSanPham}
-                                        className="w-full h-full object-contain"
-                                      />
-                                    ) : (
-                                      <Smartphone className="w-4 h-4 text-slate-300" />
-                                    )}
-                                  </div>
-
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <p className="font-bold text-slate-900 text-xs sm:text-sm">
-                                        {prod.TenSanPham}
-                                      </p>
-                                      <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                                        +{importQty} máy
-                                      </span>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
-                                        <span
-                                          className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                            validMauSac
-                                          )}`}
+                                <td className="py-3.5 pl-5 pr-3">
+                                  <div className="flex items-start gap-2.5">
+                                    <div className="w-10 h-10 rounded-lg bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center p-0.5">
+                                      {prod.Anh ? (
+                                        <img
+                                          src={formatImageUrl(prod.Anh)}
+                                          alt={prod.TenSanPham}
+                                          className="w-full h-full object-contain"
                                         />
-                                        Màu: {validMauSac}
-                                      </span>
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                                        <HardDrive className="w-3 h-3" />
-                                        {validDungLuong}
-                                      </span>
-                                      {prod.MaSKU && (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-600">
-                                          <Barcode className="w-3 h-3 text-slate-400" />
-                                          {prod.MaSKU}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div
-                                  className={`p-2.5 rounded-lg border text-xs space-y-1.5 ${
-                                    isPriceWarning
-                                      ? 'bg-rose-50/80 border-rose-200'
-                                      : 'bg-white border-slate-200'
-                                  }`}
-                                >
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                      <span className="text-slate-500">Giá nhập: </span>
-                                      <strong className="text-emerald-700">
-                                        {formatVND(newImportPrice)}
-                                      </strong>
-                                    </div>
-                                    <div>
-                                      <span className="text-slate-500">Giá bán: </span>
-                                      <strong className="text-blue-700">
-                                        {currentSellPrice > 0
-                                          ? formatVND(currentSellPrice)
-                                          : 'Chưa niêm yết'}
-                                      </strong>
-                                    </div>
-                                  </div>
-
-                                  {currentSellPrice > 0 && (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
-                                      {isPriceWarning ? (
-                                        <span className="inline-flex items-center gap-1 font-bold text-rose-700">
-                                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                                          Giá nhập ≥ Giá bán
-                                        </span>
                                       ) : (
-                                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                          Biên gộp ~{marginPct}%
-                                        </span>
-                                      )}
-
-                                      {lastImportPrice > 0 && (
-                                        <span className="text-slate-400">
-                                          Nhập gần nhất: {formatVND(lastImportPrice)}
-                                        </span>
+                                        <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
                                       )}
                                     </div>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                                  <span>
-                                    Thành tiền:{' '}
-                                    <strong className="text-emerald-700">
-                                      {formatVND(importQty * newImportPrice)}
-                                    </strong>
+                                    <div className="min-w-0 space-y-1">
+                                      <p className="font-semibold text-ink">{prod.TenSanPham}</p>
+                                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-subtle text-ink-secondary font-semibold">
+                                          <span className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(validMauSac)}`} />
+                                          {validMauSac}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-semibold">
+                                          <HardDrive className="w-3 h-3" aria-hidden="true" />
+                                          {validDungLuong}
+                                        </span>
+                                        {prod.MaSKU && (
+                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-subtle font-mono text-[11px] font-bold text-ink-secondary">
+                                            <Barcode className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                            {prod.MaSKU}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 px-3 text-right tabular-nums">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200 font-mono font-bold text-xs">
+                                    +{importQty}
                                   </span>
+                                </td>
+                                <td className="py-3.5 px-3 text-right whitespace-nowrap tabular-nums">
+                                  <p className="font-bold text-status-success-text">{formatVND(newImportPrice)}</p>
+                                  {lastImportPrice > 0 && (
+                                    <p className="text-[11px] text-ink-muted">Gần nhất: {formatVND(lastImportPrice)}</p>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-3 text-right whitespace-nowrap tabular-nums">
+                                  <p className="font-semibold text-ink">
+                                    {currentSellPrice > 0 ? formatVND(currentSellPrice) : 'Chưa niêm yết'}
+                                  </p>
+                                  {currentSellPrice > 0 && (
+                                    <p className={`text-[11px] font-semibold inline-flex items-center gap-1 ${isPriceWarning ? 'text-status-danger-text' : 'text-status-success-text'}`}>
+                                      {isPriceWarning ? (
+                                        <>
+                                          <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                                          Giá nhập ≥ Giá bán
+                                        </>
+                                      ) : (
+                                        <>Biên gộp ~{marginPct}%</>
+                                      )}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-3 text-right whitespace-nowrap text-xs tabular-nums">
                                   {receipt.TrangThai === 'DaDuyet' ? (
-                                    <span className="inline-flex items-center gap-1">
-                                      Tồn: {Math.max(0, currStock - importQty)}
-                                      <ArrowRight className="w-3 h-3" />
-                                      <strong className="text-emerald-700">{currStock} máy</strong>
+                                    <span className="inline-flex items-center gap-1 text-ink-muted">
+                                      {Math.max(0, currStock - importQty)}
+                                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                                      <strong className="text-status-success-text">{currStock}</strong>
                                     </span>
                                   ) : receipt.TrangThai === 'TuChoi' ? (
-                                    <span>Tồn hiện tại: {currStock} máy</span>
+                                    <span className="font-semibold text-ink-secondary">{currStock} máy</span>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1">
-                                      Tồn: {currStock}
-                                      <ArrowRight className="w-3 h-3" />
-                                      <strong className="text-blue-700">{expectedStock} máy</strong>
+                                    <span className="inline-flex items-center gap-1 text-ink-muted">
+                                      {currStock}
+                                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                                      <strong className="text-brand-700">{expectedStock}</strong>
                                     </span>
                                   )}
-                                </div>
-                              </div>
+                                </td>
+                                <td className="py-3.5 pl-3 pr-5 text-right font-bold text-status-success-text whitespace-nowrap tabular-nums">
+                                  {formatVND(importQty * newImportPrice)}
+                                </td>
+                              </tr>
                             );
                           })}
-                        </div>
-
-                        <div className="flex items-center justify-end text-xs text-slate-600 pt-1">
-                          <span>
-                            Tổng giá trị phiếu nhập:{' '}
-                            <strong className="text-sm font-extrabold text-emerald-700">
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-surface-subtle/60 border-t border-line tabular-nums">
+                            <td colSpan={5} className="py-3 pl-5 pr-3 text-right text-xs font-semibold text-ink-secondary">
+                              Tổng giá trị phiếu nhập:
+                            </td>
+                            <td className="py-3 pl-3 pr-5 text-right font-display text-sm font-extrabold text-status-success-text whitespace-nowrap">
                               {formatVND(receipt.TongTienNhap)}
-                            </strong>
-                          </span>
-                        </div>
-                      </div>
-                    )}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
                   </div>
-                );
-              })}
+                )}
+              </article>
+            );
+          })}
 
-              {filteredImports.length > 0 && (
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalImportPages}
-                  totalItems={filteredImports.length}
-                  itemsPerPage={ITEMS_PER_PAGE}
-                  onPageChange={setCurrentPage}
-                  className="border-t border-slate-200"
-                />
-              )}
+          {filteredImports.length > 0 && (
+            <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalImportPages}
+                totalItems={filteredImports.length}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setCurrentPage}
+              />
             </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
-      {/* ── Modal popup nhập lý do từ chối phiếu nhập kho ── */}
+      {/* Modal popup nhập lý do từ chối phiếu nhập kho */}
       {rejectModal && (() => {
         const targetItem = rejectModal;
         const processKey = `import_${targetItem.MaPhieuNhap}`;
@@ -1490,7 +1452,7 @@ const AdminAdjustmentsPage = () => {
 
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
             role="dialog"
             aria-modal="true"
             aria-labelledby="reject-modal-title"
@@ -1501,14 +1463,13 @@ const AdminAdjustmentsPage = () => {
             }}
           >
             <div
-              className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all animate-in zoom-in-95 duration-200"
+              className="w-full max-w-md bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Header */}
-              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-rose-50/50">
-                <div className="flex items-center gap-2 text-rose-700">
-                  <AlertCircle className="w-5 h-5 shrink-0" />
-                  <h3 id="reject-modal-title" className="font-bold text-slate-800 text-sm sm:text-base">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-line bg-status-danger-bg/60">
+                <div className="flex items-center gap-2 text-status-danger-text">
+                  <AlertCircle className="w-5 h-5 shrink-0 text-status-danger" aria-hidden="true" />
+                  <h3 id="reject-modal-title" className="font-display font-bold text-ink text-sm sm:text-base">
                     Từ chối phiếu nhập kho {targetCode}
                   </h3>
                 </div>
@@ -1520,45 +1481,44 @@ const AdminAdjustmentsPage = () => {
                     }
                   }}
                   disabled={isSubmitting}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                   aria-label="Đóng"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Content */}
               <div className="p-5 space-y-4 text-xs sm:text-sm">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                <div className="p-3.5 rounded-xl bg-surface-subtle/75 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <p className="font-bold text-slate-800">
+                    <p className="font-bold text-ink">
                       {targetItem.TenNhaSanXuat || poInfo?.TenNhaCungCap || 'Nhà cung cấp đối tác'}
                     </p>
                     {poInfo?.MaPO && (
-                      <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono text-[11px] font-bold text-blue-700">
+                      <span className="px-2 py-0.5 rounded bg-brand-50 border border-brand-200 font-mono text-[11px] font-bold text-brand-700">
                         {poInfo.MaPO}
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1 border-t border-slate-200/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary pt-1.5 border-t border-line-subtle tabular-nums">
                     <span>
-                      Số biến thể: <strong className="text-slate-800">{variantRows.length} SKU</strong>
+                      Số biến thể: <strong className="text-ink">{variantRows.length} SKU</strong>
                     </span>
                     <span>
                       Giá trị phiếu:{' '}
-                      <strong className="text-emerald-700">
+                      <strong className="text-status-success-text">
                         {formatVND(targetItem.TongTienNhap)}
                       </strong>
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-ink-muted">
                     Tồn kho hiện tại sẽ được giữ nguyên; thông báo lý do từ chối sẽ gửi về Nhân viên Kho để kiểm tra lại.
                   </p>
                 </div>
 
                 <div>
-                  <label htmlFor="reject-reason-input" className="block font-semibold text-slate-700 mb-1.5">
-                    Lý do từ chối <span className="text-rose-500">*</span>
+                  <label htmlFor="reject-reason-input" className="block font-semibold text-ink-secondary mb-1.5">
+                    Lý do từ chối <span className="text-status-danger">*</span>
                   </label>
                   <textarea
                     id="reject-reason-input"
@@ -1569,24 +1529,21 @@ const AdminAdjustmentsPage = () => {
                       if (rejectError) setRejectError('');
                     }}
                     placeholder="Nhập lý do từ chối phiếu nhập để Nhân viên Kho kiểm đếm / lập lại phiếu..."
-                    className={`w-full p-3 rounded-xl border text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition-all resize-none ${
+                    className={`w-full p-3 rounded-xl border text-xs sm:text-sm text-ink placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors resize-none ${
                       rejectError
-                        ? 'border-rose-400 focus:ring-rose-500/20 bg-rose-50/20'
-                        : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20 bg-slate-50 focus:bg-white'
+                        ? 'border-status-danger focus:ring-status-danger/20 bg-status-danger-bg/30'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15 bg-surface-card'
                     }`}
                     disabled={isSubmitting}
                     autoFocus
                   />
                   {rejectError && (
-                    <p className="text-xs text-rose-600 font-medium mt-1">{rejectError}</p>
+                    <p className="text-xs text-status-danger-text font-medium mt-1">{rejectError}</p>
                   )}
                 </div>
 
-                {/* Quick suggestion tags */}
                 <div>
-                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                    Gợi ý nhanh:
-                  </p>
+                  <p className="text-[11px] font-semibold text-ink-muted mb-1.5">Gợi ý nhanh:</p>
                   <div className="flex flex-wrap gap-1.5">
                     {presetReasons.map((preset) => (
                       <button
@@ -1596,7 +1553,7 @@ const AdminAdjustmentsPage = () => {
                           setRejectReason(preset);
                           if (rejectError) setRejectError('');
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition-colors cursor-pointer text-left"
+                        className="px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover text-ink-secondary text-[11px] font-medium transition-colors cursor-pointer text-left"
                       >
                         {preset}
                       </button>
@@ -1605,13 +1562,12 @@ const AdminAdjustmentsPage = () => {
                 </div>
               </div>
 
-              {/* Footer */}
-              <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-slate-50 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-canvas border-t border-line-subtle">
                 <button
                   type="button"
                   onClick={() => setRejectModal(null)}
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-line bg-surface-card text-xs font-semibold text-ink-secondary hover:bg-surface-subtle transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
@@ -1628,12 +1584,12 @@ const AdminAdjustmentsPage = () => {
                     setRejectModal(null);
                     await handleImportDecision(targetReceipt, 'Reject', reasonToReject);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs shadow-rose-600/20 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger-strong text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {processingMap[processKey] === 'Reject' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <XCircle className="w-3.5 h-3.5" />
+                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
                   <span>Xác nhận từ chối</span>
                 </button>
@@ -1643,14 +1599,14 @@ const AdminAdjustmentsPage = () => {
         );
       })()}
 
-      {/* ── Lightbox xem chứng từ (Ảnh & PDF) Hóa đơn NCC ── */}
+      {/* Lightbox xem chứng từ (Ảnh & PDF) Hóa đơn NCC */}
       {invoiceLightbox &&
         (() => {
           const isPdf = isPdfDocumentUrl(invoiceLightbox.url);
 
           return createPortal(
             <div
-              className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+              className="fixed inset-0 z-[60] bg-ink/85 flex items-center justify-center p-4 animate-backdrop-in"
               onClick={() => {
                 setInvoiceLightbox(null);
                 setIsLightboxZoomed(false);
@@ -1661,20 +1617,20 @@ const AdminAdjustmentsPage = () => {
                 role="dialog"
                 aria-modal="true"
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+                className="w-full max-w-5xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[92vh]"
               >
-                <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div className="px-5 py-3.5 bg-ink text-white flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h4 className="font-bold text-sm sm:text-base truncate flex items-center gap-2">
+                    <h4 className="font-display font-bold text-sm sm:text-base truncate flex items-center gap-2">
                       {isPdf ? (
-                        <FileText className="w-4 h-4 text-rose-400 shrink-0" />
+                        <FileText className="w-4 h-4 text-status-danger shrink-0" aria-hidden="true" />
                       ) : (
-                        <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <ImageIcon className="w-4 h-4 text-brand-300 shrink-0" aria-hidden="true" />
                       )}
                       {invoiceLightbox.title}
                     </h4>
                     {invoiceLightbox.subtitle && (
-                      <p className="text-xs text-slate-300 truncate mt-0.5">
+                      <p className="text-xs text-white/75 truncate mt-0.5">
                         {invoiceLightbox.subtitle}
                       </p>
                     )}
@@ -1689,12 +1645,12 @@ const AdminAdjustmentsPage = () => {
                       >
                         {isLightboxZoomed ? (
                           <>
-                            <ZoomOut className="w-3.5 h-3.5" />
+                            <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Thu gọn</span>
                           </>
                         ) : (
                           <>
-                            <ZoomIn className="w-3.5 h-3.5" />
+                            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Phóng to</span>
                           </>
                         )}
@@ -1706,7 +1662,7 @@ const AdminAdjustmentsPage = () => {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{isPdf ? 'Mở PDF tab mới' : 'Mở ảnh gốc'}</span>
                     </a>
                     <button
@@ -1719,22 +1675,22 @@ const AdminAdjustmentsPage = () => {
                       className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                       aria-label="Đóng trình xem chứng từ"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-auto bg-slate-950/95 p-4 flex flex-col items-center justify-center">
+                <div className="flex-1 overflow-auto bg-ink p-4 flex flex-col items-center justify-center">
                   {isPdf ? (
                     <div className="w-full flex flex-col gap-3">
-                      <div className="w-full h-[70vh] min-h-[420px] rounded-xl overflow-hidden border border-slate-700 bg-white shadow-lg">
+                      <div className="w-full h-[70vh] min-h-[420px] rounded-xl overflow-hidden border border-white/15 bg-surface-card">
                         <iframe
                           src={invoiceLightbox.url}
                           title={invoiceLightbox.title}
                           className="w-full h-full border-0"
                         />
                       </div>
-                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-300 px-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-white/75 px-1">
                         <span>
                           Tệp chứng từ định dạng PDF — nếu trình duyệt chặn xem nhúng hoặc không hiển thị, vui lòng bấm &ldquo;Mở PDF tab mới&rdquo;.
                         </span>
@@ -1742,29 +1698,29 @@ const AdminAdjustmentsPage = () => {
                           href={invoiceLightbox.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 font-semibold text-cyan-400 hover:text-cyan-300 hover:underline"
+                          className="inline-flex items-center gap-1.5 font-semibold text-brand-300 hover:text-brand-200 hover:underline"
                         >
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Mở PDF tab mới</span>
                         </a>
                       </div>
                     </div>
                   ) : lightboxImageError ? (
-                    <div className="py-16 px-6 text-center space-y-3 text-slate-300">
-                      <FileText className="w-12 h-12 text-slate-500 mx-auto" />
+                    <div className="py-16 px-6 text-center space-y-3 text-white/75">
+                      <FileText className="w-12 h-12 text-white/45 mx-auto" aria-hidden="true" />
                       <p className="text-sm font-semibold text-white">
                         Không thể hiển thị trực tiếp tệp chứng từ này dưới dạng ảnh
                       </p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-white/60">
                         Tệp có thể bị lỗi hoặc thuộc định dạng khác. Bạn có thể mở trực tiếp ở tab mới để kiểm tra.
                       </p>
                       <a
                         href={invoiceLightbox.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Mở chứng từ ở tab mới</span>
                       </a>
                     </div>
@@ -1775,7 +1731,7 @@ const AdminAdjustmentsPage = () => {
                       onClick={() => setIsLightboxZoomed((prev) => !prev)}
                       onError={() => setLightboxImageError(true)}
                       title={isLightboxZoomed ? 'Bấm để thu gọn' : 'Bấm để phóng to'}
-                      className={`rounded-lg shadow-lg transition-transform duration-200 ${
+                      className={`rounded-lg transition-transform duration-200 ${
                         isLightboxZoomed
                           ? 'w-auto max-w-none scale-125 sm:scale-150 origin-top cursor-zoom-out my-8'
                           : 'max-w-full max-h-[75vh] object-contain cursor-zoom-in'

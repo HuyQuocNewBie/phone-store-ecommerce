@@ -46,7 +46,7 @@ const BANNER_TYPE_META = {
     optionLabel: 'Banner chính (Slider lớn bên trái)',
     subtext: 'Slider lớn bên trái',
     hint: 'Khuyến nghị ảnh ngang tỷ lệ 16:5 (VD: 1600×500px) cho Slider lớn bên trái Trang chủ.',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    badgeClass: 'bg-brand-50 text-brand-700 border-brand-200',
   },
   Phu: {
     value: 'Phu',
@@ -54,7 +54,7 @@ const BANNER_TYPE_META = {
     optionLabel: 'Banner phụ (Khung dọc bên phải)',
     subtext: 'Khung dọc bên phải',
     hint: 'Khuyến nghị ảnh chữ nhật tỷ lệ ~16:7 (VD: 800×350px). Trang chủ hiển thị 2 banner phụ đang bật có thứ tự nhỏ nhất xếp dọc bên phải.',
-    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    badgeClass: 'bg-status-warning-bg text-status-warning-text border-status-warning-border',
   },
 };
 
@@ -706,36 +706,36 @@ const AdminBannersPage = () => {
     (imageInputMode === 'url' && Boolean(imageUrlInput.trim()));
 
   return (
-    <div className="flex-1 p-6 space-y-6 overflow-auto">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
       {/* ── Top Header & Action Bar ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight flex items-center gap-2.5">
-            <ImageIcon className="w-7 h-7 text-blue-600" />
-            Quản lý Banner Quảng Cáo
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Quản lý hình ảnh slider chính bên trái, 2 banner phụ bên phải, liên kết điều hướng và thứ tự hiển thị
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2.5">
+            <ImageIcon className="w-6 h-6 text-brand-600 shrink-0" aria-hidden="true" />
+            <span>Quản lý Banner Quảng cáo</span>
+          </h2>
+          <p className="text-sm text-ink-muted mt-1">
+            Quản lý hình ảnh slider chính bên trái, 2 banner phụ bên phải, liên kết điều hướng và thứ tự hiển thị.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={fetchBanners}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-all shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
             title="Tải lại danh sách"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
             <span>Làm mới</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-xs shadow-lg shadow-blue-500/20 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Thêm banner mới</span>
           </button>
         </div>
@@ -743,192 +743,192 @@ const AdminBannersPage = () => {
 
       {/* ── Stats Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
+        <div className="bg-surface-card border border-line rounded-2xl p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng số Banner</p>
-            <h3 className="text-2xl font-bold text-slate-800 mt-1">{stats.total}</h3>
-            <span className="text-[11px] text-slate-500 mt-0.5 block">
+            <p className="text-xs font-semibold text-ink-muted">Tổng số Banner</p>
+            <p className="font-display text-2xl font-bold text-ink tabular-nums mt-1">{stats.total}</p>
+            <span className="text-xs text-ink-subtle tabular-nums mt-0.5 block">
               {stats.mainCount} banner chính · {stats.sideCount} banner phụ
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
-            <ImageIcon className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-brand-50 flex items-center justify-center text-brand-600 shrink-0">
+            <ImageIcon className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
+        <div className="bg-surface-card border border-line rounded-2xl p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đang hiển thị</p>
-            <h3 className="text-2xl font-bold text-emerald-600 mt-1">{stats.active}</h3>
-            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+            <p className="text-xs font-semibold text-ink-muted">Đang hiển thị</p>
+            <p className="font-display text-2xl font-bold text-status-success-strong tabular-nums mt-1">{stats.active}</p>
+            <span className="text-xs text-status-success-text font-medium tabular-nums mt-0.5 block">
               {stats.activeMainCount} chính · {stats.activeSideCount} phụ đang bật
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
-            <CheckCircle2 className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-success-bg flex items-center justify-center text-status-success-strong shrink-0">
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center justify-between hover:shadow-md transition-shadow">
+        <div className="bg-surface-card border border-line rounded-2xl p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đang tạm ẩn</p>
-            <h3 className="text-2xl font-bold text-amber-600 mt-1">{stats.inactive}</h3>
-            <span className="text-[11px] text-amber-500 font-medium mt-0.5 block">Không hiển thị với khách hàng</span>
+            <p className="text-xs font-semibold text-ink-muted">Đang tạm ẩn</p>
+            <p className="font-display text-2xl font-bold text-status-warning-strong tabular-nums mt-1">{stats.inactive}</p>
+            <span className="text-xs text-ink-subtle mt-0.5 block">Không hiển thị với khách hàng</span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
-            <EyeOff className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning-strong shrink-0">
+            <EyeOff className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
       </div>
 
-      {/* ── Search, Banner Type Filter & Status Filter Bar ── */}
-      <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
-        <div className="flex-1 min-w-[220px] flex items-center gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            placeholder="Tìm kiếm theo tiêu đề, mô tả hoặc liên kết đích..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="flex-1 bg-transparent border-none text-slate-800 text-sm focus:outline-none placeholder-slate-400"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors shrink-0 cursor-pointer"
-            >
-              Xóa
-            </button>
-          )}
-        </div>
+      {/* ── Unified Filter & Banner Table ── */}
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-line flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
+          <div className="flex-1 min-w-0 relative">
+            <Search
+              className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Tìm kiếm theo tiêu đề, mô tả hoặc liên kết đích..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-14 py-2 bg-surface-subtle border border-line rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-medium text-ink-muted hover:text-ink px-2 py-1 bg-surface-card hover:bg-surface-hover rounded-lg transition-colors cursor-pointer"
+              >
+                Xóa
+              </button>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {/* Bộ lọc theo loại banner */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm">
-            {[
-              { id: 'ALL', label: 'Tất cả loại', count: stats.total },
-              { id: 'Chinh', label: 'Banner chính', count: stats.mainCount },
-              { id: 'Phu', label: 'Banner phụ', count: stats.sideCount },
-            ].map((tab) => {
-              const isSelected = typeFilter === tab.id;
-              return (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Bộ lọc theo loại banner */}
+            <div className="flex items-center gap-1 bg-surface-subtle rounded-xl p-1">
+              {[
+                { id: 'ALL', label: 'Tất cả loại', count: stats.total },
+                { id: 'Chinh', label: 'Banner chính', count: stats.mainCount },
+                { id: 'Phu', label: 'Banner phụ', count: stats.sideCount },
+              ].map((tab) => {
+                const isSelected = typeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTypeFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-brand-700 text-white'
+                        : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-card text-ink-muted'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bộ lọc theo trạng thái bật/ẩn */}
+            <div className="flex items-center gap-1 bg-surface-subtle rounded-xl p-1">
+              {[
+                { id: 'ALL', label: 'Tất cả' },
+                { id: 'ACTIVE', label: 'Đang bật' },
+                { id: 'INACTIVE', label: 'Đang ẩn' },
+              ].map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setTypeFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    isSelected
-                      ? tab.id === 'Phu'
-                        ? 'bg-amber-500 text-white shadow-sm'
-                        : 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100'
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === tab.id
+                      ? 'bg-surface-card text-brand-700'
+                      : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                      isSelected
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
+                  {tab.label}
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Bộ lọc theo trạng thái bật/ẩn */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm">
-            {[
-              { id: 'ALL', label: 'Tất cả' },
-              { id: 'ACTIVE', label: 'Đang bật' },
-              { id: 'INACTIVE', label: 'Đang ẩn' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  statusFilter === tab.id
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* ── Banner Table ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         {error ? (
           <div className="p-10 text-center space-y-3">
-            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-            <p className="text-slate-700 font-medium">{error}</p>
+            <AlertCircle className="w-10 h-10 text-status-danger mx-auto" aria-hidden="true" />
+            <p className="text-ink font-medium">{error}</p>
             <button
               type="button"
               onClick={fetchBanners}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-surface-subtle hover:bg-surface-hover text-ink-secondary rounded-xl text-xs font-semibold transition-colors cursor-pointer"
             >
               Thử lại
             </button>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700">
-              <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+          <div className="w-full overflow-x-auto lg:overflow-x-visible">
+            <table className="w-full text-left text-ink-secondary">
+              <thead className="bg-surface-subtle/75 text-xs font-semibold text-ink-muted border-b border-line">
                 <tr>
-                  <th className="px-5 py-4 w-14 text-center">STT</th>
-                  <th className="px-5 py-4 w-56">Ảnh Banner</th>
-                  <th className="px-5 py-4 min-w-[200px]">Tiêu đề</th>
-                  <th className="px-5 py-4 w-44">Loại banner</th>
-                  <th className="px-5 py-4 min-w-[150px]">Liên kết đích</th>
-                  <th className="px-5 py-4 w-28 text-center">Thứ tự</th>
-                  <th className="px-5 py-4 w-32 text-center">Hiển thị</th>
-                  <th className="px-5 py-4 w-28 text-center">Thao tác</th>
+                  <th className="pl-5 pr-2.5 py-3.5 w-12 text-center whitespace-nowrap">STT</th>
+                  <th className="px-3 py-3.5 w-40 xl:w-48 whitespace-nowrap">Ảnh Banner</th>
+                  <th className="px-3 py-3.5">Tiêu đề</th>
+                  <th className="px-3 py-3.5 whitespace-nowrap">Loại banner</th>
+                  <th className="px-3 py-3.5 whitespace-nowrap">Liên kết đích</th>
+                  <th className="px-3 py-3.5 w-20 text-right whitespace-nowrap">Thứ tự</th>
+                  <th className="px-3 py-3.5 w-24 text-center whitespace-nowrap">Hiển thị</th>
+                  <th className="pl-2.5 pr-5 py-3.5 w-24 text-center whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-line text-sm">
                 {loading ? (
                   Array.from({ length: 4 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td className="px-5 py-4 text-center">
-                        <div className="h-4 bg-slate-200 rounded w-6 mx-auto" />
+                      <td className="pl-5 pr-2.5 py-4 text-center">
+                        <div className="h-4 bg-surface-subtle rounded w-6 mx-auto" />
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="w-48 aspect-[16/5] bg-slate-200 rounded-xl" />
+                      <td className="px-3 py-4">
+                        <div className="w-36 xl:w-44 aspect-[16/5] bg-surface-subtle rounded-xl" />
                       </td>
-                      <td className="px-5 py-4 space-y-2">
-                        <div className="h-4 bg-slate-200 rounded w-44" />
-                        <div className="h-3 bg-slate-100 rounded w-32" />
+                      <td className="px-3 py-4 space-y-2">
+                        <div className="h-4 bg-surface-subtle rounded w-36" />
+                        <div className="h-3 bg-surface-subtle rounded w-28" />
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="h-6 bg-slate-200 rounded-full w-28" />
+                      <td className="px-3 py-4">
+                        <div className="h-6 bg-surface-subtle rounded-full w-24" />
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="h-6 bg-slate-200 rounded-lg w-28" />
+                      <td className="px-3 py-4">
+                        <div className="h-6 bg-surface-subtle rounded-lg w-24" />
                       </td>
-                      <td className="px-5 py-4 text-center">
-                        <div className="h-6 bg-slate-200 rounded-lg w-10 mx-auto" />
+                      <td className="px-3 py-4 text-right">
+                        <div className="h-6 bg-surface-subtle rounded-lg w-10 ml-auto" />
                       </td>
-                      <td className="px-5 py-4 text-center">
-                        <div className="h-6 bg-slate-200 rounded-full w-11 mx-auto" />
+                      <td className="px-3 py-4 text-center">
+                        <div className="h-6 bg-surface-subtle rounded-full w-11 mx-auto" />
                       </td>
-                      <td className="px-5 py-4 text-center">
-                        <div className="h-8 bg-slate-200 rounded-lg w-16 mx-auto" />
+                      <td className="pl-2.5 pr-5 py-4 text-center">
+                        <div className="h-8 bg-surface-subtle rounded-lg w-16 mx-auto" />
                       </td>
                     </tr>
                   ))
                 ) : filteredBanners.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-6 py-16 text-center text-slate-400">
-                      <ImageIcon className="w-12 h-12 mx-auto mb-3 opacity-30 text-slate-400" />
-                      <p className="text-slate-600 font-semibold">
+                    <td colSpan={8} className="px-6 py-16 text-center text-ink-muted">
+                      <ImageIcon className="w-10 h-10 mx-auto mb-3 text-ink-subtle opacity-60" aria-hidden="true" />
+                      <p className="text-ink font-semibold">
                         {searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL'
                           ? 'Không tìm thấy banner phù hợp bộ lọc'
                           : 'Chưa có banner nào trong hệ thống'}
@@ -941,18 +941,18 @@ const AdminBannersPage = () => {
                             setTypeFilter('ALL');
                             setStatusFilter('ALL');
                           }}
-                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-subtle text-ink-secondary hover:bg-surface-hover text-xs font-semibold transition-colors cursor-pointer"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Đặt lại bộ lọc</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={handleOpenCreateModal}
-                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold transition-colors cursor-pointer"
+                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-semibold transition-colors cursor-pointer"
                         >
-                          <Plus className="w-4 h-4" />
+                          <Plus className="w-4 h-4" aria-hidden="true" />
                           <span>Thêm banner đầu tiên</span>
                         </button>
                       )}
@@ -967,24 +967,24 @@ const AdminBannersPage = () => {
                     const isSideBanner = bannerType === 'Phu';
 
                     return (
-                      <tr key={banner.MaBanner} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={banner.MaBanner} className="hover:bg-surface-subtle/50 transition-colors">
                         {/* STT */}
-                        <td className="px-5 py-4 text-center font-medium text-slate-400 text-xs">
+                        <td className="pl-5 pr-2.5 py-4 text-center font-medium text-ink-subtle tabular-nums text-xs">
                           {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
                         </td>
 
                         {/* Ảnh preview */}
-                        <td className="px-5 py-3.5">
+                        <td className="px-3 py-3.5">
                           <div
-                            className={`w-48 sm:w-52 ${
+                            className={`w-36 xl:w-44 ${
                               isSideBanner ? 'aspect-[16/7]' : 'aspect-[16/5]'
-                            } rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs relative group`}
+                            } rounded-xl overflow-hidden border border-line bg-surface-subtle relative`}
                           >
                             {banner.HinhAnh ? (
                               <img
                                 src={banner.HinhAnh}
                                 alt={banner.TieuDe}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                className="w-full h-full object-cover"
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';
                                   if (e.currentTarget.nextSibling) {
@@ -994,71 +994,74 @@ const AdminBannersPage = () => {
                               />
                             ) : null}
                             <div
-                              className="w-full h-full items-center justify-center text-slate-400 bg-slate-100"
+                              className="w-full h-full items-center justify-center text-ink-subtle bg-surface-subtle"
                               style={{ display: banner.HinhAnh ? 'none' : 'flex' }}
                             >
-                              <ImageIcon className="w-5 h-5" />
+                              <ImageIcon className="w-5 h-5" aria-hidden="true" />
                             </div>
                           </div>
                         </td>
 
                         {/* Tiêu đề & Mô tả ngắn */}
-                        <td className="px-5 py-4">
-                          <div className="font-bold text-slate-900 line-clamp-1">
+                        <td className="px-3 py-4 min-w-0">
+                          <div className="font-semibold text-ink line-clamp-1" title={banner.TieuDe}>
                             {banner.TieuDe}
                           </div>
                           {banner.MoTaNgan ? (
-                            <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 max-w-md">
+                            <p className="text-xs text-ink-muted mt-0.5 line-clamp-2 max-w-[220px] xl:max-w-xs" title={banner.MoTaNgan}>
                               {banner.MoTaNgan}
                             </p>
                           ) : (
-                            <span className="text-[11px] italic text-slate-400 mt-0.5 block">
+                            <span className="text-xs italic text-ink-subtle mt-0.5 block">
                               Không có mô tả ngắn
                             </span>
                           )}
                         </td>
 
                         {/* Badge phân biệt Banner chính / Banner phụ */}
-                        <td className="px-5 py-4">
+                        <td className="px-3 py-4">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold whitespace-nowrap ${typeMeta.badgeClass}`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold whitespace-nowrap ${typeMeta.badgeClass}`}
                             >
                               {isSideBanner ? (
-                                <PanelRight className="w-3.5 h-3.5 shrink-0" />
+                                <PanelRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               ) : (
-                                <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
+                                <LayoutTemplate className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               )}
                               <span>{typeMeta.label}</span>
                             </span>
-                            <span className="text-[11px] text-slate-400 pl-0.5 whitespace-nowrap">
+                            <span className="text-[11px] text-ink-subtle pl-0.5 whitespace-nowrap">
                               {typeMeta.subtext}
                             </span>
                           </div>
                         </td>
 
                         {/* Liên kết đích */}
-                        <td className="px-5 py-4">
+                        <td className="px-3 py-4">
                           {banner.LienKetDich ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-mono text-xs max-w-[210px] truncate">
-                              <Link2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                            <span
+                              title={banner.LienKetDich}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-subtle text-ink-secondary font-mono text-xs max-w-[140px] xl:max-w-[180px] truncate"
+                            >
+                              <Link2 className="w-3.5 h-3.5 text-brand-600 shrink-0" aria-hidden="true" />
                               <span className="truncate">{banner.LienKetDich}</span>
                             </span>
                           ) : (
-                            <span className="text-xs text-slate-400 italic">Không gắn liên kết</span>
+                            <span className="text-xs text-ink-subtle italic whitespace-nowrap">Không gắn liên kết</span>
                           )}
                         </td>
 
                         {/* Thứ tự hiển thị */}
-                        <td className="px-5 py-4 text-center">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 font-bold text-xs">
-                            <ArrowUpDown className="w-3 h-3" />
-                            {banner.ThuTuHienThi}
+                        <td className="px-3 py-4 text-right">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold tabular-nums text-xs whitespace-nowrap">
+                            <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                            <span>{banner.ThuTuHienThi}</span>
                           </span>
                         </td>
 
                         {/* Công tắc gạt Bật/Tắt nhanh */}
-                        <td className="px-5 py-4 text-center">
+                        <td className="px-3 py-4 text-center">
                           <div className="flex flex-col items-center gap-1">
                             <button
                               type="button"
@@ -1066,19 +1069,19 @@ const AdminBannersPage = () => {
                               onClick={() => handleToggleStatus(banner)}
                               aria-label={isActive ? 'Ẩn banner' : 'Bật hiển thị banner'}
                               title={isActive ? 'Đang bật — bấm để ẩn' : 'Đang ẩn — bấm để bật'}
-                              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                                isActive ? 'bg-blue-600' : 'bg-slate-300'
+                              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-600/25 ${
+                                isActive ? 'bg-brand-700' : 'bg-line-strong'
                               } ${isToggling ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                               <span
-                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface-card transition duration-200 ease-in-out ${
                                   isActive ? 'translate-x-5' : 'translate-x-0'
                                 }`}
                               />
                             </button>
                             <span
-                              className={`text-[10px] font-semibold ${
-                                isActive ? 'text-emerald-600' : 'text-slate-400'
+                              className={`text-[11px] font-semibold whitespace-nowrap ${
+                                isActive ? 'text-status-success-text' : 'text-ink-subtle'
                               }`}
                             >
                               {isActive ? 'Đang bật' : 'Đang ẩn'}
@@ -1087,23 +1090,25 @@ const AdminBannersPage = () => {
                         </td>
 
                         {/* Thao tác */}
-                        <td className="px-5 py-4 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
+                        <td className="pl-2.5 pr-5 py-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
                             <button
                               type="button"
                               onClick={() => handleOpenEditModal(banner)}
-                              className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                              className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center text-ink-muted hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                               title="Chỉnh sửa banner"
+                              aria-label={`Chỉnh sửa ${banner.TieuDe}`}
                             >
-                              <Edit3 className="w-4 h-4" />
+                              <Edit3 className="w-4 h-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(banner)}
-                              className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center text-ink-muted hover:text-status-danger hover:bg-status-danger-bg rounded-lg transition-colors cursor-pointer"
                               title="Xóa banner"
+                              aria-label={`Xóa ${banner.TieuDe}`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </div>
                         </td>
@@ -1123,7 +1128,7 @@ const AdminBannersPage = () => {
             totalItems={filteredBanners.length}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
-            className="border-t border-slate-200"
+            className="border-t border-line"
           />
         )}
       </div>
@@ -1132,23 +1137,23 @@ const AdminBannersPage = () => {
       {isModalOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 overflow-y-auto"
             onClick={(e) => {
               if (e.target === e.currentTarget) handleCloseModal();
             }}
           >
-            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+            <div className="bg-surface-card rounded-2xl max-w-2xl w-full shadow-modal overflow-hidden my-auto">
               {/* Modal Header */}
-              <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <div className="px-6 py-4 bg-surface-subtle/75 border-b border-line flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
-                    <ImageIcon className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                    <ImageIcon className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="font-display text-base font-bold text-ink">
                       {editingBanner ? 'Chỉnh sửa Banner' : 'Thêm Banner Mới'}
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-ink-muted">
                       {formData.LoaiBanner
                         ? BANNER_TYPE_META[normalizeBannerType(formData.LoaiBanner)].hint
                         : 'Chọn Banner chính (Slider lớn) hoặc Banner phụ (Khung dọc bên phải).'}
@@ -1159,10 +1164,10 @@ const AdminBannersPage = () => {
                   type="button"
                   onClick={handleCloseModal}
                   disabled={submitting}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer"
                   aria-label="Đóng modal"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
 
@@ -1176,9 +1181,9 @@ const AdminBannersPage = () => {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="banner-type-select"
-                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                    className="block text-xs font-semibold text-ink-secondary"
                   >
-                    Loại banner <span className="text-rose-500">*</span>
+                    Loại banner <span className="text-status-danger">*</span>
                   </label>
                   <select
                     id="banner-type-select"
@@ -1195,10 +1200,10 @@ const AdminBannersPage = () => {
                       }));
                       clearFieldError('LoaiBanner');
                     }}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold text-ink bg-surface-card focus:outline-none focus:ring-2 transition-colors cursor-pointer ${
                       formErrors.LoaiBanner
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                        ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
                     }`}
                   >
                     <option value="">-- Chọn loại banner --</option>
@@ -1208,13 +1213,13 @@ const AdminBannersPage = () => {
                   {formErrors.LoaiBanner ? (
                     <p
                       role="alert"
-                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                      className="text-xs text-status-danger-text font-medium flex items-center gap-1.5"
                     >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{formErrors.LoaiBanner}</span>
                     </p>
                   ) : (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-ink-muted">
                       {formData.LoaiBanner === 'Phu'
                         ? 'Banner phụ sẽ nằm ở 2 khung dọc bên phải slider chính trên Trang chủ.'
                         : formData.LoaiBanner === 'Chinh'
@@ -1227,15 +1232,15 @@ const AdminBannersPage = () => {
                 {/* Upload / URL & Preview ảnh */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      Hình ảnh Banner {!editingBanner && <span className="text-rose-500">*</span>}
+                    <label className="block text-xs font-semibold text-ink-secondary">
+                      Hình ảnh Banner {!editingBanner && <span className="text-status-danger">*</span>}
                     </label>
                     <div className="flex items-center gap-2">
                       {imageInputMode === 'file' && imageFile && (
                         <button
                           type="button"
                           onClick={handleClearSelectedFile}
-                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                          className="text-xs font-semibold text-status-danger-text hover:underline cursor-pointer"
                         >
                           Bỏ ảnh mới chọn
                         </button>
@@ -1244,7 +1249,7 @@ const AdminBannersPage = () => {
                         <button
                           type="button"
                           onClick={() => handleImageUrlChange('')}
-                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                          className="text-xs font-semibold text-status-danger-text hover:underline cursor-pointer"
                         >
                           Xóa URL mới
                         </button>
@@ -1253,29 +1258,29 @@ const AdminBannersPage = () => {
                   </div>
 
                   {/* Mode switcher: Chọn file từ máy | Nhập URL ảnh */}
-                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-2 gap-1.5 bg-surface-subtle p-1 rounded-xl">
                     <button
                       type="button"
                       onClick={() => handleSwitchImageMode('file')}
-                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         imageInputMode === 'file'
-                          ? 'bg-white text-blue-600 border border-slate-200 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-surface-card text-brand-700'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
-                      <UploadCloud className="w-3.5 h-3.5" />
+                      <UploadCloud className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tải ảnh từ máy</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSwitchImageMode('url')}
-                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         imageInputMode === 'url'
-                          ? 'bg-white text-blue-600 border border-slate-200 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-surface-card text-brand-700'
+                          : 'text-ink-muted hover:text-ink'
                       }`}
                     >
-                      <Link2 className="w-3.5 h-3.5" />
+                      <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Nhập URL ảnh</span>
                     </button>
                   </div>
@@ -1283,7 +1288,7 @@ const AdminBannersPage = () => {
                   {/* URL Input khi chọn mode nhập URL */}
                   {imageInputMode === 'url' && (
                     <div className="relative">
-                      <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Link2 className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
                       <input
                         id="banner-image-url-input"
                         type="text"
@@ -1294,10 +1299,10 @@ const AdminBannersPage = () => {
                             ? 'Nhập URL ảnh mới (để trống để giữ ảnh hiện tại)'
                             : 'VD: https://example.com/banner.jpg hoặc /images/banner.jpg'
                         }
-                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 transition-all ${
+                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-ink font-mono focus:outline-none focus:ring-2 transition-colors ${
                           formErrors.HinhAnh
-                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-                            : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                            ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                            : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
                         }`}
                       />
                     </div>
@@ -1329,16 +1334,16 @@ const AdminBannersPage = () => {
                     }}
                     className={`relative w-full ${
                       formData.LoaiBanner === 'Phu' ? 'aspect-[16/7]' : 'aspect-[16/5]'
-                    } rounded-xl border-2 border-dashed overflow-hidden transition-all group ${
+                    } rounded-xl border-2 border-dashed overflow-hidden transition-colors group ${
                       imageInputMode === 'file' ? 'cursor-pointer' : 'cursor-default'
                     } ${
                       isDragging
-                        ? 'border-blue-500 bg-blue-50'
+                        ? 'border-brand-600 bg-brand-50'
                         : formErrors.HinhAnh
-                          ? 'border-rose-400 bg-rose-50/40'
+                          ? 'border-status-danger bg-status-danger-bg/40'
                           : imageInputMode === 'file'
-                            ? 'border-slate-300 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/30'
-                            : 'border-slate-200 bg-slate-50'
+                            ? 'border-line-strong bg-surface-subtle/60 hover:border-brand-600 hover:bg-brand-50/30'
+                            : 'border-line bg-surface-subtle/60'
                     }`}
                   >
                     {imagePreviewUrl ? (
@@ -1352,8 +1357,8 @@ const AdminBannersPage = () => {
                             onError={() => setImageLoadError(true)}
                           />
                         ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-amber-700 bg-amber-50/60 px-4 text-center gap-1.5">
-                            <AlertTriangle className="w-6 h-6 text-amber-500" />
+                          <div className="w-full h-full flex flex-col items-center justify-center text-status-warning-text bg-status-warning-bg/70 px-4 text-center gap-1.5">
+                            <AlertTriangle className="w-6 h-6 text-status-warning-strong" aria-hidden="true" />
                             <p className="text-xs font-semibold">
                               Không thể tải ảnh xem trước từ đường dẫn này
                             </p>
@@ -1363,10 +1368,10 @@ const AdminBannersPage = () => {
                         {/* Badge phân biệt Ảnh hiện tại / Ảnh mới xem trước */}
                         {(hasNewImagePreview || editingBanner?.HinhAnh) && (
                           <span
-                            className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm backdrop-blur-xs ${
+                            className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                               hasNewImagePreview
-                                ? 'bg-emerald-600/90 text-white'
-                                : 'bg-slate-900/75 text-white'
+                                ? 'bg-status-success-strong text-white'
+                                : 'bg-ink/80 text-white'
                             }`}
                           >
                             {hasNewImagePreview ? 'Ảnh mới (xem trước)' : 'Ảnh hiện tại'}
@@ -1374,8 +1379,8 @@ const AdminBannersPage = () => {
                         )}
 
                         {imageInputMode === 'file' && (
-                          <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-1.5">
-                            <UploadCloud className="w-7 h-7" />
+                          <div className="absolute inset-0 bg-ink/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white gap-1.5">
+                            <UploadCloud className="w-7 h-7" aria-hidden="true" />
                             <span className="text-xs font-semibold">
                               Bấm hoặc kéo thả ảnh khác để thay thế
                             </span>
@@ -1383,20 +1388,20 @@ const AdminBannersPage = () => {
                         )}
                       </>
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 px-4 text-center">
-                        <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center text-blue-600 mb-2">
+                      <div className="w-full h-full flex flex-col items-center justify-center text-ink-muted px-4 text-center">
+                        <div className="w-11 h-11 rounded-xl bg-surface-card border border-line flex items-center justify-center text-brand-600 mb-2">
                           {imageInputMode === 'file' ? (
-                            <UploadCloud className="w-6 h-6" />
+                            <UploadCloud className="w-6 h-6" aria-hidden="true" />
                           ) : (
-                            <ImageIcon className="w-6 h-6" />
+                            <ImageIcon className="w-6 h-6" aria-hidden="true" />
                           )}
                         </div>
-                        <p className="text-sm font-semibold text-slate-700">
+                        <p className="text-sm font-semibold text-ink">
                           {imageInputMode === 'file'
                             ? 'Bấm để chọn hoặc kéo thả ảnh banner vào đây'
                             : 'Khung xem trước ảnh banner từ URL'}
                         </p>
-                        <p className="text-xs text-slate-400 mt-0.5">
+                        <p className="text-xs text-ink-subtle mt-0.5">
                           {imageInputMode === 'file'
                             ? `Hỗ trợ JPG, JPEG, PNG, WEBP, GIF — Tối đa ${MAX_FILE_SIZE_MB}MB (${
                                 formData.LoaiBanner === 'Phu'
@@ -1422,15 +1427,15 @@ const AdminBannersPage = () => {
                   </div>
 
                   {imageInputMode === 'file' && imageFile && !formErrors.HinhAnh && (
-                    <p className="text-xs text-emerald-600 font-medium flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      Đã chọn: {imageFile.name} ({(imageFile.size / (1024 * 1024)).toFixed(2)} MB)
+                    <p className="text-xs text-status-success-text font-medium flex items-center gap-1.5 tabular-nums">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-status-success-strong" aria-hidden="true" />
+                      <span>Đã chọn: {imageFile.name} ({(imageFile.size / (1024 * 1024)).toFixed(2)} MB)</span>
                     </p>
                   )}
 
                   {imageInputMode === 'url' && imageUrlInput.trim() && imageLoadError && !formErrors.HinhAnh && (
-                    <p className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <p className="text-xs text-status-warning-text font-medium flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-status-warning-strong" aria-hidden="true" />
                       <span>URL chưa tải được ảnh xem trước — vui lòng kiểm tra lại đường dẫn nếu cần.</span>
                     </p>
                   )}
@@ -1438,9 +1443,9 @@ const AdminBannersPage = () => {
                   {formErrors.HinhAnh && (
                     <p
                       role="alert"
-                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                      className="text-xs text-status-danger-text font-medium flex items-center gap-1.5"
                     >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{formErrors.HinhAnh}</span>
                     </p>
                   )}
@@ -1450,9 +1455,9 @@ const AdminBannersPage = () => {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="banner-title-input"
-                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                    className="block text-xs font-semibold text-ink-secondary"
                   >
-                    Tiêu đề Banner <span className="text-rose-500">*</span>
+                    Tiêu đề Banner <span className="text-status-danger">*</span>
                   </label>
                   <input
                     id="banner-title-input"
@@ -1463,22 +1468,22 @@ const AdminBannersPage = () => {
                       clearFieldError('TieuDe');
                     }}
                     placeholder="VD: Siêu Sale iPhone 16 Pro Max — Giảm đến 5 triệu"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-ink bg-surface-card focus:outline-none focus:ring-2 transition-colors ${
                       formErrors.TieuDe
-                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                        ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
                     }`}
                   />
                   {formErrors.TieuDe ? (
                     <p
                       role="alert"
-                      className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                      className="text-xs text-status-danger-text font-medium flex items-center gap-1.5"
                     >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{formErrors.TieuDe}</span>
                     </p>
                   ) : (
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-xs text-ink-subtle tabular-nums">
                       Tối thiểu {TITLE_MIN_LENGTH} ký tự, tối đa {TITLE_MAX_LENGTH} ký tự (
                       {formData.TieuDe.trim().length}/{TITLE_MAX_LENGTH})
                     </p>
@@ -1489,7 +1494,7 @@ const AdminBannersPage = () => {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="banner-desc-input"
-                    className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                    className="block text-xs font-semibold text-ink-secondary"
                   >
                     Mô tả ngắn
                   </label>
@@ -1499,7 +1504,7 @@ const AdminBannersPage = () => {
                     value={formData.MoTaNgan}
                     onChange={(e) => setFormData((prev) => ({ ...prev, MoTaNgan: e.target.value }))}
                     placeholder="VD: Trợ giá thu cũ đổi mới đến 2.500.000đ, trả góp 0% lãi suất..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-surface-card text-sm text-ink focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors resize-none"
                   />
                 </div>
 
@@ -1508,12 +1513,12 @@ const AdminBannersPage = () => {
                   <div className="sm:col-span-2 space-y-1.5">
                     <label
                       htmlFor="banner-link-input"
-                      className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                      className="block text-xs font-semibold text-ink-secondary"
                     >
                       Đường dẫn liên kết
                     </label>
                     <div className="relative">
-                      <ExternalLink className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <ExternalLink className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
                       <input
                         id="banner-link-input"
                         type="text"
@@ -1523,23 +1528,23 @@ const AdminBannersPage = () => {
                           clearFieldError('LienKetDich');
                         }}
                         placeholder="VD: /vouchers, /products hoặc https://..."
-                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-mono focus:outline-none focus:ring-2 transition-all ${
+                        className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-ink bg-surface-card font-mono focus:outline-none focus:ring-2 transition-colors ${
                           formErrors.LienKetDich
-                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-                            : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                            ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                            : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
                         }`}
                       />
                     </div>
                     {formErrors.LienKetDich ? (
                       <p
                         role="alert"
-                        className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                        className="text-xs text-status-danger-text font-medium flex items-center gap-1.5"
                       >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>{formErrors.LienKetDich}</span>
                       </p>
                     ) : (
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-ink-subtle">
                         Tùy chọn — bắt đầu bằng <code className="font-mono">/</code>,{' '}
                         <code className="font-mono">http://</code> hoặc{' '}
                         <code className="font-mono">https://</code>
@@ -1554,7 +1559,7 @@ const AdminBannersPage = () => {
                             setFormData((prev) => ({ ...prev, LienKetDich: preset }));
                             clearFieldError('LienKetDich');
                           }}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-50 text-[11px] font-mono text-slate-600 hover:text-blue-600 transition-colors cursor-pointer"
+                          className="px-2 py-0.5 rounded-md bg-surface-subtle hover:bg-brand-50 text-xs font-mono text-ink-secondary hover:text-brand-700 transition-colors cursor-pointer"
                         >
                           {preset}
                         </button>
@@ -1565,7 +1570,7 @@ const AdminBannersPage = () => {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="banner-order-input"
-                      className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+                      className="block text-xs font-semibold text-ink-secondary"
                     >
                       Thứ tự hiển thị
                     </label>
@@ -1581,33 +1586,33 @@ const AdminBannersPage = () => {
                         setFormData((prev) => ({ ...prev, ThuTuHienThi: e.target.value }));
                         clearFieldError('ThuTuHienThi');
                       }}
-                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 font-semibold focus:outline-none focus:ring-2 transition-all ${
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-ink bg-surface-card font-semibold tabular-nums focus:outline-none focus:ring-2 transition-colors ${
                         formErrors.ThuTuHienThi
-                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-                          : 'border-slate-200 focus:border-blue-500 focus:ring-blue-500/20'
+                          ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
+                          : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
                       }`}
                     />
                     {formErrors.ThuTuHienThi ? (
                       <p
                         role="alert"
-                        className="text-xs text-rose-600 font-medium flex items-center gap-1.5"
+                        className="text-xs text-status-danger-text font-medium flex items-center gap-1.5"
                       >
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>{formErrors.ThuTuHienThi}</span>
                       </p>
                     ) : (
-                      <p className="text-[11px] text-slate-400">Số nguyên &gt;= 0</p>
+                      <p className="text-xs text-ink-subtle">Số nguyên &gt;= 0</p>
                     )}
                   </div>
                 </div>
 
-                {/* Trạng thái hiển thị */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                {/* Trạng thái hiển thị (flat tonal row) */}
+                <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-surface-subtle/75">
                   <div>
-                    <p className="text-xs font-bold text-slate-800">
+                    <p className="text-xs font-bold text-ink">
                       Trạng thái hiển thị ngay trên Trang chủ
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-ink-muted mt-0.5">
                       {formData.LoaiBanner === 'Phu'
                         ? 'Bật để banner xuất hiện ở khung dọc bên phải Trang chủ ngay sau khi lưu'
                         : formData.LoaiBanner === 'Chinh'
@@ -1624,11 +1629,11 @@ const AdminBannersPage = () => {
                       }))
                     }
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                      formData.TrangThai === 1 ? 'bg-blue-600' : 'bg-slate-300'
+                      formData.TrangThai === 1 ? 'bg-brand-700' : 'bg-line-strong'
                     }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface-card transition duration-200 ease-in-out ${
                         formData.TrangThai === 1 ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -1636,23 +1641,23 @@ const AdminBannersPage = () => {
                 </div>
 
                 {/* Modal Footer */}
-                <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
+                <div className="pt-3 border-t border-line flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={handleCloseModal}
                     disabled={submitting}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                    className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
                   >
                     Hủy bỏ
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-blue-500/20 hover:brightness-110 transition-all cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {submitting ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                         <span>Đang lưu banner...</span>
                       </>
                     ) : (
@@ -1670,28 +1675,28 @@ const AdminBannersPage = () => {
       {deleteTarget &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
             }}
           >
-            <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-surface-card rounded-2xl max-w-md w-full shadow-modal overflow-hidden">
               <div className="p-6 space-y-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                    <AlertTriangle className="w-5 h-5" />
+                  <div className="w-10 h-10 rounded-xl bg-status-danger-bg text-status-danger flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Xác nhận xóa Banner</h3>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    <h3 className="font-display text-base font-bold text-ink">Xác nhận xóa Banner</h3>
+                    <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                       Bạn có chắc chắn muốn xóa banner{' '}
-                      <strong className="text-slate-800">"{deleteTarget.TieuDe}"</strong>? Hành động này không thể hoàn tác.
+                      <strong className="text-ink">&ldquo;{deleteTarget.TieuDe}&rdquo;</strong>? Hành động này không thể hoàn tác.
                     </p>
                   </div>
                 </div>
 
                 {deleteTarget.HinhAnh && (
-                  <div className="w-full aspect-[16/5] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                  <div className="w-full aspect-[16/5] rounded-xl overflow-hidden border border-line bg-surface-subtle">
                     <img
                       src={deleteTarget.HinhAnh}
                       alt={deleteTarget.TieuDe}
@@ -1701,12 +1706,12 @@ const AdminBannersPage = () => {
                 )}
               </div>
 
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+              <div className="px-6 py-4 bg-surface-subtle/75 border-t border-line flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(null)}
                   disabled={deleting}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-hover text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
                 >
                   Hủy
                 </button>
@@ -1714,16 +1719,16 @@ const AdminBannersPage = () => {
                   type="button"
                   onClick={handleConfirmDelete}
                   disabled={deleting}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger-strong text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {deleting ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                       <span>Đang xóa...</span>
                     </>
                   ) : (
                     <>
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                       <span>Xóa banner</span>
                     </>
                   )}

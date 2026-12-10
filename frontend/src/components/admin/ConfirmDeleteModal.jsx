@@ -4,7 +4,7 @@ import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
 
 /**
  * ConfirmDeleteModal — Modal xác nhận xóa dùng chung cho Admin Portal.
- * Sử dụng createPortal vào document.body để luôn phủ kín viewport (tránh lỗi space-y / overflow).
+ * Sử dụng createPortal vào document.body để luôn phủ kín viewport.
  */
 const ConfirmDeleteModal = ({
   isOpen,
@@ -34,7 +34,7 @@ const ConfirmDeleteModal = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 animate-backdrop-in"
       role="dialog"
       aria-modal="true"
       onClick={() => {
@@ -42,42 +42,42 @@ const ConfirmDeleteModal = ({
       }}
     >
       <div
-        className="relative w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
+        className="relative w-full max-w-md bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={() => !loading && onClose?.()}
           disabled={loading}
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50"
           aria-label="Đóng"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <div className="p-6 space-y-4">
           <div className="flex items-start gap-3.5 pr-6">
-            <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 leading-snug">
+              <h3 className="font-display text-base font-bold text-ink leading-snug">
                 {title}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {warningText}
               </p>
             </div>
           </div>
 
-          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-sm text-slate-700 leading-relaxed">
+          <div className="bg-surface-subtle rounded-xl p-3.5 text-sm text-ink-secondary leading-relaxed">
             {description ? (
               description
             ) : (
               <>
                 Bạn có chắc chắn muốn xóa {itemLabel ? `${itemLabel} ` : ''}
                 {itemName ? (
-                  <strong className="text-rose-600 font-semibold">"{itemName}"</strong>
+                  <strong className="text-status-danger-text font-semibold">"{itemName}"</strong>
                 ) : (
                   'mục này'
                 )}{' '}
@@ -87,12 +87,12 @@ const ConfirmDeleteModal = ({
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-end gap-2.5">
+        <div className="px-6 py-4 bg-canvas border-t border-line-subtle flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={() => !loading && onClose?.()}
             disabled={loading}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             {cancelText}
           </button>
@@ -100,16 +100,16 @@ const ConfirmDeleteModal = ({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm shadow-rose-600/20 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger-strong text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
           >
             {loading ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 <span>Đang xóa...</span>
               </>
             ) : (
               <>
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{confirmText}</span>
               </>
             )}

@@ -880,44 +880,44 @@ const ProductFormPage = () => {
 
   if (loading) {
     return (
-      <div className="p-6 max-w-7xl mx-auto flex flex-col items-center justify-center py-24 text-slate-400 space-y-4">
-        <RefreshCw className="w-10 h-10 animate-spin text-sky-400" />
+      <div className="max-w-7xl mx-auto flex flex-col items-center justify-center py-24 text-ink-muted space-y-4">
+        <RefreshCw className="w-8 h-8 animate-spin text-brand-600" aria-hidden="true" />
         <p className="text-sm font-medium">Đang tải thông tin sản phẩm...</p>
       </div>
     );
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
 
       {/* ── Top Navigation Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-card border border-line p-5 rounded-2xl">
+        <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={handleBackNavigation}
-            className="p-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 border border-slate-200 transition-all flex items-center gap-2 text-sm font-medium shadow-sm cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-surface-card hover:bg-surface-subtle text-ink-secondary hover:text-ink border border-line transition-colors flex items-center gap-2 text-xs font-semibold shrink-0 cursor-pointer"
             title="Quay lại danh sách"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">Quay lại danh sách</span>
           </button>
 
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2.5">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2">
               {isEditMode ? (
                 <>
-                  <FileText className="w-7 h-7 text-sky-600" />
-                  Chỉnh sửa sản phẩm
+                  <FileText className="w-5 h-5 text-brand-600 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Chỉnh sửa sản phẩm</span>
                 </>
               ) : (
                 <>
-                  <Plus className="w-7 h-7 text-sky-600" />
-                  Thêm sản phẩm mới
+                  <Plus className="w-5 h-5 text-brand-600 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Thêm sản phẩm mới</span>
                 </>
               )}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">
               {isEditMode
                 ? 'Cập nhật phiên bản dung lượng, mã nhóm dòng sản phẩm, danh sách màu sắc và thông số kỹ thuật'
                 : 'Tạo phiên bản dung lượng mới với giá bán chung, ảnh từng màu sắc và thông số kỹ thuật riêng'}
@@ -925,12 +925,12 @@ const ProductFormPage = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleBackNavigation}
             disabled={isSubmitting}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+            className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
           >
             Hủy bỏ
           </button>
@@ -939,16 +939,16 @@ const ProductFormPage = () => {
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white text-sm font-semibold rounded-xl shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
+                <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
                 <span>Đang xử lý...</span>
               </>
             ) : (
               <>
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4" aria-hidden="true" />
                 <span>{isEditMode ? 'Cập nhật sản phẩm' : 'Lưu sản phẩm'}</span>
               </>
             )}
@@ -958,15 +958,16 @@ const ProductFormPage = () => {
 
       {/* ── Submit Error Alert ── */}
       {submitError && (
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 shadow-sm">
-          <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text">
+          <AlertCircle className="w-5 h-5 text-status-danger shrink-0" aria-hidden="true" />
           <p className="text-sm font-medium">{submitError}</p>
           <button
             type="button"
             onClick={() => setSubmitError(null)}
-            className="ml-auto text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="ml-auto p-1 rounded-lg text-status-danger-text/70 hover:text-status-danger-text hover:bg-status-danger-border/30 cursor-pointer"
+            aria-label="Đóng thông báo lỗi"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -978,16 +979,16 @@ const ProductFormPage = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
           {/* Block 1: Thông tin cơ bản & Phiên bản dung lượng */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-3">
-              <Package className="w-4 h-4 text-sky-600" />
-              Thông tin phiên bản sản phẩm
+          <div className="lg:col-span-7 bg-surface-card border border-line rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2 border-b border-line pb-3">
+              <Package className="w-4 h-4 text-brand-600" aria-hidden="true" />
+              <span>Thông tin phiên bản sản phẩm</span>
             </h2>
 
             {/* Tên sản phẩm */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Tên sản phẩm <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Tên sản phẩm <span className="text-status-danger">*</span>
               </label>
               <input
                 type="text"
@@ -998,22 +999,22 @@ const ProductFormPage = () => {
                   markDirty();
                 }}
                 placeholder="iPhone 16 Pro Max 256GB"
-                className={`w-full px-3.5 py-2.5 bg-white border ${
+                className={`w-full px-3.5 py-2.5 bg-surface-card border ${
                   errors.tenSanPham
-                    ? 'border-rose-400 focus:ring-rose-500/20'
-                    : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                } rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                    ? 'border-status-danger focus:ring-status-danger/20'
+                    : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                } rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
               />
               {errors.tenSanPham && (
-                <p className="mt-1 text-xs text-rose-500 font-medium">{errors.tenSanPham}</p>
+                <p className="mt-1 text-xs text-status-danger-text font-medium">{errors.tenSanPham}</p>
               )}
             </div>
 
             {/* Mã nhóm dòng sản phẩm (NhomSanPham) & Dung lượng phiên bản (DungLuong) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div ref={groupBoxRef} className="relative">
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                  <FolderGit2 className="w-3.5 h-3.5 text-sky-600" />
+                <label className="text-xs font-semibold text-ink-secondary mb-1.5 flex items-center gap-1.5">
+                  <FolderGit2 className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
                   <span>Mã nhóm dòng sản phẩm</span>
                 </label>
                 <div className="relative">
@@ -1027,7 +1028,7 @@ const ProductFormPage = () => {
                       markDirty();
                     }}
                     placeholder="IPHONE-16-PRO-MAX"
-                    className="w-full px-3.5 py-2.5 pr-8 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all"
+                    className="w-full px-3.5 py-2.5 pr-8 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors"
                   />
                   {nhomSanPham && (
                     <button
@@ -1036,17 +1037,18 @@ const ProductFormPage = () => {
                         setNhomSanPham('');
                         markDirty();
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink cursor-pointer"
                       title="Xóa mã nhóm"
+                      aria-label="Xóa mã nhóm"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </div>
 
                 {showGroupDropdown && filteredGroupSuggestions.length > 0 && (
-                  <div className="absolute z-20 mt-1.5 w-full max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg py-1">
-                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="absolute z-20 mt-1.5 w-full max-h-48 overflow-y-auto bg-surface-card border border-line rounded-xl shadow-popover py-1">
+                    <div className="px-3 py-1 text-[11px] font-semibold text-ink-subtle">
                       Nhóm đang có sẵn
                     </div>
                     {filteredGroupSuggestions.map((groupCode) => (
@@ -1058,19 +1060,19 @@ const ProductFormPage = () => {
                           setShowGroupDropdown(false);
                           markDirty();
                         }}
-                        className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-sky-50 hover:text-sky-700 transition-colors cursor-pointer flex items-center justify-between ${
+                        className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-brand-50 hover:text-brand-700 transition-colors cursor-pointer flex items-center justify-between ${
                           nhomSanPham === groupCode
-                            ? 'bg-sky-50 text-sky-700 font-semibold'
-                            : 'text-slate-700'
+                            ? 'bg-brand-50 text-brand-700 font-semibold'
+                            : 'text-ink-secondary'
                         }`}
                       >
                         <span>{groupCode}</span>
-                        {nhomSanPham === groupCode && <Check className="w-3.5 h-3.5 text-sky-600" />}
+                        {nhomSanPham === groupCode && <Check className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
                 )}
-                <p className="mt-1 text-[11px] text-slate-400">
+                <p className="mt-1 text-xs text-ink-subtle">
                   Dùng chung mã nhóm để liên kết các bản 256GB, 512GB, 1TB cùng dòng máy
                 </p>
 
@@ -1079,12 +1081,12 @@ const ProductFormPage = () => {
                     <button
                       type="button"
                       onClick={handleCopyFromSiblingGroup}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-semibold transition-colors cursor-pointer"
                       title={`Kế thừa ${siblingGroupData.colors.length} màu sắc & ảnh từ ${
                         siblingGroupData.sourceProduct?.TenSanPham || siblingGroupData.groupName
                       }`}
                     >
-                      <Copy className="w-3.5 h-3.5 shrink-0 text-violet-600" />
+                      <Copy className="w-3.5 h-3.5 shrink-0 text-brand-600" aria-hidden="true" />
                       <span>Sao chép màu sắc &amp; ảnh từ phiên bản cùng nhóm</span>
                     </button>
                   </div>
@@ -1092,8 +1094,8 @@ const ProductFormPage = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                  <HardDrive className="w-3.5 h-3.5 text-violet-500" />
+                <label className="text-xs font-semibold text-ink-secondary mb-1.5 flex items-center gap-1.5">
+                  <HardDrive className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
                   <span>Dung lượng phiên bản</span>
                 </label>
                 <input
@@ -1104,9 +1106,9 @@ const ProductFormPage = () => {
                     markDirty();
                   }}
                   placeholder="256GB"
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all"
+                  className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors"
                 />
-                <p className="mt-1 text-[11px] text-slate-400">
+                <p className="mt-1 text-xs text-ink-subtle">
                   Áp dụng cho tất cả màu sắc thuộc phiên bản này
                 </p>
               </div>
@@ -1115,8 +1117,8 @@ const ProductFormPage = () => {
             {/* Giá bán phiên bản (VNĐ) & Trạng thái kinh doanh */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Giá bán phiên bản (VNĐ) <span className="text-rose-500">*</span>
+                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                  Giá bán phiên bản (VNĐ) <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -1130,29 +1132,29 @@ const ProductFormPage = () => {
                     placeholder="29990000"
                     min="0"
                     step="1000"
-                    className={`w-full px-3.5 py-2.5 pr-10 bg-white border ${
+                    className={`w-full px-3.5 py-2.5 pr-10 bg-surface-card border ${
                       errors.gia
-                        ? 'border-rose-400 focus:ring-rose-500/20'
+                        ? 'border-status-danger focus:ring-status-danger/20'
                         : variantSummary.isPriceBelowImport
-                        ? 'border-orange-400 focus:border-orange-500 focus:ring-orange-500/20'
-                        : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                    } rounded-xl text-slate-800 text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                        ? 'border-accent-600 focus:border-accent-600 focus:ring-accent-600/20'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                    } rounded-xl text-ink text-sm font-semibold tabular-nums placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                   />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-subtle pointer-events-none">
                     ₫
                   </span>
                 </div>
                 {errors.gia && (
-                  <p className="mt-1 text-xs text-rose-500 font-medium">{errors.gia}</p>
+                  <p className="mt-1 text-xs text-status-danger-text font-medium">{errors.gia}</p>
                 )}
                 {!errors.gia && Number(gia) > 0 && (
-                  <p className="mt-1 text-[11px] font-medium text-sky-600">
+                  <p className="mt-1 text-xs font-medium text-brand-700 tabular-nums">
                     {formatVND(gia)} — áp dụng chung cho mọi màu sắc
                   </p>
                 )}
                 {variantSummary.isPriceBelowImport && (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-orange-600">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-orange-500" />
+                  <p className="mt-1 flex items-center gap-1 text-xs font-medium text-accent-700 tabular-nums">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-accent-600" aria-hidden="true" />
                     <span>
                       Giá bán thấp hơn hoặc bằng giá nhập gần nhất ({formatVND(variantSummary.maxImportPrice)})
                     </span>
@@ -1161,7 +1163,7 @@ const ProductFormPage = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Trạng thái kinh doanh
                 </label>
                 <select
@@ -1170,13 +1172,13 @@ const ProductFormPage = () => {
                     setTrangThai(e.target.value);
                     markDirty();
                   }}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm focus:outline-none focus:ring-2 transition-all appearance-none cursor-pointer"
+                  className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm focus:outline-none focus:ring-2 transition-colors cursor-pointer"
                 >
                   <option value="DangBan">Đang bán</option>
                   <option value="NgungBan">Ngừng bán</option>
                 </select>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Tổng tồn kho hiện tại: <strong className="text-slate-700">{variantSummary.totalStock}</strong> ({variants.length} màu sắc)
+                <p className="mt-1 text-xs text-ink-subtle tabular-nums">
+                  Tổng tồn kho hiện tại: <strong className="text-ink-secondary">{variantSummary.totalStock}</strong> ({variants.length} màu sắc)
                 </p>
               </div>
             </div>
@@ -1184,7 +1186,7 @@ const ProductFormPage = () => {
             {/* Loại sản phẩm & Nhà sản xuất (2 cols) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Loại sản phẩm
                 </label>
                 <select
@@ -1193,7 +1195,7 @@ const ProductFormPage = () => {
                     setMaLoaiSanPham(e.target.value);
                     markDirty();
                   }}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm focus:outline-none focus:ring-2 transition-all appearance-none cursor-pointer"
+                  className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm focus:outline-none focus:ring-2 transition-colors cursor-pointer"
                 >
                   <option value="">-- Chọn loại sản phẩm --</option>
                   {categories.map((cat) => (
@@ -1205,7 +1207,7 @@ const ProductFormPage = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Nhà sản xuất
                 </label>
                 <select
@@ -1214,7 +1216,7 @@ const ProductFormPage = () => {
                     setMaNhaSanXuat(e.target.value);
                     markDirty();
                   }}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm focus:outline-none focus:ring-2 transition-all appearance-none cursor-pointer"
+                  className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm focus:outline-none focus:ring-2 transition-colors cursor-pointer"
                 >
                   <option value="">-- Chọn nhà sản xuất --</option>
                   {manufacturers.map((mf) => (
@@ -1228,7 +1230,7 @@ const ProductFormPage = () => {
 
             {/* Mô tả sản phẩm */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                 Mô tả sản phẩm
               </label>
               <textarea
@@ -1239,49 +1241,50 @@ const ProductFormPage = () => {
                 }}
                 placeholder="Mô tả chi tiết về phiên bản sản phẩm, tính năng nổi bật..."
                 rows={4}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all resize-y"
+                className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-brand-600/15 rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors resize-y"
               />
             </div>
           </div>
 
           {/* Block 2: Ảnh Đại Diện Sản Phẩm */}
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-violet-500" />
-                Ảnh đại diện sản phẩm <span className="text-rose-500">*</span>
+          <div className="lg:col-span-5 bg-surface-card border border-line rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                <span>Ảnh đại diện sản phẩm</span>
+                <span className="text-status-danger">*</span>
               </h2>
               {imagePreview && (
-                <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-surface-subtle text-ink-secondary">
                   {imageMode === 'file' ? 'Tệp từ máy' : 'URL trực tiếp'}
                 </span>
               )}
             </div>
 
             {/* Mode Switcher Tabs */}
-            <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-2 gap-1.5 bg-surface-subtle p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => handleTabSwitch('file')}
-                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   imageMode === 'file'
-                    ? 'bg-white text-sky-600 border border-slate-200 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/50'
+                    ? 'bg-surface-card text-brand-700'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                <Upload className="w-3.5 h-3.5" />
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Tải ảnh từ máy</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleTabSwitch('url')}
-                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   imageMode === 'url'
-                    ? 'bg-white text-sky-600 border border-slate-200 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-800 hover:bg-slate-200/50'
+                    ? 'bg-surface-card text-brand-700'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                <Link className="w-3.5 h-3.5" />
+                <Link className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Dán URL ảnh</span>
               </button>
             </div>
@@ -1292,16 +1295,16 @@ const ProductFormPage = () => {
                 <label
                   className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed ${
                     errors.anh
-                      ? 'border-rose-400 bg-rose-50/50'
-                      : 'border-slate-300 hover:border-sky-500 bg-slate-50 hover:bg-sky-50/30'
-                  } rounded-xl cursor-pointer transition-all group`}
+                      ? 'border-status-danger bg-status-danger-bg/50'
+                      : 'border-line-strong hover:border-brand-600 bg-surface-subtle/60 hover:bg-brand-50/40'
+                  } rounded-xl cursor-pointer transition-colors group`}
                 >
                   <div className="flex flex-col items-center justify-center py-3 text-center px-4">
-                    <Upload className="w-7 h-7 text-slate-400 group-hover:text-sky-500 transition-colors mb-1.5" />
-                    <p className="text-xs text-slate-600">
-                      <span className="font-semibold text-sky-600">Bấm để chọn file ảnh</span> hoặc kéo thả vào đây
+                    <Upload className="w-6 h-6 text-ink-subtle group-hover:text-brand-600 transition-colors mb-1.5" aria-hidden="true" />
+                    <p className="text-xs text-ink-secondary">
+                      <span className="font-semibold text-brand-700">Bấm để chọn file ảnh</span> hoặc kéo thả vào đây
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-1">
+                    <p className="text-xs text-ink-subtle mt-1">
                       Định dạng: .png, .jpg, .jpeg, .webp (Tối đa 5MB)
                     </p>
                   </div>
@@ -1314,7 +1317,7 @@ const ProductFormPage = () => {
                 </label>
               ) : (
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                  <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                     Nhập/Dán URL hình ảnh công khai
                   </label>
                   <input
@@ -1322,64 +1325,65 @@ const ProductFormPage = () => {
                     value={imageUrlInput}
                     onChange={handleUrlInputChange}
                     placeholder="https://images.unsplash.com/photo-..."
-                    className={`w-full px-3.5 py-2.5 bg-white border ${
+                    className={`w-full px-3.5 py-2.5 bg-surface-card border ${
                       errors.anh || imageLoadError
-                        ? 'border-rose-400 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                    } rounded-xl text-slate-800 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                        ? 'border-status-danger focus:ring-status-danger/20'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                    } rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                   />
                 </div>
               )}
 
               {errors.anh && (
-                <p className="text-xs text-rose-500 font-medium flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+                <p className="text-xs text-status-danger-text font-medium flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-status-danger" aria-hidden="true" />
                   <span>{errors.anh}</span>
                 </p>
               )}
 
               {imageMode === 'url' && imageLoadError && (
-                <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs font-medium">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-status-warning-bg text-status-warning-text text-xs font-medium">
+                  <AlertTriangle className="w-4 h-4 text-status-warning-strong shrink-0" aria-hidden="true" />
                   <span>Đường dẫn ảnh không khả dụng hoặc bị chặn (vui lòng kiểm tra lại link).</span>
                 </div>
               )}
 
               {/* Preview Thumbnail Container */}
-              <div className="pt-2 border-t border-slate-100">
-                <label className="block text-xs font-semibold text-slate-600 mb-2">
+              <div className="pt-3 border-t border-line">
+                <label className="block text-xs font-semibold text-ink-secondary mb-2">
                   Xem trước hình ảnh
                 </label>
                 {imagePreview ? (
-                  <div className="relative group w-44 h-44 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-sm flex items-center justify-center mx-auto sm:mx-0">
+                  <div className="relative group w-44 h-44 rounded-2xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center mx-auto sm:mx-0">
                     <img
                       src={imagePreview}
                       alt="Xem trước ảnh sản phẩm"
-                      className={`w-full h-full object-cover transition-transform duration-300 ${
-                        imageLoadError ? 'opacity-30 blur-[2px]' : 'group-hover:scale-105'
+                      className={`w-full h-full object-cover ${
+                        imageLoadError ? 'opacity-30' : ''
                       }`}
                       onError={() => setImageLoadError(true)}
                       onLoad={() => setImageLoadError(false)}
                     />
                     {imageLoadError && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-slate-900/60 text-amber-300">
-                        <AlertTriangle className="w-7 h-7 mb-1 text-amber-400 animate-bounce" />
-                        <span className="text-[11px] font-bold">Lỗi tải ảnh</span>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-ink/70 text-status-warning">
+                        <AlertTriangle className="w-7 h-7 mb-1" aria-hidden="true" />
+                        <span className="text-xs font-semibold text-white">Lỗi tải ảnh</span>
                       </div>
                     )}
                     <button
                       type="button"
                       onClick={handleClearImage}
-                      className="absolute top-2 right-2 w-7 h-7 bg-slate-800/80 hover:bg-rose-600 rounded-full flex items-center justify-center text-white transition-all shadow-md backdrop-blur-sm z-10 cursor-pointer"
+                      className="absolute top-2 right-2 w-7 h-7 bg-ink/80 hover:bg-status-danger rounded-full flex items-center justify-center text-white transition-colors z-10 cursor-pointer"
                       title="Xóa ảnh"
+                      aria-label="Xóa ảnh"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 ) : (
-                  <div className="w-44 h-44 rounded-2xl border border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 mx-auto sm:mx-0 space-y-1">
-                    <ImageIcon className="w-8 h-8 text-slate-300 stroke-[1.5]" />
-                    <span className="text-xs font-medium text-slate-400">Chưa có ảnh</span>
+                  <div className="w-44 h-44 rounded-2xl border border-dashed border-line-strong bg-surface-subtle/60 flex flex-col items-center justify-center text-ink-subtle mx-auto sm:mx-0 space-y-1">
+                    <ImageIcon className="w-8 h-8 stroke-[1.5]" aria-hidden="true" />
+                    <span className="text-xs font-medium">Chưa có ảnh</span>
                   </div>
                 )}
               </div>
@@ -1388,21 +1392,22 @@ const ProductFormPage = () => {
         </div>
 
         {/* ── ROW 2: Danh sách Màu sắc của phiên bản ── */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="bg-surface-card border border-line rounded-2xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
             <div>
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <Palette className="w-4 h-4 text-sky-600" />
-                Danh sách Màu sắc của phiên bản <span className="text-rose-500">*</span>
+              <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+                <Palette className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                <span>Danh sách Màu sắc của phiên bản</span>
+                <span className="text-status-danger">*</span>
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-ink-muted mt-1">
                 Tất cả màu sắc trong phiên bản này dùng chung giá bán{' '}
-                <strong className="text-sky-600">
+                <strong className="text-brand-700 tabular-nums">
                   {Number(gia) > 0 ? formatVND(gia) : 'của phiên bản'}
                 </strong>
                 {dungLuong.trim() ? (
                   <>
-                    {' '}và dung lượng <strong className="text-slate-700">{dungLuong.trim()}</strong>
+                    {' '}và dung lượng <strong className="text-ink">{dungLuong.trim()}</strong>
                   </>
                 ) : null}
                 .
@@ -1414,12 +1419,12 @@ const ProductFormPage = () => {
                 <button
                   type="button"
                   onClick={handleCopyFromSiblingGroup}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl text-xs font-semibold text-violet-700 transition-all shadow-sm cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-surface-subtle hover:bg-surface-hover border border-line rounded-xl text-xs font-semibold text-ink-secondary hover:text-ink transition-colors cursor-pointer"
                   title={`Kế thừa ${siblingGroupData.colors.length} màu sắc & ảnh từ ${
                     siblingGroupData.sourceProduct?.TenSanPham || siblingGroupData.groupName
                   }`}
                 >
-                  <Copy className="w-3.5 h-3.5 text-violet-600" />
+                  <Copy className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />
                   <span>Sao chép màu sắc &amp; ảnh từ phiên bản cùng nhóm</span>
                 </button>
               )}
@@ -1427,23 +1432,23 @@ const ProductFormPage = () => {
               <button
                 type="button"
                 onClick={handleAddVariant}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-xs font-semibold text-sky-700 transition-all shadow-sm cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl text-xs font-semibold text-brand-700 transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Thêm màu sắc</span>
               </button>
             </div>
           </div>
 
           {errors.variants && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-status-danger-bg text-status-danger-text text-xs font-medium">
+              <AlertCircle className="w-4 h-4 text-status-danger shrink-0" aria-hidden="true" />
               <span>{errors.variants}</span>
             </div>
           )}
 
-          {/* Danh sách từng dòng màu sắc: Ảnh màu bên trái | Tên màu sắc & Tồn kho bên phải */}
-          <div className="space-y-3">
+          {/* Danh sách từng dòng màu sắc (flat tonal rows, zero card-in-card borders) */}
+          <div className="divide-y divide-line">
             {variants.map((variant, idx) => {
               const rowErr = variantErrors[variant.localId] || {};
               const tonKhoNum = Number(variant.tonKho) || 0;
@@ -1452,11 +1457,11 @@ const ProductFormPage = () => {
               return (
                 <div
                   key={variant.localId}
-                  className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-all"
+                  className="flex flex-col sm:flex-row items-start sm:items-center gap-4 py-4 first:pt-1 last:pb-1"
                 >
                   {/* BÊN TRÁI: Upload / Preview Ảnh màu (AnhBienThe) */}
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="relative w-20 h-20 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs flex items-center justify-center group">
+                    <div className="relative w-20 h-20 rounded-xl border border-line bg-surface-subtle overflow-hidden flex items-center justify-center group">
                       {variant.imagePreview ? (
                         <>
                           <img
@@ -1470,16 +1475,17 @@ const ProductFormPage = () => {
                           <button
                             type="button"
                             onClick={() => handleClearVariantImage(variant.localId)}
-                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-ink/80 hover:bg-status-danger text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             title="Xóa ảnh màu"
+                            aria-label="Xóa ảnh màu"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-3 h-3" aria-hidden="true" />
                           </button>
                         </>
                       ) : (
-                        <label className="w-full h-full flex flex-col items-center justify-center text-slate-400 hover:text-sky-600 hover:bg-sky-50/50 cursor-pointer transition-colors p-1 text-center">
-                          <Upload className="w-5 h-5 mb-1" />
-                          <span className="text-[10px] font-medium leading-tight">Ảnh màu</span>
+                        <label className="w-full h-full flex flex-col items-center justify-center text-ink-subtle hover:text-brand-600 hover:bg-brand-50/50 cursor-pointer transition-colors p-1 text-center">
+                          <Upload className="w-5 h-5 mb-1" aria-hidden="true" />
+                          <span className="text-[11px] font-medium leading-tight">Ảnh màu</span>
                           <input
                             type="file"
                             accept="image/png, image/jpeg, image/jpg, image/webp"
@@ -1491,8 +1497,8 @@ const ProductFormPage = () => {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-sky-400 hover:text-sky-600 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors">
-                        <Upload className="w-3 h-3" />
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-card border border-line hover:border-brand-600 hover:text-brand-700 text-ink-secondary text-xs font-semibold cursor-pointer transition-colors">
+                        <Upload className="w-3 h-3" aria-hidden="true" />
                         <span>{variant.imagePreview ? 'Đổi ảnh' : 'Tải ảnh'}</span>
                         <input
                           type="file"
@@ -1504,13 +1510,13 @@ const ProductFormPage = () => {
                       <button
                         type="button"
                         onClick={() => handleToggleVariantUrlInput(variant.localId)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                           variant.showUrlInput
-                            ? 'bg-sky-50 border-sky-300 text-sky-700'
-                            : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                            ? 'bg-brand-50 border-brand-200 text-brand-700'
+                            : 'bg-surface-card border-line text-ink-muted hover:border-line-strong hover:text-ink'
                         }`}
                       >
-                        <Link className="w-3 h-3" />
+                        <Link className="w-3 h-3" aria-hidden="true" />
                         <span>URL ảnh</span>
                       </button>
                     </div>
@@ -1521,8 +1527,8 @@ const ProductFormPage = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
                       {/* Tên màu sắc */}
                       <div className="sm:col-span-8">
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Tên màu sắc <span className="text-rose-500">*</span>
+                        <label className="block text-xs font-semibold text-ink-secondary mb-1">
+                          Tên màu sắc <span className="text-status-danger">*</span>
                         </label>
                         <input
                           type="text"
@@ -1531,19 +1537,19 @@ const ProductFormPage = () => {
                             handleVariantChange(variant.localId, 'mauSac', e.target.value)
                           }
                           placeholder="Titan Sa Mạc"
-                          className={`w-full px-3.5 py-2 bg-white border ${
+                          className={`w-full px-3.5 py-2 bg-surface-card border ${
                             rowErr.mauSac
-                              ? 'border-rose-400 focus:ring-rose-500/20'
-                              : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                          } rounded-xl text-slate-800 text-sm font-medium placeholder-slate-400 focus:outline-none focus:ring-2 transition-all`}
+                              ? 'border-status-danger focus:ring-status-danger/20'
+                              : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                          } rounded-xl text-ink text-sm font-medium placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                         />
                         {variant.maSKU && (
-                          <p className="mt-1 text-[11px] font-mono text-slate-400">
+                          <p className="mt-1 text-xs font-mono text-ink-subtle">
                             SKU: {variant.maSKU}
                           </p>
                         )}
                         {rowErr.mauSac && (
-                          <p className="mt-1 text-[11px] text-rose-500 font-medium">
+                          <p className="mt-1 text-xs text-status-danger-text font-medium">
                             {rowErr.mauSac}
                           </p>
                         )}
@@ -1551,7 +1557,7 @@ const ProductFormPage = () => {
 
                       {/* Tồn kho hiện tại (chỉ đọc) */}
                       <div className="sm:col-span-3">
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        <label className="block text-xs font-semibold text-ink-secondary mb-1">
                           Tồn kho hiện tại
                         </label>
                         <input
@@ -1559,17 +1565,17 @@ const ProductFormPage = () => {
                           value={tonKhoNum}
                           readOnly
                           tabIndex={-1}
-                          className="w-full px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-sm font-bold text-center cursor-default focus:outline-none"
+                          className="w-full px-3.5 py-2 bg-surface-subtle border border-line rounded-xl text-ink text-sm font-bold tabular-nums text-right cursor-default focus:outline-none"
                         />
                       </div>
 
                       {/* Nút Xóa */}
-                      <div className="sm:col-span-1 flex sm:flex-col items-center justify-end sm:pt-5">
+                      <div className="sm:col-span-1 flex sm:flex-col items-center justify-end sm:pt-6">
                         <button
                           type="button"
                           onClick={() => handleRemoveVariant(variant.localId)}
                           disabled={cannotDelete}
-                          className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-status-danger hover:bg-status-danger-bg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                           title={
                             variants.length <= 1
                               ? 'Phiên bản phải có ít nhất 1 màu sắc'
@@ -1577,8 +1583,9 @@ const ProductFormPage = () => {
                               ? 'Không thể xóa màu sắc đang còn tồn kho'
                               : 'Xóa màu sắc này'
                           }
+                          aria-label="Xóa màu sắc"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -1593,7 +1600,7 @@ const ProductFormPage = () => {
                             handleVariantUrlChange(variant.localId, e.target.value)
                           }
                           placeholder="https://example.com/color-image.jpg"
-                          className="w-full px-3 py-1.5 bg-white border border-slate-200 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 rounded-lg text-xs text-slate-700 placeholder-slate-400 focus:outline-none transition-all"
+                          className="w-full px-3 py-1.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 rounded-lg text-xs text-ink placeholder-ink-subtle focus:outline-none transition-colors"
                         />
                       </div>
                     )}
@@ -1605,39 +1612,40 @@ const ProductFormPage = () => {
         </div>
 
         {/* ── ROW 3: Thông số kỹ thuật động (Dynamic Specs) ── */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+        <div className="bg-surface-card border border-line rounded-2xl p-6">
           {/* Section Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4 mb-5">
             <div>
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <Layers className="w-4 h-4 text-violet-500" />
-                Thông số kỹ thuật động (Dynamic Specs)
+              <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+                <Layers className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                <span>Thông số kỹ thuật động</span>
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Phân loại thông số theo từng Nhóm (Màn hình, Hiệu năng, Pin &amp; Sạc, Camera...)
+              <p className="text-xs text-ink-muted mt-1">
+                Phân loại thông số theo từng nhóm (Màn hình, Hiệu năng, Pin &amp; Sạc, Camera...)
               </p>
             </div>
 
             <button
               type="button"
               onClick={handleAddGroup}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl text-sm font-semibold text-violet-700 transition-all duration-200 shadow-sm shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl text-xs font-semibold text-brand-700 transition-colors shrink-0 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              Thêm nhóm thông số
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Thêm nhóm thông số</span>
             </button>
           </div>
 
           {specGroups.length === 0 ? (
-            <div className="text-center py-14 border-2 border-dashed border-slate-200 rounded-2xl space-y-4">
-              <Layers className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="text-sm text-slate-500">Chưa có nhóm thông số nào được tạo.</p>
+            <div className="text-center py-12 border border-dashed border-line-strong rounded-xl space-y-3 bg-surface-subtle/50">
+              <Layers className="w-9 h-9 text-ink-subtle mx-auto" aria-hidden="true" />
+              <p className="text-sm text-ink-muted">Chưa có nhóm thông số nào được tạo.</p>
               <button
                 type="button"
                 onClick={handleAddGroup}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-sky-600 text-sm font-semibold rounded-xl border border-slate-200 transition-all duration-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-surface-card hover:bg-surface-hover text-brand-700 text-xs font-semibold rounded-xl border border-line transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Tạo nhóm thông số đầu tiên
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Tạo nhóm thông số đầu tiên</span>
               </button>
             </div>
           ) : (
@@ -1645,12 +1653,12 @@ const ProductFormPage = () => {
               {specGroups.map((group, gIdx) => (
                 <div
                   key={group.id}
-                  className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 transition-all duration-200 hover:border-slate-300 shadow-sm"
+                  className="bg-surface-subtle/75 rounded-xl p-4 sm:p-5"
                 >
                   {/* Header Nhóm */}
                   <div className="flex items-center justify-between gap-3 mb-3">
                     <div className="flex-1 flex items-center gap-2.5">
-                      <span className="w-6 h-6 rounded-lg bg-violet-100 border border-violet-200 text-violet-700 text-xs font-bold flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold tabular-nums flex items-center justify-center shrink-0">
                         {gIdx + 1}
                       </span>
                       <input
@@ -1658,33 +1666,34 @@ const ProductFormPage = () => {
                         value={group.name}
                         onChange={(e) => handleGroupChange(group.id, e.target.value)}
                         placeholder="Màn hình, Pin & Sạc, Camera..."
-                        className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-800 font-semibold text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all placeholder-slate-400"
+                        className="flex-1 min-w-0 px-3 py-1.5 bg-surface-card border border-line rounded-lg text-ink font-semibold text-sm focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors placeholder-ink-subtle"
                       />
                     </div>
 
                     <button
                       type="button"
                       onClick={() => handleRemoveGroup(group.id)}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all duration-200 shrink-0 cursor-pointer"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-subtle hover:text-status-danger hover:bg-status-danger-bg transition-colors shrink-0 cursor-pointer"
                       title="Xóa nhóm thông số này"
+                      aria-label="Xóa nhóm thông số"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
 
                   {/* Danh sách dòng thông số */}
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {group.items.map((item) => (
                       <div
                         key={item.id}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
                       >
                         <input
                           type="text"
                           value={item.name}
                           onChange={(e) => handleItemChange(group.id, item.id, 'name', e.target.value)}
                           placeholder="Kích thước, RAM..."
-                          className="sm:col-span-4 w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 text-xs placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all"
+                          className="sm:col-span-4 w-full px-3 py-2 bg-surface-card border border-line rounded-lg text-ink text-xs placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                         />
 
                         <textarea
@@ -1692,17 +1701,18 @@ const ProductFormPage = () => {
                           onChange={(e) => handleItemChange(group.id, item.id, 'value', e.target.value)}
                           placeholder="6.7 inch Super Retina XDR"
                           rows={2}
-                          className="sm:col-span-7 w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800 text-xs placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all resize-none"
+                          className="sm:col-span-7 w-full px-3 py-2 bg-surface-card border border-line rounded-lg text-ink text-xs placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors resize-none"
                         />
 
                         <div className="sm:col-span-1 flex justify-center sm:justify-end">
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(group.id, item.id)}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all duration-200 shrink-0 cursor-pointer"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-subtle hover:text-status-danger hover:bg-status-danger-bg transition-colors shrink-0 cursor-pointer"
                             title="Xóa dòng thông số này"
+                            aria-label="Xóa dòng thông số"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -1710,14 +1720,14 @@ const ProductFormPage = () => {
                   </div>
 
                   {/* Nút Thêm dòng */}
-                  <div className="mt-3 pt-3 border-t border-slate-200">
+                  <div className="mt-3 pt-3 border-t border-line">
                     <button
                       type="button"
                       onClick={() => handleAddItem(group.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 hover:text-sky-700 py-1.5 px-3 rounded-lg hover:bg-sky-50 transition-all duration-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800 py-1.5 px-3 rounded-lg hover:bg-brand-50 transition-colors cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      Thêm dòng thông số
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Thêm dòng thông số</span>
                     </button>
                   </div>
                 </div>
@@ -1729,27 +1739,27 @@ const ProductFormPage = () => {
 
       {/* ── Modal Confirmation: Unsaved Changes Guard ── */}
       {showExitConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55">
+          <div className="relative w-full max-w-md bg-surface-card rounded-2xl p-6 shadow-modal space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 shrink-0">
-                <AlertTriangle className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning-strong shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-800">Xác nhận rời khỏi trang</h3>
-                <p className="text-xs text-slate-500">Dữ liệu vừa nhập chưa được lưu</p>
+                <h3 className="font-display text-base font-bold text-ink">Xác nhận rời khỏi trang</h3>
+                <p className="text-xs text-ink-muted">Dữ liệu vừa nhập chưa được lưu</p>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm text-slate-700">
+            <div className="bg-surface-subtle/75 rounded-xl p-3.5 text-sm text-ink-secondary">
               Bạn có chắc chắn muốn rời khỏi trang không? Mọi thay đổi chưa lưu sẽ bị mất hoàn toàn.
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setShowExitConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
               >
                 Tiếp tục chỉnh sửa
               </button>
@@ -1761,7 +1771,7 @@ const ProductFormPage = () => {
                   setShowExitConfirm(false);
                   navigate('/admin/products');
                 }}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 Đồng ý thoát
               </button>

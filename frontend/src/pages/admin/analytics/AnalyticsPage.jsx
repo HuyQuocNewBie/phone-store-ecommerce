@@ -17,6 +17,7 @@ import {
   ArrowRight,
   Search,
   X,
+  Award,
 } from 'lucide-react';
 import {
   BarChart,
@@ -110,8 +111,8 @@ const ProductThumb = ({ src, alt }) => {
 
   if (!src || failed) {
     return (
-      <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-        <Smartphone className="w-4 h-4 text-slate-400" />
+      <div className="w-11 h-11 rounded-xl bg-surface-subtle flex items-center justify-center shrink-0">
+        <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
       </div>
     );
   }
@@ -121,7 +122,7 @@ const ProductThumb = ({ src, alt }) => {
       src={formatImageUrl(src)}
       alt={alt}
       onError={() => setFailed(true)}
-      className="w-11 h-11 rounded-xl object-contain bg-slate-50 border border-slate-200 p-1 shrink-0 group-hover:border-blue-300 transition-colors"
+      className="w-11 h-11 rounded-xl object-contain bg-surface-subtle p-1 shrink-0"
     />
   );
 };
@@ -148,7 +149,6 @@ const getDefaultRangeForMode = (mode) => {
       to: endStr,
     };
   }
-  // mode === 'day': Từ đầu tháng (tối thiểu 14 ngày nếu đang ở những ngày đầu tháng)
   if (now.getDate() < 7) {
     const start = new Date(now);
     start.setDate(now.getDate() - 13);
@@ -165,23 +165,23 @@ const CustomRevenueTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const item = payload[0]?.payload;
   return (
-    <div className="bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-3 shadow-lg text-xs space-y-1.5 min-w-[175px]">
-      <p className="text-slate-500 font-semibold border-b border-slate-100 pb-1">
+    <div className="bg-surface-card border border-line rounded-xl p-3 shadow-popover text-xs space-y-1.5 min-w-[184px]">
+      <p className="text-ink-muted font-semibold border-b border-line-subtle pb-1.5">
         {item?.fullLabel || `Ngày ${formatDateDisplay(item?.ngay)}`}
       </p>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600">
-          <span className="w-2 h-2 rounded-full bg-blue-600" />
+        <span className="flex items-center gap-1.5 text-ink-secondary">
+          <span className="w-2 h-2 rounded-full bg-brand-600" />
           Doanh thu
         </span>
-        <span className="text-slate-900 font-bold">{formatVND(item?.doanhThu || 0)}</span>
+        <span className="text-ink font-bold tabular-nums">{formatVND(item?.doanhThu || 0)}</span>
       </div>
       <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-slate-600">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+        <span className="flex items-center gap-1.5 text-ink-secondary">
+          <span className="w-2 h-2 rounded-full bg-status-success" />
           Đơn thành công
         </span>
-        <span className="text-emerald-700 font-semibold">
+        <span className="text-status-success-text font-semibold tabular-nums">
           {(item?.soDon || 0).toLocaleString('vi-VN')} đơn
         </span>
       </div>
@@ -359,17 +359,15 @@ const AnalyticsPage = () => {
     return [
       {
         id: 'doanh-thu-tong',
-        label: 'Doanh thu tổng',
+        label: 'Doanh thu trong kỳ',
         value: formatVND(tongDoanhThu),
         subtext:
           donHangThanhCong > 0
             ? `TB ${formatVND(avgOrder)} / đơn hoàn thành`
             : 'Tính từ các đơn hoàn thành trong kỳ',
         icon: DollarSign,
-        cardBg: 'from-blue-50/90 via-white to-white',
-        border: 'border-blue-200/80 hover:border-blue-300',
-        iconBg: 'bg-blue-100 text-blue-600',
-        badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200',
+        iconBg: 'bg-brand-50 text-brand-700',
+        badgeClass: 'bg-brand-50 text-brand-700 border border-brand-200',
         badgeText: groupBy === 'day' ? 'Theo ngày' : groupBy === 'month' ? 'Theo tháng' : 'Theo năm',
       },
       {
@@ -378,10 +376,8 @@ const AnalyticsPage = () => {
         value: `${donHangThanhCong.toLocaleString('vi-VN')} đơn`,
         subtext: `Trên tổng ${tongDonHang.toLocaleString('vi-VN')} đơn phát sinh`,
         icon: CheckCircle2,
-        cardBg: 'from-emerald-50/90 via-white to-white',
-        border: 'border-emerald-200/80 hover:border-emerald-300',
-        iconBg: 'bg-emerald-100 text-emerald-600',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        iconBg: 'bg-status-success-bg text-status-success',
+        badgeClass: 'bg-status-success-bg text-status-success-text border border-status-success-border',
         badgeText: `${successRate}% tỷ lệ`,
         onClick: () => navigate('/admin/orders'),
       },
@@ -394,13 +390,11 @@ const AnalyticsPage = () => {
             ? `Thêm ${hetHang} SP đã hết hàng (0 máy)`
             : 'Ngưỡng cảnh báo tồn kho < 5 máy',
         icon: AlertTriangle,
-        cardBg: 'from-amber-50/90 via-white to-white',
-        border: 'border-amber-200/80 hover:border-amber-300',
-        iconBg: 'bg-amber-100 text-amber-600',
+        iconBg: 'bg-status-warning-bg text-status-warning',
         badgeClass:
           sapHetHang > 0 || hetHang > 0
-            ? 'bg-amber-100 text-amber-800 border border-amber-300'
-            : 'bg-slate-100 text-slate-600 border border-slate-200',
+            ? 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+            : 'bg-surface-subtle text-ink-muted border border-line',
         badgeText: sapHetHang > 0 ? 'Cần nhập thêm' : 'Ổn định',
         onClick: () => navigate('/admin/inventory', { state: { stockFilter: 'low_stock' } }),
       },
@@ -410,10 +404,8 @@ const AnalyticsPage = () => {
         value: `${donDoiTra.toLocaleString('vi-VN')} đơn`,
         subtext: `Toàn hệ thống: ${donDoiTraHeThong.toLocaleString('vi-VN')} yêu cầu hoàn tiền`,
         icon: RotateCcw,
-        cardBg: 'from-rose-50/90 via-white to-white',
-        border: 'border-rose-200/80 hover:border-rose-300',
-        iconBg: 'bg-rose-100 text-rose-600',
-        badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+        iconBg: 'bg-status-danger-bg text-status-danger',
+        badgeClass: 'bg-status-danger-bg text-status-danger-text border border-status-danger-border',
         badgeText: 'Trong kỳ lọc',
         onClick: () => navigate('/admin/returns'),
       },
@@ -435,10 +427,17 @@ const AnalyticsPage = () => {
   const totalTop5Revenue = topProducts.reduce((sum, p) => sum + (Number(p.TongDoanhThu) || 0), 0);
 
   const rankStyle = (index) => {
-    if (index === 0) return 'bg-amber-100 text-amber-700 ring-1 ring-amber-300';
-    if (index === 1) return 'bg-slate-200 text-slate-700 ring-1 ring-slate-300';
-    if (index === 2) return 'bg-orange-100 text-orange-700 ring-1 ring-orange-300';
-    return 'bg-slate-100 text-slate-500';
+    if (index === 0) return 'bg-status-warning-bg text-status-warning-text border border-status-warning-border';
+    if (index === 1) return 'bg-surface-subtle text-ink-secondary border border-line-strong';
+    if (index === 2) return 'bg-accent-50 text-accent-700 border border-accent-200';
+    return 'bg-surface-subtle text-ink-muted';
+  };
+
+  const rankBarColor = (index) => {
+    if (index === 0) return '#D97706';
+    if (index === 1) return '#475569';
+    if (index === 2) return '#EA580C';
+    return '#2563EB';
   };
 
   // Filtered Orders for table
@@ -484,21 +483,21 @@ const AnalyticsPage = () => {
 
   const chartTitle =
     groupBy === 'month'
-      ? 'Biểu đồ Doanh thu theo Tháng'
+      ? 'Biểu đồ doanh thu theo tháng'
       : groupBy === 'year'
-      ? 'Biểu đồ Doanh thu theo Năm'
-      : 'Biểu đồ Doanh thu theo Ngày';
+      ? 'Biểu đồ doanh thu theo năm'
+      : 'Biểu đồ doanh thu theo ngày';
 
   return (
-    <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Thống kê &amp; Báo cáo Doanh thu
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight">
+            Thống kê &amp; Báo cáo doanh thu
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Phân tích hiệu suất kinh doanh theo Ngày / Tháng / Năm, Top 5 sản phẩm bán chạy &amp; xuất Excel
+          <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+            Phân tích hiệu suất kinh doanh theo Ngày / Tháng / Năm, Top 5 sản phẩm bán chạy và xuất Excel
           </p>
         </div>
 
@@ -507,9 +506,9 @@ const AnalyticsPage = () => {
             type="button"
             onClick={() => fetchRevenueData(fromDate, toDate, groupBy)}
             disabled={fetching}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 text-xs font-semibold transition-all shadow-2xs disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card border border-line text-ink-secondary hover:text-ink hover:border-line-strong hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${fetching ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${fetching ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
             <span>Làm mới</span>
           </button>
 
@@ -517,10 +516,10 @@ const AnalyticsPage = () => {
             type="button"
             disabled={!isExcelEnabled || exportLoading}
             onClick={handleExportExcel}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold shadow-sm transition-all ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
               isExcelEnabled
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/20 active:scale-95 cursor-pointer'
-                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                ? 'bg-status-success hover:bg-status-success-strong text-white cursor-pointer'
+                : 'bg-surface-subtle text-ink-subtle border border-line cursor-not-allowed'
             }`}
             title={
               !isExcelEnabled
@@ -529,30 +528,27 @@ const AnalyticsPage = () => {
             }
           >
             {exportLoading ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
             )}
             <span>Xuất Excel</span>
           </button>
         </div>
       </div>
 
-      {/* ── Unified Filter Bar: Mode (Ngày/Tháng/Năm) + Presets + Custom Date Range ── */}
+      {/* ── Unified Filter Bar ── */}
       <form
         onSubmit={handleFilterSubmit}
-        className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
+        className="bg-surface-card border border-line rounded-2xl p-4 sm:p-5 space-y-4"
       >
-        {/* Top Row: Segmented Mode Switcher + Quick Presets */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-line-subtle">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Chu kỳ gộp:
-            </span>
+            <span className="text-xs font-semibold text-ink-muted">Chu kỳ gộp:</span>
             <div
               role="tablist"
               aria-label="Lọc thống kê theo Ngày, Tháng, Năm"
-              className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80"
+              className="inline-flex items-center p-1 rounded-xl bg-surface-subtle"
             >
               {GROUP_MODES.map((m) => {
                 const active = groupBy === m.id;
@@ -563,10 +559,10 @@ const AnalyticsPage = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleGroupModeChange(m.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-white text-blue-600 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-surface-card text-brand-700'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {m.label}
@@ -576,9 +572,8 @@ const AnalyticsPage = () => {
             </div>
           </div>
 
-          {/* Quick Range Presets */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-slate-400 mr-1">Nhanh:</span>
+            <span className="text-xs font-medium text-ink-subtle mr-1">Nhanh:</span>
             {[
               { key: '7d', label: '7 ngày qua' },
               { key: '30d', label: '30 ngày qua' },
@@ -590,7 +585,7 @@ const AnalyticsPage = () => {
                 key={preset.key}
                 type="button"
                 onClick={() => applyPreset(preset.key)}
-                className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200/80 hover:border-blue-200 text-xs font-medium transition-colors cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-surface-subtle hover:bg-brand-50 text-ink-secondary hover:text-brand-700 text-xs font-medium transition-colors cursor-pointer"
               >
                 {preset.label}
               </button>
@@ -598,15 +593,14 @@ const AnalyticsPage = () => {
           </div>
         </div>
 
-        {/* Bottom Row: From / To Date Pickers & Apply */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
           <div className="sm:col-span-5">
-            <label className="text-xs font-semibold text-slate-600 mb-1.5 flex items-center justify-between">
+            <label className="text-xs font-semibold text-ink-secondary mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <Calendar className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                 Từ ngày
               </span>
-              <span className="text-[11px] text-slate-400 font-normal">
+              <span className="text-[11px] text-ink-subtle font-normal tabular-nums">
                 {formatDateDisplay(fromDate)}
               </span>
             </label>
@@ -614,17 +608,17 @@ const AnalyticsPage = () => {
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full h-[42px] bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-700 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 font-medium"
+              className="w-full h-[42px] bg-surface-card border border-line rounded-xl px-3.5 py-2 text-ink text-sm focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 font-medium tabular-nums"
             />
           </div>
 
           <div className="sm:col-span-5">
-            <label className="text-xs font-semibold text-slate-600 mb-1.5 flex items-center justify-between">
+            <label className="text-xs font-semibold text-ink-secondary mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <Calendar className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                 Đến ngày
               </span>
-              <span className="text-[11px] text-slate-400 font-normal">
+              <span className="text-[11px] text-ink-subtle font-normal tabular-nums">
                 {formatDateDisplay(toDate)}
               </span>
             </label>
@@ -632,7 +626,7 @@ const AnalyticsPage = () => {
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full h-[42px] bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-slate-700 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 font-medium"
+              className="w-full h-[42px] bg-surface-card border border-line rounded-xl px-3.5 py-2 text-ink text-sm focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 font-medium tabular-nums"
             />
           </div>
 
@@ -640,12 +634,12 @@ const AnalyticsPage = () => {
             <button
               type="submit"
               disabled={fetching}
-              className="w-full h-[42px] flex items-center justify-center gap-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm shadow-blue-600/20 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+              className="w-full h-[42px] flex items-center justify-center gap-2 px-4 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition-colors disabled:opacity-60 cursor-pointer"
             >
               {fetching ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <BarChart3 className="w-3.5 h-3.5" />
+                <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
               )}
               <span>Áp dụng</span>
             </button>
@@ -655,8 +649,8 @@ const AnalyticsPage = () => {
 
       {/* ── Error Banner ── */}
       {errorBanner && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-600 text-sm font-medium flex items-center gap-3 shadow-sm">
-          <AlertCircle className="w-5 h-5 shrink-0" />
+        <div className="p-4 bg-status-danger-bg border border-status-danger-border rounded-2xl text-status-danger-text text-sm font-medium flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
           <span>{errorBanner}</span>
         </div>
       )}
@@ -667,14 +661,14 @@ const AnalyticsPage = () => {
           ? Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm animate-pulse"
+                className="bg-surface-card border border-line rounded-2xl p-5 space-y-4 animate-pulse"
               >
                 <div className="flex items-start justify-between">
-                  <div className="w-11 h-11 rounded-xl bg-slate-200" />
-                  <div className="w-20 h-5 rounded-full bg-slate-200" />
+                  <div className="w-10 h-10 rounded-xl bg-surface-hover" />
+                  <div className="w-20 h-5 rounded-full bg-surface-hover" />
                 </div>
-                <div className="h-7 w-2/3 rounded-lg bg-slate-200" />
-                <div className="h-3.5 w-3/4 rounded-lg bg-slate-200" />
+                <div className="h-7 w-2/3 rounded-lg bg-surface-hover" />
+                <div className="h-3.5 w-3/4 rounded-lg bg-surface-hover" />
               </div>
             ))
           : statCards.map((card) => {
@@ -684,36 +678,37 @@ const AnalyticsPage = () => {
                   key={card.id}
                   type={card.onClick ? 'button' : undefined}
                   onClick={card.onClick}
-                  className={`text-left relative overflow-hidden bg-gradient-to-br ${card.cardBg}
-                              border ${card.border} rounded-2xl p-5 shadow-sm
-                              transition-all duration-200 ${
-                                card.onClick ? 'hover:-translate-y-0.5 hover:shadow-md cursor-pointer group' : ''
-                              }`}
+                  className={`text-left bg-surface-card border border-line rounded-2xl p-5 transition-colors flex flex-col justify-between ${
+                    card.onClick ? 'hover:border-brand-300 cursor-pointer group' : ''
+                  }`}
                 >
-                  <div className="flex items-start justify-between mb-3.5">
-                    <div className={`p-2.5 rounded-xl ${card.iconBg}`}>
-                      <card.icon className="w-5 h-5" />
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-3.5">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}>
+                        <card.icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <span
+                        className={`inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap ${card.badgeClass}`}
+                      >
+                        {card.badgeText}
+                      </span>
                     </div>
-                    <span
-                      className={`inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${card.badgeClass}`}
-                    >
-                      {card.badgeText}
-                    </span>
+
+                    <p className="text-xs font-semibold text-ink-muted">{card.label}</p>
+                    <p className="font-display text-2xl font-extrabold text-ink leading-tight tracking-tight mt-1 tabular-nums truncate">
+                      {card.value}
+                    </p>
                   </div>
 
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    {card.label}
-                  </p>
-                  <p className="text-2xl font-extrabold text-slate-900 leading-tight tracking-tight mt-1 truncate">
-                    {card.value}
-                  </p>
-
-                  <div className="flex items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-slate-100">
-                    <p className="text-[11px] text-slate-500 font-medium truncate">
+                  <div className="flex items-center justify-between gap-2 mt-3.5 pt-3 border-t border-line-subtle">
+                    <p className="text-xs text-ink-muted font-medium truncate">
                       {card.subtext}
                     </p>
                     {card.onClick && (
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-ink-subtle group-hover:text-brand-700 group-hover:translate-x-0.5 transition-all shrink-0"
+                      />
                     )}
                   </div>
                 </Wrapper>
@@ -722,32 +717,31 @@ const AnalyticsPage = () => {
       </div>
 
       {/* ── Revenue Chart Section ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div className="bg-surface-card border border-line rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-blue-600" />
+              <h3 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-brand-700" aria-hidden="true" />
                 {chartTitle}
               </h3>
-              {fetching && <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />}
+              {fetching && <RefreshCw className="w-3.5 h-3.5 text-brand-600 animate-spin" aria-hidden="true" />}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               Từ {formatDateDisplay(fromDate)} đến {formatDateDisplay(toDate)} ({chartList.length}{' '}
               {groupBy === 'day' ? 'ngày' : groupBy === 'month' ? 'tháng' : 'năm'})
             </p>
           </div>
 
-          {/* Chart Style Switcher (Cột / Đường) */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+            <div className="inline-flex items-center p-1 rounded-xl bg-surface-subtle">
               <button
                 type="button"
                 onClick={() => setChartStyle('bar')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   chartStyle === 'bar'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-surface-card text-ink'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Cột
@@ -755,10 +749,10 @@ const AnalyticsPage = () => {
               <button
                 type="button"
                 onClick={() => setChartStyle('area')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   chartStyle === 'area'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
+                    ? 'bg-surface-card text-ink'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Đường
@@ -768,24 +762,24 @@ const AnalyticsPage = () => {
         </div>
 
         {/* Chart Summary Strip */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-          <div className="text-slate-600">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 rounded-xl bg-surface-subtle/75 text-xs tabular-nums">
+          <div className="text-ink-secondary">
             Doanh thu trong kỳ:{' '}
-            <strong className="text-slate-900">{formatVND(summary.tongDoanhThu || 0)}</strong>
+            <strong className="text-ink font-bold">{formatVND(summary.tongDoanhThu || 0)}</strong>
           </div>
-          <span className="text-slate-300 hidden sm:inline">|</span>
-          <div className="text-slate-600">
+          <span className="text-line-strong hidden sm:inline" aria-hidden="true">|</span>
+          <div className="text-ink-secondary">
             Đơn thành công:{' '}
-            <strong className="text-emerald-600">
+            <strong className="text-status-success-text font-bold">
               {(summary.donHangThanhCong || 0).toLocaleString('vi-VN')} đơn
             </strong>
           </div>
           {peakPoint && (Number(peakPoint.doanhThu) || 0) > 0 && (
             <>
-              <span className="text-slate-300 hidden sm:inline">|</span>
-              <div className="text-slate-600">
+              <span className="text-line-strong hidden sm:inline" aria-hidden="true">|</span>
+              <div className="text-ink-secondary">
                 Cao điểm:{' '}
-                <strong className="text-blue-600">
+                <strong className="text-brand-700 font-bold">
                   {peakPoint.fullLabel || peakPoint.label} ({formatVND(peakPoint.doanhThu)})
                 </strong>
               </div>
@@ -794,11 +788,11 @@ const AnalyticsPage = () => {
         </div>
 
         {initialLoading ? (
-          <div className="h-72 rounded-xl bg-slate-100 animate-pulse" />
+          <div className="h-72 rounded-xl bg-surface-hover animate-pulse" />
         ) : chartList.length === 0 ? (
-          <div className="h-72 flex flex-col items-center justify-center text-slate-400 gap-2">
-            <BarChart3 className="w-10 h-10 opacity-30" />
-            <p className="text-sm">Chưa có dữ liệu thống kê doanh thu trong khoảng đã chọn</p>
+          <div className="h-72 flex flex-col items-center justify-center text-ink-subtle gap-2">
+            <BarChart3 className="w-10 h-10 opacity-30" aria-hidden="true" />
+            <p className="text-sm font-medium">Chưa có dữ liệu thống kê doanh thu trong khoảng đã chọn</p>
           </div>
         ) : (
           <div className="w-full h-72 pt-2">
@@ -806,26 +800,22 @@ const AnalyticsPage = () => {
               {chartStyle === 'area' ? (
                 <AreaChart data={chartList} margin={{ top: 10, right: 12, left: 0, bottom: 8 }}>
                   <defs>
-                    <linearGradient id="anaAreaStroke" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#2563eb" />
-                      <stop offset="100%" stopColor="#0284c7" />
-                    </linearGradient>
                     <linearGradient id="anaAreaFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.01} />
+                      <stop offset="0%" stopColor="#2563EB" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#2563EB" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     dy={6}
                   />
                   <YAxis
                     tickFormatter={(val) => formatShortVND(val)}
-                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     domain={[0, Math.ceil(maxChartRevenue * 1.15)]}
@@ -833,38 +823,32 @@ const AnalyticsPage = () => {
                   />
                   <Tooltip
                     content={<CustomRevenueTooltip />}
-                    cursor={{ stroke: '#cbd5e1', strokeWidth: 1, strokeDasharray: '4 4' }}
+                    cursor={{ stroke: '#CBD5E1', strokeWidth: 1, strokeDasharray: '4 4' }}
                   />
                   <Area
                     type="monotone"
                     dataKey="doanhThu"
-                    stroke="url(#anaAreaStroke)"
+                    stroke="#2563EB"
                     strokeWidth={2.5}
                     fill="url(#anaAreaFill)"
-                    dot={{ fill: '#2563eb', r: 3.5, strokeWidth: 2, stroke: '#ffffff' }}
-                    activeDot={{ r: 6, fill: '#2563eb', strokeWidth: 2.5, stroke: '#dbeafe' }}
+                    dot={{ fill: '#2563EB', r: 3.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                    activeDot={{ r: 5.5, fill: '#1D4ED8', strokeWidth: 2, stroke: '#DBEAFE' }}
                     animationDuration={350}
                   />
                 </AreaChart>
               ) : (
                 <BarChart data={chartList} margin={{ top: 10, right: 12, left: 0, bottom: 8 }}>
-                  <defs>
-                    <linearGradient id="anaBarGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.95} />
-                      <stop offset="100%" stopColor="#38bdf8" stopOpacity={0.8} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     dy={6}
                   />
                   <YAxis
                     tickFormatter={(val) => formatShortVND(val)}
-                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     domain={[0, Math.ceil(maxChartRevenue * 1.15)]}
@@ -876,7 +860,7 @@ const AnalyticsPage = () => {
                   />
                   <Bar
                     dataKey="doanhThu"
-                    fill="url(#anaBarGradient)"
+                    fill="#2563EB"
                     radius={[6, 6, 0, 0]}
                     maxBarSize={38}
                     animationDuration={350}
@@ -889,23 +873,21 @@ const AnalyticsPage = () => {
       </div>
 
       {/* ── Top 5 Sản phẩm bán chạy nhất trong kỳ ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-100 text-amber-600 text-xs">
-                🏆
-              </span>
-              Top 5 Sản phẩm bán chạy nhất
+            <h3 className="font-display text-base font-bold text-ink flex items-center gap-2">
+              <Award className="w-4 h-4 text-status-warning" aria-hidden="true" />
+              Top 5 sản phẩm bán chạy nhất
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               Tính trên các đơn hoàn thành từ {formatDateDisplay(fromDate)} đến{' '}
               {formatDateDisplay(toDate)}
             </p>
           </div>
           {topProducts.length > 0 && (
-            <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
-              Tổng DT Top 5: <strong className="text-slate-800">{formatVND(totalTop5Revenue)}</strong>
+            <span className="text-xs font-medium text-ink-secondary bg-surface-subtle px-3 py-1.5 rounded-lg self-start sm:self-auto tabular-nums">
+              Tổng DT Top 5: <strong className="text-ink font-bold">{formatVND(totalTop5Revenue)}</strong>
             </span>
           )}
         </div>
@@ -914,36 +896,36 @@ const AnalyticsPage = () => {
           <div className="p-5 space-y-3 animate-pulse">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="flex items-center gap-4">
-                <div className="w-7 h-7 rounded-full bg-slate-200 shrink-0" />
-                <div className="w-11 h-11 rounded-xl bg-slate-200 shrink-0" />
-                <div className="flex-1 h-4 bg-slate-200 rounded" />
-                <div className="w-24 h-4 bg-slate-200 rounded" />
+                <div className="w-7 h-7 rounded-full bg-surface-hover shrink-0" />
+                <div className="w-11 h-11 rounded-xl bg-surface-hover shrink-0" />
+                <div className="flex-1 h-4 bg-surface-hover rounded" />
+                <div className="w-24 h-4 bg-surface-hover rounded" />
               </div>
             ))}
           </div>
         ) : topProducts.length === 0 ? (
-          <div className="py-12 px-4 flex flex-col items-center justify-center text-slate-400 gap-2 text-center">
-            <Package className="w-9 h-9 opacity-35" />
-            <p className="text-sm font-medium text-slate-500">
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-ink-subtle gap-2 text-center">
+            <Package className="w-9 h-9 opacity-35" aria-hidden="true" />
+            <p className="text-sm font-semibold text-ink-secondary">
               Chưa có sản phẩm bán thành công trong khoảng thời gian này
             </p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-ink-muted">
               Thử mở rộng bộ lọc sang Năm nay hoặc 5 năm qua để xem thêm dữ liệu lịch sử
             </p>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto">
-            <table className="w-full text-left text-slate-700 min-w-[680px]">
-              <thead className="bg-slate-50/90 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+          <div className="w-full overflow-x-auto lg:overflow-x-visible">
+            <table className="w-full text-left text-ink-secondary">
+              <thead className="bg-surface-subtle/70 text-[11px] font-semibold text-ink-muted uppercase tracking-wider border-b border-line">
                 <tr>
                   <th className="px-5 py-3 w-14 text-center">#</th>
                   <th className="px-4 py-3">Sản phẩm</th>
-                  <th className="px-4 py-3 text-center w-28">Tồn kho</th>
-                  <th className="px-4 py-3 w-48">Số lượng đã bán</th>
+                  <th className="px-4 py-3 text-right w-32">Tồn kho</th>
+                  <th className="px-4 py-3 w-52">Số lượng đã bán</th>
                   <th className="px-5 py-3 text-right w-48">Tổng doanh thu</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-line-subtle text-sm">
                 {topProducts.map((product, index) => {
                   const maxSold = Math.max(Number(topProducts[0]?.SoLuongDaBan) || 1, 1);
                   const soldQty = Number(product.SoLuongDaBan) || 0;
@@ -956,11 +938,11 @@ const AnalyticsPage = () => {
                   return (
                     <tr
                       key={product.MaSanPham}
-                      className="hover:bg-slate-50/80 transition-colors group"
+                      className="hover:bg-surface-subtle/50 transition-colors group"
                     >
                       <td className="px-5 py-3.5 text-center">
                         <span
-                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold ${rankStyle(
+                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold tabular-nums ${rankStyle(
                             index
                           )}`}
                         >
@@ -971,63 +953,56 @@ const AnalyticsPage = () => {
                         <div className="flex items-center gap-3 min-w-0">
                           <ProductThumb src={product.Anh} alt={product.TenSanPham} />
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-800 group-hover:text-blue-700 transition-colors truncate">
+                            <p className="font-semibold text-ink group-hover:text-brand-700 transition-colors truncate">
                               {product.TenSanPham}
                             </p>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                            <div className="flex items-center gap-2 text-xs text-ink-muted mt-0.5 tabular-nums">
                               {product.TenNhaSanXuat && (
-                                <span className="font-medium text-slate-500">
+                                <span className="font-medium text-ink-secondary">
                                   {product.TenNhaSanXuat}
                                 </span>
                               )}
-                              {product.TenNhaSanXuat && <span>•</span>}
+                              {product.TenNhaSanXuat && <span aria-hidden="true">·</span>}
                               <span>Đơn giá: {formatVND(product.Gia)}</span>
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-4 py-3.5 text-right tabular-nums">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             (product.TonKho || 0) <= 0
-                              ? 'bg-rose-50 text-rose-600'
+                              ? 'bg-status-danger-bg text-status-danger-text border border-status-danger-border'
                               : (product.TonKho || 0) < 5
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+                              : 'bg-surface-subtle text-ink-secondary'
                           }`}
                         >
                           {(product.TonKho ?? 0).toLocaleString('vi-VN')} máy
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
-                        <div className="flex items-center justify-between text-xs mb-1.5">
-                          <span className="font-bold text-slate-800 text-sm">
+                        <div className="flex items-center justify-between text-xs mb-1.5 tabular-nums">
+                          <span className="font-bold text-ink text-sm">
                             {soldQty.toLocaleString('vi-VN')}
                           </span>
-                          <span className="text-[11px] text-slate-400">máy đã bán</span>
+                          <span className="text-[11px] text-ink-muted">máy đã bán</span>
                         </div>
-                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-1.5 bg-surface-subtle rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-500"
                             style={{
                               width: `${barPct}%`,
-                              background:
-                                index === 0
-                                  ? 'linear-gradient(90deg, #f59e0b, #fbbf24)'
-                                  : index === 1
-                                  ? 'linear-gradient(90deg, #64748b, #94a3b8)'
-                                  : index === 2
-                                  ? 'linear-gradient(90deg, #ea580c, #f97316)'
-                                  : 'linear-gradient(90deg, #2563eb, #60a5fa)',
+                              backgroundColor: rankBarColor(index),
                             }}
                           />
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <p className="font-extrabold text-emerald-600 text-sm sm:text-base">
+                      <td className="px-5 py-3.5 text-right tabular-nums">
+                        <p className="font-display font-bold text-status-success-text text-sm sm:text-base">
                           {formatVND(totalRev)}
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                        <p className="text-[11px] text-ink-muted mt-0.5">
                           Chiếm {revShare}% Top 5
                         </p>
                       </td>
@@ -1041,11 +1016,11 @@ const AnalyticsPage = () => {
       </div>
 
       {/* ── Orders List Table ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-surface-card border border-line rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-line-subtle flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4 text-blue-600" />
-            <h3 className="text-base font-bold text-slate-900">
+            <ShoppingCart className="w-4 h-4 text-brand-700" aria-hidden="true" />
+            <h3 className="font-display text-base font-bold text-ink tabular-nums">
               Danh sách đơn hàng phát sinh ({filteredOrders.length}
               {filteredOrders.length !== ordersList.length ? ` / ${ordersList.length}` : ''} đơn)
             </h3>
@@ -1063,10 +1038,10 @@ const AnalyticsPage = () => {
                   key={st.id}
                   type="button"
                   onClick={() => setOrderStatusFilter(st.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                     orderStatusFilter === st.id
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-brand-700 text-white border-brand-700'
+                      : 'bg-surface-card text-ink-secondary border-line hover:bg-surface-subtle'
                   }`}
                 >
                   {st.label}
@@ -1075,31 +1050,31 @@ const AnalyticsPage = () => {
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 type="text"
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
                 placeholder="Tìm mã đơn, khách..."
-                className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                className="w-full pl-8 pr-7 py-1.5 bg-surface-subtle/60 border border-line rounded-xl text-xs text-ink placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
               />
               {orderSearch && (
                 <button
                   type="button"
                   onClick={() => setOrderSearch('')}
                   aria-label="Xóa tìm kiếm đơn"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        <div className="w-full overflow-x-auto">
-          <table className="w-full text-left text-slate-700 min-w-[660px]">
-            <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+        <div className="w-full overflow-x-auto lg:overflow-x-visible">
+          <table className="w-full text-left text-ink-secondary">
+            <thead className="bg-surface-subtle/70 text-[11px] font-semibold text-ink-muted uppercase tracking-wider border-b border-line">
               <tr>
                 <th className="px-6 py-3.5 w-36">Mã đơn</th>
                 <th className="px-6 py-3.5 w-40">Ngày mua</th>
@@ -1108,20 +1083,20 @@ const AnalyticsPage = () => {
                 <th className="px-6 py-3.5 text-right w-44">Tổng tiền</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-line-subtle text-sm">
               {initialLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded w-36" /></td>
-                    <td className="px-6 py-4 text-center"><div className="h-6 bg-slate-200 rounded-full w-24 mx-auto" /></td>
-                    <td className="px-6 py-4 text-right"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-surface-hover rounded w-24" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-surface-hover rounded w-24" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-surface-hover rounded w-36" /></td>
+                    <td className="px-6 py-4 text-center"><div className="h-6 bg-surface-hover rounded-full w-24 mx-auto" /></td>
+                    <td className="px-6 py-4 text-right"><div className="h-4 bg-surface-hover rounded w-24 ml-auto" /></td>
                   </tr>
                 ))
               ) : filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-10 text-center text-slate-400">
+                  <td colSpan={5} className="px-6 py-10 text-center text-ink-muted">
                     {ordersList.length === 0
                       ? 'Chưa có đơn hàng nào trong khoảng thời gian này'
                       : 'Không có đơn hàng nào khớp bộ lọc trạng thái / từ khóa'}
@@ -1131,33 +1106,33 @@ const AnalyticsPage = () => {
                 filteredOrders.map((order) => {
                   const canonical = normalizeOrderStatus(order.TrangThaiDonHang);
                   return (
-                    <tr key={order.MaDonHang} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-6 py-3.5 font-bold text-blue-600 font-mono tracking-wider text-xs sm:text-sm">
+                    <tr key={order.MaDonHang} className="hover:bg-surface-subtle/50 transition-colors">
+                      <td className="px-6 py-3.5 font-bold text-brand-700 font-mono tracking-wider text-xs sm:text-sm tabular-nums">
                         {order.CodeDonHang || formatOrderCode(order.MaDonHang, order.NgayMuaHang)}
                       </td>
-                      <td className="px-6 py-3.5 text-xs text-slate-500 font-medium">
+                      <td className="px-6 py-3.5 text-xs text-ink-muted font-medium tabular-nums">
                         {formatDateDisplay(order.NgayMuaHang)}
                       </td>
-                      <td className="px-6 py-3.5 font-medium text-slate-800">
+                      <td className="px-6 py-3.5 font-medium text-ink">
                         {order.KhachHang || 'Khách hàng'}
                       </td>
                       <td className="px-6 py-3.5 text-center text-xs font-semibold">
                         <span
                           className={`inline-block px-2.5 py-1 rounded-full border ${
                             canonical === ORDER_STATUS.DA_GIAO
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              ? 'bg-status-success-bg text-status-success-text border-status-success-border'
                               : canonical === ORDER_STATUS.DA_HUY
-                              ? 'bg-rose-50 text-rose-600 border-rose-200'
+                              ? 'bg-status-danger-bg text-status-danger-text border-status-danger-border'
                               : canonical === ORDER_STATUS.YEU_CAU_DOI_TRA ||
                                 canonical === ORDER_STATUS.DA_HOAN_TIEN
-                              ? 'bg-orange-50 text-orange-700 border-orange-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                              ? 'bg-accent-50 text-accent-700 border-accent-200'
+                              : 'bg-status-warning-bg text-status-warning-text border-status-warning-border'
                           }`}
                         >
                           {getOrderStatusDisplayLabel(order.TrangThaiDonHang)}
                         </span>
                       </td>
-                      <td className="px-6 py-3.5 text-right font-bold text-slate-900">
+                      <td className="px-6 py-3.5 text-right font-bold text-ink tabular-nums">
                         {formatVND(order.TongTien)}
                       </td>
                     </tr>

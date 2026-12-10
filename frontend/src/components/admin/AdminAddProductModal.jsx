@@ -5,7 +5,7 @@ import api from '../../services/api';
 
 /**
  * AdminAddProductModal Component
- * Modal thêm sản phẩm mới dành cho Admin - Light Theme + Dynamic Tag/Chip Multi-Input
+ * Modal thêm sản phẩm mới dành cho Admin — đồng bộ SmartZone Design System.
  * Đảm bảo key upload file là 'Anh', khớp 100% với Multer middleware Backend: upload.single('Anh')
  */
 const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
@@ -165,36 +165,42 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-hidden max-h-[90vh] flex flex-col">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 overflow-y-auto animate-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="relative w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line shrink-0">
           <div>
-            <h3 className="text-lg font-bold text-slate-800">Thêm Sản Phẩm Mới</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Điền thông tin và tải lên ảnh sản phẩm</p>
+            <h3 className="font-display text-lg font-bold text-ink">Thêm sản phẩm mới</h3>
+            <p className="text-xs text-ink-muted mt-0.5">Điền thông tin cơ bản và tải lên ảnh sản phẩm</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             disabled={loading}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Đóng"
+            className="p-2 text-ink-subtle hover:text-ink rounded-lg hover:bg-surface-subtle transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Error Alert */}
         {errorMsg && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm shrink-0">
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text text-sm shrink-0">
             {errorMsg}
           </div>
         )}
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4 overflow-y-auto pr-1">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto custom-scrollbar">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Tên sản phẩm <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Tên sản phẩm <span className="text-status-danger">*</span>
               </label>
               <input
                 type="text"
@@ -203,13 +209,13 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                 onChange={handleChange}
                 placeholder="Ví dụ: iPhone 15 Pro Max"
                 required
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all"
+                className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Giá niêm yết (VNĐ) <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Giá niêm yết (VNĐ) <span className="text-status-danger">*</span>
               </label>
               <input
                 type="number"
@@ -219,13 +225,13 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                 placeholder="Ví dụ: 29990000"
                 min="1000"
                 required
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all"
+                className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink tabular-nums placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
               Số lượng tồn kho
             </label>
             <input
@@ -234,7 +240,7 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
               value={formData.TonKho}
               onChange={handleChange}
               min="0"
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all"
+              className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink tabular-nums placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
             />
           </div>
 
@@ -243,18 +249,18 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
             {/* Dung lượng Tag/Chip Input */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-ink-secondary">
                   Dung lượng
                 </label>
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-[11px] text-ink-subtle font-medium tabular-nums">
                   {dungLuongList.filter(Boolean).length} lựa chọn
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-xl min-h-[46px]">
+              <div className="flex flex-wrap items-center gap-2 p-2 bg-surface-subtle rounded-xl min-h-[46px]">
                 {dungLuongList.map((item, idx) => (
                   <div
                     key={idx}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg shadow-sm text-xs font-semibold text-slate-800 transition-all focus-within:ring-2 focus-within:ring-sky-500/20 focus-within:border-sky-500"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface-card border border-line rounded-lg text-xs font-semibold text-ink transition-colors focus-within:ring-2 focus-within:ring-brand-600/15 focus-within:border-brand-600"
                   >
                     <input
                       type="text"
@@ -271,25 +277,25 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                         }
                       }}
                       placeholder="128GB"
-                      className="w-16 bg-transparent border-none outline-none text-slate-800 font-semibold text-xs focus:ring-0 p-0 placeholder-slate-400"
+                      className="w-16 bg-transparent border-none outline-none text-ink font-semibold text-xs focus:ring-0 p-0 placeholder-ink-subtle"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveDungLuong(idx)}
-                      className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 p-0.5 rounded transition-colors cursor-pointer"
+                      className="text-ink-subtle hover:text-status-danger hover:bg-status-danger-bg p-0.5 rounded transition-colors cursor-pointer"
                       title="Xóa"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 ))}
                 <button
                   type="button"
                   onClick={handleAddDungLuong}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-600 hover:text-sky-700 border border-sky-200 rounded-lg text-xs font-semibold transition-all shadow-sm cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>+ Thêm dung lượng</span>
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Thêm dung lượng</span>
                 </button>
               </div>
             </div>
@@ -297,18 +303,18 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
             {/* Màu sắc Tag/Chip Input */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-ink-secondary">
                   Màu sắc
                 </label>
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-[11px] text-ink-subtle font-medium tabular-nums">
                   {mauSacList.filter(Boolean).length} lựa chọn
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-xl min-h-[46px]">
+              <div className="flex flex-wrap items-center gap-2 p-2 bg-surface-subtle rounded-xl min-h-[46px]">
                 {mauSacList.map((item, idx) => (
                   <div
                     key={idx}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg shadow-sm text-xs font-semibold text-slate-800 transition-all focus-within:ring-2 focus-within:ring-sky-500/20 focus-within:border-sky-500"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface-card border border-line rounded-lg text-xs font-semibold text-ink transition-colors focus-within:ring-2 focus-within:ring-brand-600/15 focus-within:border-brand-600"
                   >
                     <input
                       type="text"
@@ -325,25 +331,25 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                         }
                       }}
                       placeholder="Titan Tự Nhiên"
-                      className="w-20 bg-transparent border-none outline-none text-slate-800 font-semibold text-xs focus:ring-0 p-0 placeholder-slate-400"
+                      className="w-20 bg-transparent border-none outline-none text-ink font-semibold text-xs focus:ring-0 p-0 placeholder-ink-subtle"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveMauSac(idx)}
-                      className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 p-0.5 rounded transition-colors cursor-pointer"
+                      className="text-ink-subtle hover:text-status-danger hover:bg-status-danger-bg p-0.5 rounded transition-colors cursor-pointer"
                       title="Xóa"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 ))}
                 <button
                   type="button"
                   onClick={handleAddMauSac}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-600 hover:text-sky-700 border border-sky-200 rounded-lg text-xs font-semibold transition-all shadow-sm cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>+ Thêm màu sắc</span>
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Thêm màu sắc</span>
                 </button>
               </div>
             </div>
@@ -351,22 +357,21 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
 
           {/* Upload hình ảnh (Key: 'Anh') */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Hình ảnh sản phẩm <span className="text-rose-500">*</span>{' '}
-              <span className="text-xs text-sky-600 font-normal">(FormData field: 'Anh')</span>
+            <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+              Hình ảnh sản phẩm <span className="text-status-danger">*</span>
             </label>
 
             {!imagePreview ? (
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-xl p-6 text-center cursor-pointer transition-colors bg-slate-50 hover:bg-sky-50/20"
+                className="border-2 border-dashed border-line-strong hover:border-brand-500 rounded-xl p-6 text-center cursor-pointer transition-colors bg-surface-subtle/60 hover:bg-brand-50/40"
               >
-                <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <p className="text-xs text-slate-600 font-medium">Bấm để chọn file ảnh hoặc kéo thả vào đây</p>
-                <p className="text-[11px] text-slate-400 mt-1">PNG, JPG, WEBP lên đến 10MB</p>
+                <Upload className="w-7 h-7 text-ink-subtle mx-auto mb-2" aria-hidden="true" />
+                <p className="text-xs text-ink-secondary font-medium">Bấm để chọn ảnh sản phẩm từ máy</p>
+                <p className="text-[11px] text-ink-subtle mt-1">Hỗ trợ PNG, JPG, WEBP tối đa 10MB</p>
               </div>
             ) : (
-              <div className="relative inline-block border border-slate-200 rounded-xl p-2 bg-slate-50">
+              <div className="relative inline-block border border-line rounded-xl p-2 bg-surface-subtle">
                 <img
                   src={imagePreview}
                   alt="Preview"
@@ -375,9 +380,10 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                 <button
                   type="button"
                   onClick={handleRemoveImage}
-                  className="absolute -top-2 -right-2 p-1 bg-rose-500 hover:bg-rose-600 text-white rounded-full shadow-md transition-colors cursor-pointer"
+                  aria-label="Xóa ảnh đã chọn"
+                  className="absolute -top-2 -right-2 p-1 bg-status-danger hover:bg-status-danger-strong text-white rounded-full shadow-xs transition-colors cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -392,39 +398,39 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Mô tả sản phẩm</label>
+            <label className="block text-xs font-semibold text-ink-secondary mb-1.5">Mô tả sản phẩm</label>
             <textarea
               name="MoTa"
               rows={3}
               value={formData.MoTa}
               onChange={handleChange}
               placeholder="Nhập thông tin mô tả chi tiết về sản phẩm..."
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all resize-y"
+              className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors resize-y"
             />
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-line-subtle">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-line text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Đang tải lên...</span>
                 </>
               ) : (
-                <span>Lưu Sản Phẩm</span>
+                <span>Lưu sản phẩm</span>
               )}
             </button>
           </div>
@@ -435,4 +441,3 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
 };
 
 export default AdminAddProductModal;
-

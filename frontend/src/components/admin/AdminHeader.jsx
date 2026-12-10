@@ -5,31 +5,34 @@ import NotificationBell from '../common/NotificationBell';
 
 // ─── Route → Title Mapping ────────────────────────────────────────────────────
 const ROUTE_TITLES = {
-  '/admin/dashboard':     'Dashboard',
-  '/admin/products':      'Quản lý sản phẩm',
-  '/admin/users':         'Người dùng',
-  '/admin/categories':    'Danh mục',
-  '/admin/manufacturers': 'Nhà sản xuất',
-  '/admin/suppliers':     'Quản lý Nhà cung cấp',
-  '/admin/inventory':              'Theo dõi Tồn kho (Chỉ xem)',
-  '/admin/purchase-orders':        'Đặt hàng Nhà cung cấp (PO)',
+  '/admin/dashboard':              'Dashboard',
+  '/admin/products':               'Quản lý Sản phẩm',
+  '/admin/products/create':        'Thêm sản phẩm mới',
+  '/admin/products/edit':          'Cập nhật sản phẩm',
+  '/admin/users':                  'Quản lý Người dùng',
+  '/admin/categories':             'Quản lý Danh mục',
+  '/admin/manufacturers':          'Nhà sản xuất',
+  '/admin/manufacturers/new':      'Thêm nhà sản xuất',
+  '/admin/suppliers':              'Quản lý Nhà cung cấp',
+  '/admin/inventory':              'Theo dõi Tồn kho',
+  '/admin/purchase-orders':        'Đặt hàng nhập',
   '/admin/purchase-orders/new':    'Tạo Đơn Đặt Hàng NCC (PO)',
   '/admin/inventory/adjustments':  'Duyệt phiếu nhập kho',
-  '/admin/orders':                 'Đơn hàng',
+  '/admin/orders':                 'Quản lý Đơn hàng',
   '/admin/returns':                'Hoàn tiền hủy đơn Online',
-  '/admin/vouchers':               'Mã giảm giá',
+  '/admin/vouchers':               'Quản lý Mã giảm giá',
+  '/admin/vouchers/new':           'Tạo mã giảm giá mới',
   '/admin/banners':                'Quản lý Banner',
-  '/admin/analytics':     'Thống kê',
+  '/admin/reviews':                'Quản lý Đánh giá',
+  '/admin/analytics':              'Thống kê & Doanh thu',
 };
 
 const getRouteTitle = (pathname) => {
-  // Exact match trước
   if (ROUTE_TITLES[pathname]) return ROUTE_TITLES[pathname];
-  // Prefix match (e.g. /admin/products/123)
   const matched = Object.keys(ROUTE_TITLES)
     .sort((a, b) => b.length - a.length)
     .find((key) => pathname.startsWith(key));
-  return ROUTE_TITLES[matched] || 'Admin Panel';
+  return ROUTE_TITLES[matched] || 'Quản trị SmartZone';
 };
 
 // ─── AdminHeader Component ────────────────────────────────────────────────────
@@ -38,63 +41,52 @@ const AdminHeader = ({ onToggleMobile, notificationBell }) => {
   const location = useLocation();
   const title = getRouteTitle(location.pathname);
 
-  const displayName = user?.TaiKhoan || 'Admin';
+  const displayName = user?.HoTen || user?.TaiKhoan || 'Admin';
   const avatarLetter = displayName[0]?.toUpperCase() || 'A';
 
   return (
-    <header className="
-      sticky top-0 z-20
-      flex items-center justify-between
-      px-4 sm:px-6 py-3.5
-      bg-white/95 backdrop-blur-md
-      border-b border-slate-200
-    ">
-      {/* ── Left: Hamburger Button + Dynamic Title ── */}
-      <div className="flex items-center gap-3">
-        {/* Nút Hamburger Menu trên Mobile (< lg) */}
+    <header className="sticky top-0 z-20 h-16 bg-surface-card border-b border-line px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      {/* Left: Hamburger Button + Dynamic Title */}
+      <div className="flex items-center gap-3 min-w-0">
         <button
           id="btn-hamburger-menu"
+          type="button"
           onClick={onToggleMobile}
           aria-label="Mở menu điều hướng"
           className="
             lg:hidden flex items-center justify-center
-            p-2.5 min-w-[44px] min-h-[44px]
-            bg-slate-50 border border-slate-200
-            rounded-xl text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50/50
-            transition-all duration-200 cursor-pointer shrink-0
+            min-w-[44px] min-h-[44px]
+            bg-surface-card border border-line
+            rounded-xl text-ink-secondary hover:text-brand-700 hover:border-brand-300 hover:bg-brand-50
+            transition-colors cursor-pointer shrink-0
           "
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
-        <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">{title}</h1>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="font-display text-base sm:text-lg font-bold text-ink tracking-tight leading-tight truncate">
+            {title}
+          </h1>
         </div>
       </div>
 
-      {/* ── Right: Bell + Greeting + Avatar ── */}
-      <div className="flex items-center gap-3">
-        {/* Notification Bell */}
+      {/* Right: Notification Bell + User Identity */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         {notificationBell || <NotificationBell />}
 
-        {/* Divider */}
-        <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+        <div className="w-px h-6 bg-line hidden sm:block" aria-hidden="true" />
 
-        {/* Greeting + Avatar */}
-        <div className="flex items-center gap-3">
-          <div className="text-right hidden sm:block">
-            <p className="text-xs text-slate-500 leading-none mb-1">Xin chào,</p>
-            <p className="text-sm font-semibold text-slate-900 leading-none truncate max-w-[140px]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="text-right hidden sm:block leading-tight min-w-0">
+            <p className="text-xs font-bold text-ink truncate max-w-[160px]">
               {displayName}
             </p>
+            <p className="text-[11px] font-medium text-ink-subtle truncate">
+              Quản trị viên
+            </p>
           </div>
-          <div className="
-            w-9 h-9 bg-gradient-to-br from-blue-600 to-indigo-600
-            rounded-full flex items-center justify-center
-            text-xs font-bold text-white shrink-0
-            shadow-sm ring-2 ring-blue-500/20 hover:ring-blue-500/40
-            transition-all duration-200 cursor-pointer overflow-hidden
-          ">
+          <div className="w-9 h-9 bg-brand-700 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden">
             {user?.AnhDaiDien ? (
               <img
                 src={user.AnhDaiDien}

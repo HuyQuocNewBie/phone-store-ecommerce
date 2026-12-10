@@ -103,7 +103,7 @@ const StarRating = ({ rating, size = 'w-4 h-4' }) => {
           className={`${size} ${
             star <= score
               ? 'text-amber-400 fill-amber-400'
-              : 'text-slate-200 fill-slate-100'
+              : 'text-line-strong fill-surface-subtle'
           }`}
         />
       ))}
@@ -290,14 +290,15 @@ const AdminReviewsPage = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto w-full space-y-6">
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Quản lý Đánh giá
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2.5">
+            <MessageSquare className="w-6 h-6 text-brand-600 shrink-0" aria-hidden="true" />
+            <span>Quản lý Đánh giá</span>
+          </h2>
+          <p className="text-sm text-ink-muted mt-1">
             Theo dõi nhận xét của khách hàng, phản hồi chính thức từ Quản trị viên và xử lý đánh giá vi phạm.
           </p>
         </div>
@@ -306,69 +307,69 @@ const AdminReviewsPage = () => {
           type="button"
           onClick={fetchReviews}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-60 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary text-xs font-semibold hover:bg-surface-subtle hover:text-ink transition-colors disabled:opacity-60 cursor-pointer self-start sm:self-auto"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-brand-600' : ''}`} aria-hidden="true" />
+          <span>Làm mới</span>
         </button>
       </div>
 
       {/* ── KPI Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-surface-card rounded-2xl border border-line p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-semibold text-ink-muted">
               Tổng số đánh giá
             </p>
-            <p className="text-2xl font-bold text-slate-900 mt-1.5">{stats.total}</p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="font-display text-2xl font-bold text-ink tabular-nums mt-1">{stats.total}</p>
+            <p className="text-xs text-ink-subtle tabular-nums mt-0.5">
               {stats.replied} đánh giá đã phản hồi
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <MessageSquare className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+            <MessageSquare className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-surface-card rounded-2xl border border-line p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-semibold text-ink-muted">
               Đánh giá chưa phản hồi
             </p>
-            <p className="text-2xl font-bold text-amber-600 mt-1.5">{stats.unreplied}</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Cần kiểm tra & phản hồi khách hàng
+            <p className="font-display text-2xl font-bold text-status-warning-strong tabular-nums mt-1">{stats.unreplied}</p>
+            <p className="text-xs text-ink-subtle mt-0.5">
+              Cần kiểm tra &amp; phản hồi khách hàng
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Clock className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-status-warning-bg text-status-warning-strong flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-surface-card rounded-2xl border border-line p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-semibold text-ink-muted">
               Điểm đánh giá trung bình
             </p>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <p className="text-2xl font-bold text-slate-900">{stats.avgRating}</p>
-              <span className="text-sm font-medium text-slate-400">/ 5.0</span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <p className="font-display text-2xl font-bold text-ink tabular-nums">{stats.avgRating}</p>
+              <span className="text-sm font-medium text-ink-subtle tabular-nums">/ 5.0</span>
             </div>
             <div className="mt-1">
               <StarRating rating={Math.round(Number(stats.avgRating))} size="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <Star className="w-6 h-6 fill-emerald-500 text-emerald-500" />
+          <div className="w-11 h-11 rounded-xl bg-status-success-bg text-status-success-strong flex items-center justify-center shrink-0">
+            <Star className="w-5 h-5 fill-current" aria-hidden="true" />
           </div>
         </div>
       </div>
 
       {/* ── Filter Bar ── */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
+      <div className="bg-surface-card rounded-2xl border border-line p-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Tabs Trạng thái phản hồi */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl w-fit">
+          <div className="flex flex-wrap items-center gap-1 bg-surface-subtle p-1 rounded-xl w-fit">
             {REPLY_STATUS_TABS.map((tab) => {
               const isActive = replyFilter === tab.id;
               const count =
@@ -382,16 +383,16 @@ const AdminReviewsPage = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setReplyFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-brand-700 text-white'
+                      : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[11px] ${
-                      isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200/70 text-slate-600'
+                    className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-surface-card text-ink-muted'
                     }`}
                   >
                     {count}
@@ -409,7 +410,7 @@ const AdminReviewsPage = () => {
                 value={starFilter}
                 onChange={(e) => setStarFilter(e.target.value)}
                 aria-label="Lọc theo số sao"
-                className="w-full sm:w-40 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer"
+                className="w-full sm:w-40 px-3 py-2 rounded-xl border border-line bg-surface-subtle text-sm font-medium text-ink-secondary focus:outline-none focus:bg-surface-card focus:ring-2 focus:ring-brand-600/15 focus:border-brand-600 cursor-pointer"
               >
                 {STAR_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -420,23 +421,26 @@ const AdminReviewsPage = () => {
             </div>
 
             {/* Ô tìm kiếm */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Tìm theo tên khách, sản phẩm, nội dung..."
-                className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-9 py-2 rounded-xl border border-line bg-surface-subtle text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-surface-card focus:ring-2 focus:ring-brand-600/15 focus:border-brand-600 transition-colors"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink cursor-pointer"
                   aria-label="Xóa từ khóa tìm kiếm"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -446,34 +450,34 @@ const AdminReviewsPage = () => {
 
       {/* ── Content Area ── */}
       {loading ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 flex flex-col items-center justify-center text-slate-500 shadow-sm">
-          <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
+        <div className="bg-surface-card rounded-2xl border border-line p-12 flex flex-col items-center justify-center text-ink-muted">
+          <Loader2 className="w-8 h-8 text-brand-600 animate-spin mb-3" aria-hidden="true" />
           <p className="text-sm font-medium">Đang tải danh sách đánh giá...</p>
         </div>
       ) : error ? (
-        <div className="bg-white rounded-2xl border border-red-200 p-10 flex flex-col items-center justify-center text-center shadow-sm">
-          <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-3">
-            <AlertCircle className="w-6 h-6" />
+        <div className="bg-surface-card rounded-2xl border border-status-danger-border p-10 flex flex-col items-center justify-center text-center">
+          <div className="w-12 h-12 rounded-2xl bg-status-danger-bg text-status-danger flex items-center justify-center mb-3">
+            <AlertCircle className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-semibold text-slate-900">Đã xảy ra lỗi</h3>
-          <p className="text-sm text-slate-500 mt-1 max-w-md">{error}</p>
+          <h3 className="font-display text-base font-semibold text-ink">Đã xảy ra lỗi</h3>
+          <p className="text-sm text-ink-muted mt-1 max-w-md">{error}</p>
           <button
             type="button"
             onClick={fetchReviews}
-            className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
+            className="mt-4 px-4 py-2 rounded-xl bg-brand-700 text-white text-sm font-semibold hover:bg-brand-800 transition-colors cursor-pointer"
           >
             Thử lại
           </button>
         </div>
       ) : filteredReviews.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 flex flex-col items-center justify-center text-center shadow-sm">
-          <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
-            <MessageSquare className="w-7 h-7" />
+        <div className="bg-surface-card rounded-2xl border border-line p-12 flex flex-col items-center justify-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-surface-subtle text-ink-subtle flex items-center justify-center mb-3">
+            <MessageSquare className="w-7 h-7" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="font-display text-base font-semibold text-ink">
             Không có đánh giá nào phù hợp
           </h3>
-          <p className="text-sm text-slate-500 mt-1 max-w-md">
+          <p className="text-sm text-ink-muted mt-1 max-w-md">
             Thử thay đổi bộ lọc trạng thái, số sao hoặc từ khóa tìm kiếm để xem các đánh giá khác.
           </p>
         </div>
@@ -487,9 +491,9 @@ const AdminReviewsPage = () => {
             const customerInitial = (review.TenNguoiDung || 'K').charAt(0).toUpperCase();
 
             return (
-              <div
+              <article
                 key={review.MaDanhGia}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-slate-300/80 transition-colors space-y-4"
+                className="bg-surface-card rounded-2xl border border-line p-5 space-y-4"
               >
                 {/* Top Row: Customer Info + Status + Actions */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -498,47 +502,47 @@ const AdminReviewsPage = () => {
                       <img
                         src={formatImageUrl(review.AnhDaiDienNguoiDung)}
                         alt={review.TenNguoiDung}
-                        className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                        className="w-11 h-11 rounded-full object-cover border border-line shrink-0"
                       />
                     ) : (
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-brand-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
                         {customerInitial}
                       </div>
                     )}
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900 text-sm">
+                        <span className="font-semibold text-ink text-sm">
                           {review.TenNguoiDung || 'Khách hàng'}
                         </span>
                         {review.isReplied ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Đã phản hồi
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text">
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                            <span>Đã phản hồi</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                            <Clock className="w-3 h-3" />
-                            Chưa phản hồi
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text">
+                            <Clock className="w-3 h-3" aria-hidden="true" />
+                            <span>Chưa phản hồi</span>
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs text-ink-muted">
                         {review.EmailNguoiDung && <span>{review.EmailNguoiDung}</span>}
-                        <span>•</span>
-                        <span>{formatDateTime(review.NgayDanhGia)}</span>
+                        <span aria-hidden="true">•</span>
+                        <span className="tabular-nums">{formatDateTime(review.NgayDanhGia)}</span>
                       </div>
 
                       <div className="flex items-center gap-2 mt-1.5">
                         <StarRating rating={review.SoSao} />
-                        <span className="text-xs font-semibold text-slate-700">
+                        <span className="text-xs font-semibold text-ink-secondary tabular-nums">
                           {review.SoSao}/5 sao
                         </span>
                         {review.SoLuotThich > 0 && (
-                          <span className="inline-flex items-center gap-1 text-xs text-slate-500 ml-2">
-                            <ThumbsUp className="w-3.5 h-3.5 text-slate-400" />
-                            {review.SoLuotThich}
+                          <span className="inline-flex items-center gap-1 text-xs text-ink-muted tabular-nums ml-2">
+                            <ThumbsUp className="w-3.5 h-3.5 text-ink-subtle" aria-hidden="true" />
+                            <span>{review.SoLuotThich}</span>
                           </span>
                         )}
                       </div>
@@ -553,65 +557,65 @@ const AdminReviewsPage = () => {
                         onClick={() => handleToggleReplyBox(review.MaDanhGia)}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                           isReplyBoxOpen
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'
+                            ? 'bg-brand-50 text-brand-700 border border-brand-200'
+                            : 'bg-brand-700 text-white hover:bg-brand-800'
                         }`}
                       >
-                        <Reply className="w-3.5 h-3.5" />
-                        {isReplyBoxOpen ? 'Đóng khung' : 'Phản hồi'}
+                        <Reply className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isReplyBoxOpen ? 'Đóng khung' : 'Phản hồi'}</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(review)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50/70 text-red-600 text-xs font-semibold hover:bg-red-100 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-status-danger-border bg-status-danger-bg text-status-danger-text text-xs font-semibold hover:bg-status-danger-border/35 transition-colors cursor-pointer"
                       title="Xóa đánh giá vi phạm"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Xóa
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Xóa</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Product & Variant Info */}
-                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                {/* Product & Variant Info (flat tonal surface, zero nested border) */}
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-surface-subtle/75">
                   {review.AnhSanPham ? (
                     <img
                       src={formatImageUrl(review.AnhSanPham)}
                       alt={review.TenSanPham}
-                      className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                      className="w-11 h-11 rounded-lg object-cover border border-line bg-surface-card shrink-0"
                     />
                   ) : (
-                    <div className="w-11 h-11 rounded-lg bg-slate-200/70 text-slate-400 flex items-center justify-center shrink-0">
-                      <Package className="w-5 h-5" />
+                    <div className="w-11 h-11 rounded-lg bg-surface-hover text-ink-subtle flex items-center justify-center shrink-0">
+                      <Package className="w-5 h-5" aria-hidden="true" />
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-400">Sản phẩm đã mua</p>
-                    <p className="text-sm font-semibold text-slate-800 truncate">
+                    <p className="text-xs font-medium text-ink-subtle">Sản phẩm đã mua</p>
+                    <p className="text-sm font-semibold text-ink truncate">
                       {review.TenSanPham}
                     </p>
                     {variantLabel && (
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Phân loại: <span className="font-medium text-slate-700">{variantLabel}</span>
+                      <p className="text-xs text-ink-muted mt-0.5">
+                        Phân loại: <span className="font-medium text-ink-secondary">{variantLabel}</span>
                       </p>
                     )}
                   </div>
                 </div>
 
                 {/* Review Comment */}
-                <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                <div className="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
                   {review.NoiDung || (
-                    <span className="italic text-slate-400">Khách hàng không để lại nội dung bình luận.</span>
+                    <span className="italic text-ink-subtle">Khách hàng không để lại nội dung bình luận.</span>
                   )}
                 </div>
 
                 {/* Review Images */}
                 {Array.isArray(review.Anh) && review.Anh.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                      <ImageIcon className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                      <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Ảnh đánh giá từ khách hàng ({review.Anh.length})</span>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -622,12 +626,12 @@ const AdminReviewsPage = () => {
                             key={`${review.MaDanhGia}-img-${idx}`}
                             type="button"
                             onClick={() => setPreviewImage(resolvedUrl)}
-                            className="group relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 hover:border-blue-400 transition-all cursor-pointer"
+                            className="w-20 h-20 rounded-xl overflow-hidden border border-line bg-surface-subtle hover:border-brand-600 transition-colors cursor-pointer"
                           >
                             <img
                               src={resolvedUrl}
                               alt={`Ảnh đánh giá ${idx + 1}`}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                              className="w-full h-full object-cover"
                             />
                           </button>
                         );
@@ -636,43 +640,41 @@ const AdminReviewsPage = () => {
                   </div>
                 )}
 
-                {/* Existing Replies */}
+                {/* Existing Replies (flat tonal replies, no nested borders or accent bars) */}
                 {Array.isArray(review.replies) && review.replies.length > 0 && (
-                  <div className="pl-3 sm:pl-5 border-l-2 border-blue-200 space-y-2.5 pt-1">
+                  <div className="pl-3 sm:pl-5 space-y-2.5 pt-1">
                     {review.replies.map((rep) => {
                       const isOfficial = rep.isAdmin || Number(rep.MaVaiTro) === 1;
                       return (
                         <div
                           key={rep.MaTraLoi}
                           className={`rounded-xl p-3.5 text-sm ${
-                            isOfficial
-                              ? 'bg-blue-50/70 border border-blue-100'
-                              : 'bg-slate-50 border border-slate-200/80'
+                            isOfficial ? 'bg-brand-50/75' : 'bg-surface-subtle/75'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                             <div className="flex items-center gap-2">
                               {isOfficial ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-700">
-                                  <ShieldCheck className="w-4 h-4 text-blue-600" />
-                                  Quản trị viên
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-700">
+                                  <ShieldCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                                  <span>Quản trị viên</span>
                                 </span>
                               ) : (
-                                <span className="text-xs font-semibold text-slate-800">
+                                <span className="text-xs font-semibold text-ink">
                                   {rep.TenNguoiTraLoi || 'Người dùng'}
                                 </span>
                               )}
                               {isOfficial && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-600 text-white">
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-700 text-white">
                                   QTV
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-xs text-ink-subtle tabular-nums">
                               {formatDateTime(rep.NgayTraLoi)}
                             </span>
                           </div>
-                          <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                          <p className="text-ink-secondary leading-relaxed whitespace-pre-line">
                             {rep.NoiDung}
                           </p>
                         </div>
@@ -681,21 +683,21 @@ const AdminReviewsPage = () => {
                   </div>
                 )}
 
-                {/* Quick Reply Form */}
+                {/* Quick Reply Form (flat tonal container) */}
                 {isReplyBoxOpen && (
                   <form
                     onSubmit={(e) => handleSubmitReply(e, review.MaDanhGia)}
-                    className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3"
+                    className="rounded-xl bg-brand-50/60 p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700">
-                        <ShieldCheck className="w-4 h-4 text-blue-600" />
-                        Phản hồi dưới danh nghĩa Quản trị viên
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700">
+                        <ShieldCheck className="w-4 h-4 text-brand-600" aria-hidden="true" />
+                        <span>Phản hồi dưới danh nghĩa Quản trị viên</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveReplyId(null)}
-                        className="text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
+                        className="text-xs text-ink-muted hover:text-ink cursor-pointer"
                       >
                         Đóng
                       </button>
@@ -707,7 +709,7 @@ const AdminReviewsPage = () => {
                       onChange={(e) => handleReplyDraftChange(review.MaDanhGia, e.target.value)}
                       placeholder="Nhập nội dung phản hồi gửi tới khách hàng..."
                       disabled={isSubmittingThis}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y"
+                      className="w-full rounded-xl border border-line bg-surface-card px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-600/15 focus:border-brand-600 resize-y"
                       autoFocus
                     />
 
@@ -716,31 +718,31 @@ const AdminReviewsPage = () => {
                         type="button"
                         onClick={() => setActiveReplyId(null)}
                         disabled={isSubmittingThis}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary text-xs font-semibold hover:bg-surface-subtle transition-colors cursor-pointer"
                       >
                         Hủy
                       </button>
                       <button
                         type="submit"
                         disabled={isSubmittingThis || !draftText.trim()}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors disabled:opacity-60 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-semibold hover:bg-brand-800 transition-colors disabled:opacity-60 cursor-pointer"
                       >
                         {isSubmittingThis ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Send className="w-3.5 h-3.5" />
+                          <Send className="w-3.5 h-3.5" aria-hidden="true" />
                         )}
-                        Gửi phản hồi
+                        <span>Gửi phản hồi</span>
                       </button>
                     </div>
                   </form>
                 )}
-              </div>
+              </article>
             );
           })}
 
           {/* Pagination */}
-          <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+          <div className="rounded-2xl overflow-hidden border border-line">
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
@@ -763,7 +765,7 @@ const AdminReviewsPage = () => {
           deleteTarget ? (
             <>
               Bạn có chắc chắn muốn xóa đánh giá của khách hàng{' '}
-              <strong className="text-rose-600 font-semibold">
+              <strong className="text-status-danger-text font-semibold">
                 {deleteTarget.TenNguoiDung}
               </strong>{' '}
               không?
@@ -777,7 +779,7 @@ const AdminReviewsPage = () => {
       {previewImage &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/90"
             onClick={() => setPreviewImage(null)}
           >
             <button
@@ -786,12 +788,12 @@ const AdminReviewsPage = () => {
               className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
               aria-label="Đóng xem ảnh"
             >
-              <X className="w-6 h-6" />
+              <X className="w-6 h-6" aria-hidden="true" />
             </button>
             <img
               src={previewImage}
               alt="Ảnh đánh giá phóng to"
-              className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl"
+              className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-modal"
               onClick={(e) => e.stopPropagation()}
             />
           </div>,

@@ -362,34 +362,36 @@ const VoucherFormPage = () => {
 
   if (loading) {
     return (
-      <div className="p-6 max-w-4xl mx-auto flex flex-col items-center justify-center py-24 text-slate-400 space-y-4">
-        <RefreshCw className="w-10 h-10 animate-spin text-sky-600" />
-        <p className="text-sm font-medium text-slate-600">Đang tải thông tin mã giảm giá...</p>
+      <div className="max-w-4xl mx-auto flex flex-col items-center justify-center py-24 text-ink-muted space-y-4">
+        <RefreshCw className="w-8 h-8 animate-spin text-brand-600" aria-hidden="true" />
+        <p className="text-sm font-medium text-ink-secondary">Đang tải thông tin mã giảm giá...</p>
       </div>
     );
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      {/* ── Top Header Navigation Bar (Tông sáng) ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-6 rounded-2xl shadow-sm">
-        <div className="flex items-center gap-4">
+    <div className="max-w-4xl mx-auto w-full space-y-6">
+      {/* ── Top Header Navigation Bar ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-card border border-line p-5 rounded-2xl">
+        <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
             onClick={handleBackClick}
-            className="p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 transition-all flex items-center gap-2 text-sm font-semibold shadow-2xs"
+            className="px-3 py-2 rounded-xl bg-surface-card hover:bg-surface-subtle text-ink-secondary hover:text-ink border border-line transition-colors flex items-center gap-2 text-xs font-semibold shrink-0 cursor-pointer"
             title="Quay lại danh sách"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">Quay lại danh sách</span>
           </button>
 
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2.5">
-              <TicketPercent className="w-7 h-7 text-sky-600" />
-              {isEditMode ? `Chỉnh sửa Voucher #${id}` : 'Thêm Mã Giảm Giá Mới'}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-ink tracking-tight flex items-center gap-2">
+              <TicketPercent className="w-5 h-5 text-brand-600 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {isEditMode ? `Chỉnh sửa Voucher #${id}` : 'Thêm Mã Giảm Giá Mới'}
+              </span>
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">
               {isEditMode
                 ? 'Cập nhật nhóm voucher, loại giảm, mức giảm tối đa và thời hạn áp dụng'
                 : 'Tạo mã Giảm giá đơn hàng hoặc Miễn phí vận chuyển cho khách áp dụng đồng thời'}
@@ -397,12 +399,12 @@ const VoucherFormPage = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleBackClick}
             disabled={isSubmitting}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
           >
             Hủy bỏ
           </button>
@@ -411,16 +413,16 @@ const VoucherFormPage = () => {
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white text-sm font-semibold rounded-xl shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
+                <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
                 <span>Đang lưu...</span>
               </>
             ) : (
               <>
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4" aria-hidden="true" />
                 <span>{isEditMode ? 'Cập nhật voucher' : 'Tạo voucher mới'}</span>
               </>
             )}
@@ -430,74 +432,75 @@ const VoucherFormPage = () => {
 
       {/* ── Submit Error Banner ── */}
       {submitError && (
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 shadow-sm">
-          <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+        <div className="flex items-center gap-3 p-4 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger-text">
+          <AlertCircle className="w-5 h-5 text-status-danger shrink-0" aria-hidden="true" />
           <p className="text-sm font-medium">{submitError}</p>
           <button
             type="button"
             onClick={() => setSubmitError(null)}
-            className="ml-auto text-slate-400 hover:text-slate-600"
+            className="ml-auto p-1 rounded-lg text-status-danger-text/70 hover:text-status-danger-text hover:bg-status-danger-border/30 cursor-pointer"
+            aria-label="Đóng thông báo lỗi"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* ── Main Form (Tông sáng) ── */}
+      {/* ── Main Form ── */}
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* ── CARD 1: Thông tin mã & Nhóm Voucher ── */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <Tag className="w-4 h-4 text-sky-600" />
-              Thông tin mã &amp; Phân nhóm Voucher
+        <div className="bg-surface-card border border-line rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-line pb-3.5">
+            <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+              <Tag className="w-4 h-4 text-brand-600" aria-hidden="true" />
+              <span>Thông tin mã &amp; Phân nhóm Voucher</span>
             </h2>
-            <span className="text-xs text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg font-semibold border border-sky-200">
+            <span className="text-xs text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full font-semibold">
               Cơ bản
             </span>
           </div>
 
           {/* Nhóm Voucher: Giảm giá đơn hàng / Miễn phí vận chuyển */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Nhóm Voucher <span className="text-rose-500">*</span>
+            <label className="block text-xs font-semibold text-ink-secondary mb-2">
+              Nhóm Voucher <span className="text-status-danger">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 id="group-giamgiadon"
                 onClick={() => handleSelectNhomVoucher('GiamGiaDon')}
-                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors cursor-pointer ${
                   nhomVoucher === 'GiamGiaDon'
-                    ? 'bg-sky-50/90 border-sky-400 ring-2 ring-sky-200 shadow-xs'
-                    : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                    ? 'bg-brand-50 border-brand-600'
+                    : 'bg-surface-card border-line hover:border-line-strong hover:bg-surface-subtle/50'
                 }`}
               >
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                     nhomVoucher === 'GiamGiaDon'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-500'
+                      ? 'bg-brand-700 text-white'
+                      : 'bg-surface-subtle text-ink-muted'
                   }`}
                 >
-                  <Tag className="w-5 h-5" />
+                  <Tag className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-slate-800">
+                  <span className="block text-sm font-bold text-ink">
                     Giảm giá đơn hàng
                   </span>
-                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                  <span className="block text-xs text-ink-muted mt-0.5">
                     Trừ trực tiếp vào tiền sản phẩm (mã tiền mặt hoặc %)
                   </span>
                 </div>
                 <div
                   className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
                     nhomVoucher === 'GiamGiaDon'
-                      ? 'border-sky-600 bg-sky-600 text-white'
-                      : 'border-slate-300'
+                      ? 'border-brand-700 bg-brand-700 text-white'
+                      : 'border-line-strong'
                   }`}
                 >
-                  {nhomVoucher === 'GiamGiaDon' && <Check className="w-3 h-3" />}
+                  {nhomVoucher === 'GiamGiaDon' && <Check className="w-3 h-3" aria-hidden="true" />}
                 </div>
               </button>
 
@@ -505,51 +508,51 @@ const VoucherFormPage = () => {
                 type="button"
                 id="group-freeship"
                 onClick={() => handleSelectNhomVoucher('FreeShip')}
-                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors cursor-pointer ${
                   nhomVoucher === 'FreeShip'
-                    ? 'bg-emerald-50/90 border-emerald-400 ring-2 ring-emerald-200 shadow-xs'
-                    : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                    ? 'bg-status-success-bg border-status-success'
+                    : 'bg-surface-card border-line hover:border-line-strong hover:bg-surface-subtle/50'
                 }`}
               >
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                     nhomVoucher === 'FreeShip'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-500'
+                      ? 'bg-status-success-strong text-white'
+                      : 'bg-surface-subtle text-ink-muted'
                   }`}
                 >
-                  <Truck className="w-5 h-5" />
+                  <Truck className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-slate-800">
+                  <span className="block text-sm font-bold text-ink">
                     Miễn phí vận chuyển
                   </span>
-                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                  <span className="block text-xs text-ink-muted mt-0.5">
                     Giảm phí giao hàng, có thể dùng kèm mã giảm giá đơn
                   </span>
                 </div>
                 <div
                   className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
                     nhomVoucher === 'FreeShip'
-                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                      : 'border-slate-300'
+                      ? 'border-status-success-strong bg-status-success-strong text-white'
+                      : 'border-line-strong'
                   }`}
                 >
-                  {nhomVoucher === 'FreeShip' && <Check className="w-3 h-3" />}
+                  {nhomVoucher === 'FreeShip' && <Check className="w-3 h-3" aria-hidden="true" />}
                 </div>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Mã Code */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Mã Code Voucher <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Mã Code Voucher <span className="text-status-danger">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Hash className="w-4 h-4 text-sky-600" />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-brand-600">
+                  <Hash className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <input
                   type="text"
@@ -560,31 +563,31 @@ const VoucherFormPage = () => {
                     if (errors.code) setErrors((prev) => ({ ...prev, code: null }));
                     markDirty();
                   }}
-                  className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                     errors.code
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                  } rounded-xl text-sky-700 text-sm font-bold tracking-wider placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                      ? 'border-status-danger focus:ring-status-danger/20'
+                      : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                  } rounded-xl text-brand-700 font-mono text-sm font-bold tracking-wider placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                 />
               </div>
               {errors.code ? (
-                <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  {errors.code}
+                <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errors.code}</span>
                 </p>
               ) : (
-                <p className="text-[11px] text-slate-400 mt-1">Viết hoa tự động, không chứa khoảng trắng</p>
+                <p className="text-xs text-ink-subtle mt-1">Viết hoa tự động, không chứa khoảng trắng</p>
               )}
             </div>
 
             {/* Số lượng */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Số lượng phát hành <span className="text-rose-500">*</span>
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                Số lượng phát hành <span className="text-status-danger">*</span>
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Layers className="w-4 h-4 text-sky-600" />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-subtle">
+                  <Layers className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <input
                   type="number"
@@ -596,25 +599,25 @@ const VoucherFormPage = () => {
                     if (errors.soLuong) setErrors((prev) => ({ ...prev, soLuong: null }));
                     markDirty();
                   }}
-                  className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                     errors.soLuong
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                  } rounded-xl text-slate-800 text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                      ? 'border-status-danger focus:ring-status-danger/20'
+                      : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                  } rounded-xl text-ink text-sm font-semibold tabular-nums placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                 />
               </div>
               {errors.soLuong && (
-                <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  {errors.soLuong}
+                <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errors.soLuong}</span>
                 </p>
               )}
             </div>
           </div>
 
           {/* Trạng thái Bật/Tắt */}
-          <div className="pt-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
+          <div className="pt-1">
+            <label className="block text-xs font-semibold text-ink-secondary mb-2">
               Trạng thái áp dụng
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
@@ -623,10 +626,10 @@ const VoucherFormPage = () => {
                   setTrangThai(1);
                   markDirty();
                 }}
-                className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                   Number(trangThai) === 1
-                    ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900 shadow-xs ring-1 ring-emerald-300'
-                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                    ? 'bg-status-success-bg border-status-success text-ink'
+                    : 'bg-surface-card border-line text-ink-secondary hover:border-line-strong hover:bg-surface-subtle/50'
                 }`}
               >
                 <input
@@ -637,17 +640,17 @@ const VoucherFormPage = () => {
                   className="hidden"
                 />
                 <div
-                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                     Number(trangThai) === 1
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-slate-300'
+                      ? 'border-status-success-strong bg-status-success-strong text-white'
+                      : 'border-line-strong'
                   }`}
                 >
                   {Number(trangThai) === 1 && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                 </div>
                 <div>
-                  <span className="block text-xs font-bold text-slate-800">Bật (Kích hoạt ngay)</span>
-                  <span className="block text-[11px] text-slate-500">Khách hàng có thể sử dụng mã ngay lập tức</span>
+                  <span className="block text-xs font-bold text-ink">Bật (Kích hoạt ngay)</span>
+                  <span className="block text-xs text-ink-muted">Khách hàng có thể sử dụng ngay</span>
                 </div>
               </label>
 
@@ -656,10 +659,10 @@ const VoucherFormPage = () => {
                   setTrangThai(0);
                   markDirty();
                 }}
-                className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                   Number(trangThai) === 0
-                    ? 'bg-amber-50/80 border-amber-300 text-amber-900 shadow-xs ring-1 ring-amber-300'
-                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                    ? 'bg-status-warning-bg border-status-warning text-ink'
+                    : 'bg-surface-card border-line text-ink-secondary hover:border-line-strong hover:bg-surface-subtle/50'
                 }`}
               >
                 <input
@@ -670,17 +673,17 @@ const VoucherFormPage = () => {
                   className="hidden"
                 />
                 <div
-                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                     Number(trangThai) === 0
-                      ? 'border-amber-500 bg-amber-500 text-white'
-                      : 'border-slate-300'
+                      ? 'border-status-warning-strong bg-status-warning-strong text-white'
+                      : 'border-line-strong'
                   }`}
                 >
                   {Number(trangThai) === 0 && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                 </div>
                 <div>
-                  <span className="block text-xs font-bold text-slate-800">Tắt (Tạm ẩn)</span>
-                  <span className="block text-[11px] text-slate-500">Mã chưa sẵn sàng cho khách áp dụng</span>
+                  <span className="block text-xs font-bold text-ink">Tắt (Tạm ẩn)</span>
+                  <span className="block text-xs text-ink-muted">Chưa sẵn sàng cho khách áp dụng</span>
                 </div>
               </label>
             </div>
@@ -688,21 +691,21 @@ const VoucherFormPage = () => {
         </div>
 
         {/* ── CARD 2: Loại giảm, Giá trị giảm & Mức giảm tối đa ── */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <DollarSign className="w-4 h-4 text-emerald-600" />
-              Loại giảm giá &amp; Điều kiện áp dụng
+        <div className="bg-surface-card border border-line rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-line pb-3.5">
+            <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+              <DollarSign className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
+              <span>Loại giảm giá &amp; Điều kiện áp dụng</span>
             </h2>
-            <span className="text-xs text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg font-semibold border border-emerald-200">
+            <span className="text-xs text-status-success-text bg-status-success-bg px-2.5 py-0.5 rounded-full font-semibold">
               Giá trị &amp; Trần giảm
             </span>
           </div>
 
           {/* Chọn Loại giảm: Tiền mặt / Phần trăm / Freeship */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Loại giảm giá <span className="text-rose-500">*</span>
+            <label className="block text-xs font-semibold text-ink-secondary mb-2">
+              Loại giảm giá <span className="text-status-danger">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
@@ -711,24 +714,24 @@ const VoucherFormPage = () => {
                   label: 'Tiền mặt',
                   desc: 'Giảm cố định theo VNĐ',
                   icon: DollarSign,
-                  activeClass: 'bg-sky-50 border-sky-400 text-sky-900 ring-1 ring-sky-300',
-                  iconActiveClass: 'bg-sky-600 text-white'
+                  activeClass: 'bg-brand-50 border-brand-600 text-ink',
+                  iconActiveClass: 'bg-brand-700 text-white'
                 },
                 {
                   id: 'phantram',
                   label: 'Phần trăm (%)',
                   desc: 'Giảm theo % giá trị',
                   icon: Percent,
-                  activeClass: 'bg-violet-50 border-violet-400 text-violet-900 ring-1 ring-violet-300',
-                  iconActiveClass: 'bg-violet-600 text-white'
+                  activeClass: 'bg-status-info-bg border-status-info text-ink',
+                  iconActiveClass: 'bg-status-info-strong text-white'
                 },
                 {
                   id: 'freeship',
                   label: 'Freeship',
                   desc: 'Miễn/giảm phí vận chuyển',
                   icon: Truck,
-                  activeClass: 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-300',
-                  iconActiveClass: 'bg-emerald-600 text-white'
+                  activeClass: 'bg-status-success-bg border-status-success text-ink',
+                  iconActiveClass: 'bg-status-success-strong text-white'
                 }
               ].map((opt) => {
                 const Icon = opt.icon;
@@ -741,24 +744,24 @@ const VoucherFormPage = () => {
                     type="button"
                     id={`discount-type-${opt.id}`}
                     onClick={() => handleSelectLoaiGiam(opt.id)}
-                    className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                       isSelected
                         ? opt.activeClass
                         : isDisabled
-                        ? 'bg-slate-50 border-slate-200 text-slate-400 hover:border-emerald-300 hover:text-slate-600'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/70'
+                        ? 'bg-surface-subtle/60 border-line text-ink-subtle hover:border-status-success-border hover:text-ink-secondary'
+                        : 'bg-surface-card border-line text-ink-secondary hover:border-line-strong hover:bg-surface-subtle/50'
                     }`}
                   >
                     <div
                       className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        isSelected ? opt.iconActiveClass : 'bg-slate-100 text-slate-500'
+                        isSelected ? opt.iconActiveClass : 'bg-surface-subtle text-ink-muted'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <span className="block text-xs font-bold">{opt.label}</span>
-                      <span className="block text-[11px] text-slate-500 leading-tight mt-0.5">
+                      <span className="block text-xs font-bold text-ink">{opt.label}</span>
+                      <span className="block text-xs text-ink-muted leading-tight mt-0.5">
                         {isDisabled ? 'Tự chuyển sang nhóm Freeship' : opt.desc}
                       </span>
                     </div>
@@ -767,9 +770,9 @@ const VoucherFormPage = () => {
               })}
             </div>
             {errors.loaiGiam && (
-              <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                {errors.loaiGiam}
+              <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{errors.loaiGiam}</span>
               </p>
             )}
           </div>
@@ -777,26 +780,26 @@ const VoucherFormPage = () => {
           <div
             className={`grid grid-cols-1 ${
               loaiGiam === 'tien' ? 'md:grid-cols-2' : 'md:grid-cols-3'
-            } gap-5`}
+            } gap-4`}
           >
             {/* Giá trị giảm */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                 {loaiGiam === 'phantram'
                   ? 'Phần trăm giảm (%)'
                   : loaiGiam === 'freeship'
                   ? 'Mức giảm phí ship (VNĐ)'
                   : 'Giá trị giảm (VNĐ)'}{' '}
-                {loaiGiam !== 'freeship' && <span className="text-rose-500">*</span>}
+                {loaiGiam !== 'freeship' && <span className="text-status-danger">*</span>}
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-status-success-strong">
                   {loaiGiam === 'phantram' ? (
-                    <Percent className="w-4 h-4 text-violet-600" />
+                    <Percent className="w-4 h-4 text-brand-600" aria-hidden="true" />
                   ) : loaiGiam === 'freeship' ? (
-                    <Truck className="w-4 h-4 text-emerald-600" />
+                    <Truck className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
                   ) : (
-                    <DollarSign className="w-4 h-4 text-emerald-600" />
+                    <DollarSign className="w-4 h-4 text-status-success-strong" aria-hidden="true" />
                   )}
                 </div>
                 <input
@@ -813,20 +816,20 @@ const VoucherFormPage = () => {
                     if (errors.giaTriGiam) setErrors((prev) => ({ ...prev, giaTriGiam: null }));
                     markDirty();
                   }}
-                  className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                     errors.giaTriGiam
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                  } rounded-xl text-emerald-600 text-sm font-bold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                      ? 'border-status-danger focus:ring-status-danger/20'
+                      : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                  } rounded-xl text-status-success-strong text-sm font-bold tabular-nums placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                 />
               </div>
               {errors.giaTriGiam ? (
-                <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  {errors.giaTriGiam}
+                <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errors.giaTriGiam}</span>
                 </p>
               ) : loaiGiam === 'freeship' ? (
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-xs text-ink-muted mt-1 tabular-nums">
                   {Number(giaTriGiam) > 0
                     ? `Giảm tối đa ${formatVND(Number(giaTriGiam))} phí ship`
                     : 'Để trống hoặc 0 = miễn phí 100% ship'}
@@ -835,7 +838,7 @@ const VoucherFormPage = () => {
                 giaTriGiam &&
                 !isNaN(Number(giaTriGiam)) &&
                 Number(giaTriGiam) > 0 && (
-                  <p className="text-[11px] text-emerald-600 font-medium mt-1">
+                  <p className="text-xs text-status-success-text font-medium mt-1 tabular-nums">
                     Định dạng:{' '}
                     <span className="font-bold">
                       {loaiGiam === 'phantram'
@@ -850,12 +853,12 @@ const VoucherFormPage = () => {
             {/* Mức giảm tối đa (GiamToiDa) — Ẩn khi chọn loại giảm Tiền mặt */}
             {loaiGiam !== 'tien' && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Mức giảm tối đa (GiamToiDa)
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <ShieldCheck className="w-4 h-4 text-amber-500" />
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-status-warning-strong">
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <input
                     id="giam-toi-da-input"
@@ -869,24 +872,24 @@ const VoucherFormPage = () => {
                       if (errors.giamToiDa) setErrors((prev) => ({ ...prev, giamToiDa: null }));
                       markDirty();
                     }}
-                    className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                    className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                       errors.giamToiDa
-                        ? 'border-rose-400 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                    } rounded-xl text-amber-700 text-sm font-bold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                        ? 'border-status-danger focus:ring-status-danger/20'
+                        : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                    } rounded-xl text-status-warning-text text-sm font-bold tabular-nums placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                   />
                 </div>
                 {errors.giamToiDa ? (
-                  <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    {errors.giamToiDa}
+                  <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{errors.giamToiDa}</span>
                   </p>
                 ) : giamToiDa && !isNaN(Number(giamToiDa)) && Number(giamToiDa) > 0 ? (
-                  <p className="text-[11px] text-amber-600 font-medium mt-1">
+                  <p className="text-xs text-status-warning-text font-medium mt-1 tabular-nums">
                     Trần giảm: <span className="font-bold">{formatVND(Number(giamToiDa))}</span>
                   </p>
                 ) : (
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-xs text-ink-subtle mt-1">
                     Để trống nếu không giới hạn mức giảm tối đa
                   </p>
                 )}
@@ -895,12 +898,12 @@ const VoucherFormPage = () => {
 
             {/* Đơn tối thiểu VND */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
                 Đơn hàng tối thiểu (VNĐ)
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <DollarSign className="w-4 h-4 text-slate-400" />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-subtle">
+                  <DollarSign className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <input
                   type="number"
@@ -915,48 +918,48 @@ const VoucherFormPage = () => {
                     }
                     markDirty();
                   }}
-                  className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                  className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                     errors.giaTriToiThieu
-                      ? 'border-rose-400 focus:ring-rose-500/20'
-                      : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                  } rounded-xl text-slate-800 text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                      ? 'border-status-danger focus:ring-status-danger/20'
+                      : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                  } rounded-xl text-ink text-sm font-semibold tabular-nums placeholder-ink-subtle focus:outline-none focus:ring-2 transition-colors`}
                 />
               </div>
               {errors.giaTriToiThieu ? (
-                <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  {errors.giaTriToiThieu}
+                <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errors.giaTriToiThieu}</span>
                 </p>
               ) : giaTriToiThieu && !isNaN(Number(giaTriToiThieu)) && Number(giaTriToiThieu) > 0 ? (
-                <p className="text-[11px] text-slate-500 font-medium mt-1">
-                  Định dạng: <span className="font-bold text-slate-700">{formatVND(Number(giaTriToiThieu))}</span>
+                <p className="text-xs text-ink-muted font-medium mt-1 tabular-nums">
+                  Định dạng: <span className="font-bold text-ink">{formatVND(Number(giaTriToiThieu))}</span>
                 </p>
               ) : (
-                <p className="text-[11px] text-slate-400 mt-1">Nhập 0 hoặc để trống cho mọi đơn hàng</p>
+                <p className="text-xs text-ink-subtle mt-1">Nhập 0 hoặc để trống cho mọi đơn hàng</p>
               )}
             </div>
           </div>
         </div>
 
         {/* ── CARD 3: Thời gian áp dụng ── */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-purple-600" />
-              Thời gian áp dụng
+        <div className="bg-surface-card border border-line rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-line pb-3.5">
+            <h2 className="font-display text-sm font-bold text-ink flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-brand-600" aria-hidden="true" />
+              <span>Thời gian áp dụng</span>
             </h2>
-            <span className="text-xs text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg font-semibold border border-purple-200">
+            <span className="text-xs text-ink-secondary bg-surface-subtle px-2.5 py-0.5 rounded-full font-semibold">
               Thời hạn
             </span>
           </div>
 
           <div className="max-w-md">
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Ngày giờ hết hạn <span className="text-rose-500">*</span>
+            <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+              Ngày giờ hết hạn <span className="text-status-danger">*</span>
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Clock className="w-4 h-4 text-purple-600" />
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-brand-600">
+                <Clock className="w-4 h-4" aria-hidden="true" />
               </div>
               <input
                 type="datetime-local"
@@ -966,23 +969,25 @@ const VoucherFormPage = () => {
                   if (errors.ngayHetHan) setErrors((prev) => ({ ...prev, ngayHetHan: null }));
                   markDirty();
                 }}
-                className={`w-full pl-10 pr-3.5 py-2.5 bg-white border ${
+                className={`w-full pl-10 pr-3.5 py-2.5 bg-surface-card border ${
                   errors.ngayHetHan
-                    ? 'border-rose-400 focus:ring-rose-500/20'
-                    : 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20'
-                } rounded-xl text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 transition-all shadow-xs`}
+                    ? 'border-status-danger focus:ring-status-danger/20'
+                    : 'border-line focus:border-brand-600 focus:ring-brand-600/15'
+                } rounded-xl text-ink text-sm font-medium tabular-nums focus:outline-none focus:ring-2 transition-colors`}
               />
             </div>
             {errors.ngayHetHan ? (
-              <p className="mt-1.5 text-xs text-rose-500 font-medium flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                {errors.ngayHetHan}
+              <p className="mt-1.5 text-xs text-status-danger-text font-medium flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{errors.ngayHetHan}</span>
               </p>
             ) : (
               ngayHetHan && (
-                <p className="text-[11px] text-purple-700 font-medium mt-1.5 flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                  Mã sẽ hết hiệu lực vào: <span className="font-bold">{formatDateDisplay(ngayHetHan)}</span>
+                <p className="text-xs text-brand-700 font-medium mt-1.5 flex items-center gap-1 tabular-nums">
+                  <Sparkles className="w-3.5 h-3.5 text-brand-600 shrink-0" aria-hidden="true" />
+                  <span>
+                    Mã sẽ hết hiệu lực vào: <span className="font-bold">{formatDateDisplay(ngayHetHan)}</span>
+                  </span>
                 </p>
               )
             )}
@@ -990,29 +995,29 @@ const VoucherFormPage = () => {
         </div>
       </form>
 
-      {/* ── Confirmation Modal: Unsaved Changes Guard (Tông sáng) ── */}
+      {/* ── Confirmation Modal: Unsaved Changes Guard ── */}
       {showExitConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55">
+          <div className="relative w-full max-w-md bg-surface-card rounded-2xl p-6 shadow-modal space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
-                <AlertTriangle className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning-strong shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-800">Xác nhận rời khỏi trang</h3>
-                <p className="text-xs text-slate-500">Dữ liệu vừa nhập chưa được lưu</p>
+                <h3 className="font-display text-base font-bold text-ink">Xác nhận rời khỏi trang</h3>
+                <p className="text-xs text-ink-muted">Dữ liệu vừa nhập chưa được lưu</p>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm text-slate-600">
+            <div className="bg-surface-subtle/75 rounded-xl p-3.5 text-sm text-ink-secondary">
               Bạn có chắc chắn muốn rời khỏi trang không? Mọi thay đổi chưa lưu sẽ bị mất hoàn toàn.
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setShowExitConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-colors"
+                className="px-4 py-2 rounded-xl border border-line bg-surface-card text-ink-secondary hover:bg-surface-subtle text-xs font-semibold transition-colors cursor-pointer"
               >
                 Tiếp tục chỉnh sửa
               </button>
@@ -1024,7 +1029,7 @@ const VoucherFormPage = () => {
                   setIsDirty(false);
                   navigate('/admin/vouchers');
                 }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-lg shadow-rose-600/20 transition-colors"
+                className="px-4 py-2 rounded-xl bg-status-danger hover:bg-status-danger-strong text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 Rời khỏi trang
               </button>
