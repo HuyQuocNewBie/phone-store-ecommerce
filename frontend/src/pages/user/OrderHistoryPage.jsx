@@ -123,6 +123,17 @@ const POPULAR_VIETNAM_BANKS = [
 /* ─── Status Helpers ─────────────────────────────────────────────────────── */
 const isOrderWaitingPayment = (status) => ['Chờ thanh toán', 'ChoThanhToan'].includes(status);
 
+const isOrderVnpay = (order) => {
+  if (!order) return false;
+  const method = String(
+    order.PhuongThucThanhToan || order.phuongThucThanhToan || order.paymentMethod || ''
+  ).toUpperCase();
+  return method.includes('VNPAY') || method.includes('VN PAY');
+};
+
+const canRetryOrderPayment = (order) =>
+  Boolean(order && isOrderWaitingPayment(order.TrangThaiDonHang) && isOrderVnpay(order));
+
 const isOrderCancellable = (status) =>
   ['Chờ xác nhận', 'ChoXacNhan', 'ChoDuyet'].includes(status);
 
@@ -1611,12 +1622,10 @@ const OrderHistoryPage = () => {
   };
 
   const handleRetryPayment = async (order) => {
-    if (!order || !order.MaDonHang) return;
+    if (!order || !order.MaDonHang || !isOrderVnpay(order)) return;
     const orderId = order.MaDonHang;
-    const methodUpper = String(order.PhuongThucThanhToan || '').toUpperCase();
-    const isVnpay = methodUpper.includes('VNPAY') || methodUpper.includes('VN PAY');
-    const gatewayLabel = isVnpay ? 'VNPay' : 'ZaloPay';
-    const endpoint = isVnpay ? '/payment/create-vnpay' : '/payment/create-zalopay';
+    const gatewayLabel = 'VNPay';
+    const endpoint = '/payment/create-vnpay';
 
     setRetryingPaymentOrderId(orderId);
     toast.loading(`Đang tạo liên kết thanh toán ${gatewayLabel}...`, { id: `retry-pay-${orderId}` });
@@ -1996,13 +2005,13 @@ const OrderHistoryPage = () => {
                           )}
                         </button>
 
-                        {isOrderWaitingPayment(order.TrangThaiDonHang) && (
+                        {canRetryOrderPayment(order) && (
                           <button
                             type="button"
                             onClick={() => handleRetryPayment(order)}
                             disabled={retryingPaymentOrderId === order.MaDonHang}
                             className="px-3.5 h-9 bg-accent-600 hover:bg-accent-700 text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-                            title="Thanh toán ngay đơn hàng trực tuyến"
+                            title="Thanh toán ngay qua VNPay"
                           >
                             {retryingPaymentOrderId === order.MaDonHang ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
