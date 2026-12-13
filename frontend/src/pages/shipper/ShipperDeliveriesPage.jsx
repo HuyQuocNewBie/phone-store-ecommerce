@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Truck,
@@ -41,17 +42,17 @@ import {
 
 const TABS = [
   {
-    id: 'waiting',
+    id: 'pending',
     label: 'Đơn chờ nhận giao',
-    shortLabel: 'Chờ nhận',
+    subtitle: 'Kiểm tra đúng kiện hàng từ kho, số tiền COD và nhận đơn để bắt đầu đi giao.',
     status: ORDER_STATUS.CHO_GIAO_HANG,
     statuses: [ORDER_STATUS.CHO_GIAO_HANG],
     icon: Clock,
   },
   {
-    id: 'delivering',
+    id: 'shipping',
     label: 'Đơn đang đi giao',
-    shortLabel: 'Đang giao',
+    subtitle: 'Liên hệ khách hàng, kiểm tra số tiền COD cần thu và chụp ảnh bàn giao khi hoàn tất.',
     status: ORDER_STATUS.DANG_GIAO,
     statuses: [ORDER_STATUS.DANG_GIAO],
     icon: Truck,
@@ -59,12 +60,18 @@ const TABS = [
   {
     id: 'history',
     label: 'Lịch sử đã giao',
-    shortLabel: 'Lịch sử',
+    subtitle: 'Tra cứu các đơn đã giao thành công, ảnh bằng chứng bàn giao và đơn hoàn hàng.',
     status: ORDER_STATUS.DA_GIAO,
     statuses: [ORDER_STATUS.DA_GIAO, ORDER_STATUS.GIAO_THAT_BAI],
     icon: History,
   },
 ];
+
+const resolveShipperTab = (tabParam) => {
+  if (tabParam === 'shipping' || tabParam === 'delivering') return 'shipping';
+  if (tabParam === 'history') return 'history';
+  return 'pending';
+};
 
 const TAB_STATUS_SETS = Object.fromEntries(
   TABS.map((tab) => [tab.id, new Set(tab.statuses)])
@@ -159,12 +166,21 @@ const getCodAmount = (order) => {
 };
 
 const ShipperDeliveriesPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = resolveShipperTab(searchParams.get('tab'));
+
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      setSearchParams({ tab: resolveShipperTab(nextTab) });
+    },
+    [setSearchParams]
+  );
+
   const [deliveries, setDeliveries] = useState([]);
   const [sessionHistory, setSessionHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('waiting');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 4;
@@ -344,7 +360,7 @@ const ShipperDeliveriesPage = () => {
   const waitingOrders = useMemo(
     () =>
       normalizedOrders.filter((d) =>
-        TAB_STATUS_SETS.waiting.has(d.normalizedStatus)
+        TAB_STATUS_SETS.pending.has(d.normalizedStatus)
       ),
     [normalizedOrders]
   );
@@ -352,7 +368,7 @@ const ShipperDeliveriesPage = () => {
   const deliveringOrders = useMemo(
     () =>
       normalizedOrders.filter((d) =>
-        TAB_STATUS_SETS.delivering.has(d.normalizedStatus)
+        TAB_STATUS_SETS.shipping.has(d.normalizedStatus)
       ),
     [normalizedOrders]
   );
@@ -405,17 +421,8 @@ const ShipperDeliveriesPage = () => {
     ]
   );
 
-  const tabBadgeCount = useMemo(
-    () => ({
-      waiting: kpiSummary.waitingCount,
-      delivering: kpiSummary.deliveringCount,
-      history: kpiSummary.historyCount,
-    }),
-    [kpiSummary]
-  );
-
   const tabOrders = useMemo(() => {
-    if (activeTab === 'delivering') return deliveringOrders;
+    if (activeTab === 'shipping') return deliveringOrders;
     if (activeTab === 'history') return historyOrders;
     return waitingOrders;
   }, [activeTab, waitingOrders, deliveringOrders, historyOrders]);
@@ -536,7 +543,7 @@ const ShipperDeliveriesPage = () => {
       toast.success(`Đã nhận đơn ${orderCode} đi giao!`, {
         id: `accept-${orderId}`,
       });
-      setActiveTab('delivering');
+      setActiveTab('shipping');
       fetchDeliveries({ silent: true, force: true });
     } catch (err) {
       toast.error(
@@ -731,7 +738,7 @@ const ShipperDeliveriesPage = () => {
   const activeTabMeta = TABS.find((t) => t.id === activeTab) || TABS[0];
 
   return (
-    <div className="flex-1 px-3.5 sm:px-6 pt-4 sm:pt-6 pb-24 sm:pb-10 max-w-6xl w-full mx-auto space-y-5">
+    <div className="flex-1 px-3.5 sm:px-6 pt-4 sm:pt-6 pb-8 sm:pb-10 max-w-6xl w-full mx-auto space-y-5">
       {/* ── Top Action Header & Shift Operational Summary Strip ── */}
       <section className="bg-surface-card border border-line rounded-2xl overflow-hidden">
         <div className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -740,7 +747,7 @@ const ShipperDeliveriesPage = () => {
               Quản lý giao hàng &amp; thu hộ COD
             </h2>
             <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
-              Nhận kiện từ kho, kiểm tra chính xác số tiền COD và chụp ảnh bàn giao cho khách.
+              {activeTabMeta.subtitle}
             </p>
           </div>
 
@@ -764,9 +771,9 @@ const ShipperDeliveriesPage = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line-subtle border-t border-line-subtle">
           <button
             type="button"
-            onClick={() => setActiveTab('waiting')}
+            onClick={() => setActiveTab('pending')}
             className={`px-3.5 sm:px-4 py-3 text-left transition-colors cursor-pointer ${
-              activeTab === 'waiting'
+              activeTab === 'pending'
                 ? 'bg-accent-50'
                 : 'bg-surface-card hover:bg-canvas'
             }`}
@@ -783,9 +790,9 @@ const ShipperDeliveriesPage = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('delivering')}
+            onClick={() => setActiveTab('shipping')}
             className={`px-3.5 sm:px-4 py-3 text-left transition-colors cursor-pointer ${
-              activeTab === 'delivering'
+              activeTab === 'shipping'
                 ? 'bg-brand-50'
                 : 'bg-surface-card hover:bg-canvas'
             }`}
@@ -830,79 +837,6 @@ const ShipperDeliveriesPage = () => {
           </button>
         </div>
       </section>
-
-      {/* ── Navigation Tabs (Desktop Inline Segmented Control · Mobile Fixed Thumb Bar) ── */}
-      <div
-        role="tablist"
-        aria-label="Trạng thái đơn giao hàng"
-        className="
-          fixed bottom-0 inset-x-0 z-30
-          bg-surface-card border-t border-line shadow-sticky-bar
-          px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]
-          grid grid-cols-3 gap-1.5
-          sm:static sm:z-auto sm:shadow-none sm:border sm:border-line sm:rounded-2xl sm:p-1.5
-        "
-      >
-        {TABS.map((tab) => {
-          const TabIcon = tab.icon;
-          const isActive = activeTab === tab.id;
-          const count = tabBadgeCount[tab.id] || 0;
-
-          const activeClasses =
-            tab.id === 'waiting'
-              ? 'bg-accent-700 text-white'
-              : tab.id === 'delivering'
-              ? 'bg-brand-700 text-white'
-              : 'bg-status-success-strong text-white';
-
-          const badgeClasses = isActive
-            ? 'bg-white/20 text-white'
-            : 'bg-surface-subtle text-ink-secondary';
-
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
-              className={`
-                flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2
-                min-h-[54px] sm:min-h-[46px] px-1.5 sm:px-2.5 md:px-4 pt-2 pb-1.5 sm:py-2.5
-                rounded-xl text-[11px] sm:text-xs md:text-sm font-semibold
-                transition-colors duration-150 cursor-pointer
-                ${
-                  isActive
-                    ? activeClasses
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-subtle'
-                }
-              `}
-            >
-              <div className="relative flex items-center justify-center">
-                <TabIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span
-                  className={`sm:hidden absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
-                    isActive
-                      ? 'bg-white text-ink'
-                      : 'bg-ink text-white'
-                  }`}
-                >
-                  {count}
-                </span>
-              </div>
-              <span className="sm:hidden leading-tight text-center truncate max-w-full">
-                {tab.shortLabel}
-              </span>
-              <span className="hidden sm:inline whitespace-nowrap truncate">{tab.label}</span>
-              <span
-                className={`hidden sm:inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 md:px-2 rounded-full text-xs font-bold tabular-nums shrink-0 ${badgeClasses}`}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
 
       {/* ── Active Section Bar + Search Input ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -988,9 +922,9 @@ const ShipperDeliveriesPage = () => {
       ) : filteredOrders.length === 0 ? (
         <div className="bg-surface-card border border-line rounded-2xl p-8 sm:p-12 text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-surface-subtle text-ink-muted flex items-center justify-center">
-            {activeTab === 'waiting' ? (
+            {activeTab === 'pending' ? (
               <Clock className="w-6 h-6" aria-hidden="true" />
-            ) : activeTab === 'delivering' ? (
+            ) : activeTab === 'shipping' ? (
               <Truck className="w-6 h-6" aria-hidden="true" />
             ) : (
               <History className="w-6 h-6" aria-hidden="true" />
@@ -999,27 +933,27 @@ const ShipperDeliveriesPage = () => {
           <h3 className="font-display text-base font-bold text-ink">
             {searchTerm.trim()
               ? 'Không tìm thấy đơn giao hàng phù hợp'
-              : activeTab === 'waiting'
+              : activeTab === 'pending'
               ? 'Hiện chưa có đơn nào chờ nhận giao'
-              : activeTab === 'delivering'
+              : activeTab === 'shipping'
               ? 'Bạn chưa có đơn nào đang đi giao'
               : 'Chưa có lịch sử giao hàng'}
           </h3>
           <p className="text-sm text-ink-muted max-w-lg mx-auto leading-relaxed">
             {searchTerm.trim()
               ? `Không có đơn nào khớp với từ khóa "${searchTerm.trim()}".`
-              : activeTab === 'waiting'
+              : activeTab === 'pending'
               ? 'Khi nhân viên kho đóng gói xong và chuyển sang Shipper, đơn hàng mới sẽ tự động hiển thị tại đây.'
-              : activeTab === 'delivering'
+              : activeTab === 'shipping'
               ? 'Chuyển sang mục "Đơn chờ nhận giao" để tiếp nhận các kiện hàng mới từ kho.'
               : 'Sau khi bạn xác nhận giao hàng thành công hoặc báo hoàn hàng, đơn hàng và ảnh bằng chứng giao sẽ được lưu hiển thị tại đây.'}
           </p>
-          {!searchTerm.trim() && activeTab !== 'waiting' && (
+          {!searchTerm.trim() && activeTab !== 'pending' && (
             <div className="pt-2">
               <button
                 type="button"
                 onClick={() =>
-                  setActiveTab(activeTab === 'history' && deliveringOrders.length > 0 ? 'delivering' : 'waiting')
+                  setActiveTab(activeTab === 'history' && deliveringOrders.length > 0 ? 'shipping' : 'pending')
                 }
                 className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold transition-colors cursor-pointer"
               >

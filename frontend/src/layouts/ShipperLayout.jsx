@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
-import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
+  Clock,
   Truck,
+  History,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -13,30 +15,46 @@ import NotificationBell from '../components/common/NotificationBell';
 
 const SHIPPER_NAV_ITEMS = [
   {
+    id: 'pending',
+    icon: Clock,
+    label: 'Đơn chờ nhận giao',
+    path: '/shipper/deliveries?tab=pending',
+  },
+  {
+    id: 'shipping',
     icon: Truck,
-    label: 'Đơn giao hàng',
-    path: '/shipper/deliveries',
+    label: 'Đơn đang đi giao',
+    path: '/shipper/deliveries?tab=shipping',
+  },
+  {
+    id: 'history',
+    icon: History,
+    label: 'Lịch sử đã giao',
+    path: '/shipper/deliveries?tab=history',
   },
 ];
 
-const ROUTE_META = {
-  '/shipper/deliveries': {
-    title: 'Điều phối giao hàng',
-    badge: 'Shipper',
-  },
+const getActiveTabId = (pathname, search) => {
+  if (!pathname.startsWith('/shipper/deliveries')) return 'pending';
+  const tab = new URLSearchParams(search).get('tab');
+  if (tab === 'shipping' || tab === 'delivering') return 'shipping';
+  if (tab === 'history') return 'history';
+  return 'pending';
 };
 
-const getRouteMeta = (pathname) => {
-  if (ROUTE_META[pathname]) return ROUTE_META[pathname];
-  const matched = Object.keys(ROUTE_META)
-    .sort((a, b) => b.length - a.length)
-    .find((key) => pathname.startsWith(key));
-  return (
-    ROUTE_META[matched] || {
-      title: 'Cổng Nhân viên Giao hàng',
-      badge: 'Shipper',
-    }
-  );
+const ROUTE_META = {
+  pending: {
+    title: 'Đơn chờ nhận giao',
+    badge: 'Shipper',
+  },
+  shipping: {
+    title: 'Đơn đang đi giao',
+    badge: 'Shipper',
+  },
+  history: {
+    title: 'Lịch sử đã giao',
+    badge: 'Shipper',
+  },
 };
 
 const resolveAvatarUrl = (url) => {
@@ -71,7 +89,11 @@ const ShipperLayout = ({ children }) => {
   const [logoError, setLogoError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
 
-  const routeMeta = getRouteMeta(location.pathname);
+  const activeNavId = getActiveTabId(location.pathname, location.search);
+  const routeMeta = ROUTE_META[activeNavId] || {
+    title: 'Cổng Nhân viên Giao hàng',
+    badge: 'Shipper',
+  };
 
   const shipperName = user?.HoTen || user?.TaiKhoan || 'Nhân viên giao hàng';
   const avatarLetter = shipperName[0]?.toUpperCase() || 'S';
@@ -112,11 +134,7 @@ const ShipperLayout = ({ children }) => {
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
-
-  const activeNavPath = SHIPPER_NAV_ITEMS.map((item) => item.path)
-    .filter((p) => location.pathname === p || location.pathname.startsWith(`${p}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  }, [location.pathname, location.search]);
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
@@ -144,7 +162,7 @@ const ShipperLayout = ({ children }) => {
       >
         {/* Brand Logo & Portal Identity */}
         <div className="flex items-center justify-between px-4 h-16 border-b border-line overflow-hidden shrink-0">
-          <Link to="/shipper/deliveries" className="flex items-center gap-3 min-w-0">
+          <Link to="/shipper/deliveries?tab=pending" className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-surface-subtle border border-line flex items-center justify-center shrink-0 overflow-hidden p-1">
               {!logoError ? (
                 <img
@@ -209,12 +227,13 @@ const ShipperLayout = ({ children }) => {
 
         {/* Navigation Menu */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Điều hướng chính">
-          {SHIPPER_NAV_ITEMS.map(({ icon: Icon, label, path }) => {
-            const active = path === activeNavPath;
+          {SHIPPER_NAV_ITEMS.map(({ id, icon: Icon, label, path }) => {
+            const active = id === activeNavId;
             return (
-              <NavLink
-                key={path}
+              <Link
+                key={id}
                 to={path}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setMobileOpen(false)}
                 title={collapsed ? label : undefined}
                 className={`
@@ -252,7 +271,7 @@ const ShipperLayout = ({ children }) => {
                     {label}
                   </div>
                 )}
-              </NavLink>
+              </Link>
             );
           })}
         </nav>
@@ -338,7 +357,7 @@ const ShipperLayout = ({ children }) => {
             </button>
 
             <Link
-              to="/shipper/deliveries"
+              to="/shipper/deliveries?tab=pending"
               className="hidden sm:flex lg:hidden w-8 h-8 rounded-lg bg-surface-subtle border border-line items-center justify-center overflow-hidden p-0.5 shrink-0"
               aria-label="SmartZone Giao hàng"
             >
