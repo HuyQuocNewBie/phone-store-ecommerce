@@ -336,7 +336,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
   const [historyPage, setHistoryPage] = useState(1);
   const HISTORY_ITEMS_PER_PAGE = 10;
 
-  // Modal Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO)
+  // Modal Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC
   const [inspectingPO, setInspectingPO] = useState(null);
   const [inspectItems, setInspectItems] = useState([]);
   const [inspectNote, setInspectNote] = useState('');
@@ -721,7 +721,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     return filteredImportReceipts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filteredImportReceipts, currentPage]);
 
-  // ── Open Modal 3: Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC (PO) ──
+  // ── Open Modal 3: Kiểm đếm & Lập phiếu nhập kho từ đơn đặt hàng NCC ──
   const openInspectModal = (po) => {
     if (!po) return;
     const rows = (po.ChiTiet || []).map((item) => {
@@ -1823,9 +1823,9 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                         <thead>
                           <tr className="bg-surface-subtle/60 border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wider">
                             <th className="py-2.5 px-5 min-w-[280px]">Biến thể SKU trong đơn PO</th>
-                            <th className="py-2.5 px-4 text-center whitespace-nowrap">SL đặt (PO)</th>
+                            <th className="py-2.5 px-4 text-center whitespace-nowrap">SL đặt</th>
                             <th className="py-2.5 px-4 text-right whitespace-nowrap">Đơn giá nhập</th>
-                            <th className="py-2.5 px-4 text-right whitespace-nowrap">Thành tiền PO</th>
+                            <th className="py-2.5 px-4 text-right whitespace-nowrap">Thành tiền</th>
                             <th className="py-2.5 px-5 text-center whitespace-nowrap">Tồn kho hiện tại</th>
                           </tr>
                         </thead>
@@ -2363,7 +2363,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
-      {/* ── MODAL: KIỂM ĐẾM & LẬP PHIẾU NHẬP KHO TỪ ĐƠN ĐẶT HÀNG NCC (PO) ── */}
+      {/* ── MODAL: KIỂM ĐẾM & LẬP PHIẾU NHẬP KHO TỪ ĐƠN ĐẶT HÀNG NCC ── */}
       {/* ══════════════════════════════════════════════════════════════════════════════ */}
       {inspectingPO &&
         createPortal(
@@ -2494,7 +2494,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                       <thead>
                         <tr className="bg-surface-subtle/70 border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wider">
                           <th className="py-3 px-4 min-w-[230px]">Biến thể SKU</th>
-                          <th className="py-3 px-3 text-center whitespace-nowrap">SL đặt (PO)</th>
+                          <th className="py-3 px-3 text-center whitespace-nowrap">SL đặt</th>
                           <th className="py-3 px-3 text-center whitespace-nowrap">
                             SL thực nhận <span className="text-status-danger">*</span>
                           </th>
@@ -2688,7 +2688,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                 <div className="rounded-xl border border-line bg-surface-subtle/40 overflow-hidden">
                   <div className="bg-line gap-px grid grid-cols-2 sm:grid-cols-4 text-center">
                     <div className="p-3 bg-surface-card">
-                      <p className="text-[11px] font-semibold text-ink-muted">Tổng SL đặt (PO)</p>
+                      <p className="text-[11px] font-semibold text-ink-muted">Tổng SL đặt</p>
                       <p className="font-display text-lg font-extrabold text-brand-700 mt-0.5 tabular-nums">
                         {inspectSummary.tongDat}
                       </p>

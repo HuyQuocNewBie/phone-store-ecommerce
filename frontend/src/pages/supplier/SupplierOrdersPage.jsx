@@ -607,7 +607,7 @@ const SupplierOrdersPage = () => {
         </div>
       </div>
 
-      {/* ── Danh sách Đơn đặt hàng (PO) ── */}
+      {/* ── Danh sách Đơn đặt hàng ── */}
       {loading ? (
         <div className="bg-surface-card rounded-2xl border border-line py-16 flex flex-col items-center justify-center gap-3 text-ink-muted">
           <Loader2 className="w-7 h-7 animate-spin text-brand-700" aria-hidden="true" />
