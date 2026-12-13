@@ -2,13 +2,11 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Star,
   ThumbsUp,
-  MessageSquare,
   ChevronDown,
   ImageIcon,
   Shield,
   Loader2,
   X,
-  Send,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../../services/api";
@@ -149,85 +147,12 @@ const ImageLightbox = ({ src, alt, onClose }) => {
 };
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   ReplyForm – Khung nhập trả lời (Reply Form có bộ đếm ký tự 0/3000)
-───────────────────────────────────────────────────────────────────────────── */
-const ReplyForm = ({ reviewId, onCancel, onSuccess }) => {
-  const [content, setContent] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const MAX_CHARS = 3000;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const trimmed = content.trim();
-    if (!trimmed) return;
-
-    try {
-      setSubmitting(true);
-      await api.post(`/reviews/${reviewId}/replies`, { NoiDung: trimmed });
-      toast.success("Đã gửi câu trả lời thành công!");
-      setContent("");
-      if (onSuccess) onSuccess();
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Không thể gửi câu trả lời");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="mt-3.5 pt-3 border-t border-slate-100 space-y-2">
-      <div className="relative">
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value.slice(0, MAX_CHARS))}
-          placeholder="Nhập nội dung bình luận..."
-          rows={3}
-          className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2
-                     focus:ring-blue-500/30 focus:border-blue-400 text-sm text-slate-800 placeholder:text-slate-400
-                     resize-none bg-slate-50 transition-all"
-        />
-        <span className="absolute bottom-2.5 right-3 text-[11px] font-medium text-slate-400 select-none">
-          {content.length}/{MAX_CHARS}
-        </span>
-      </div>
-
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={submitting}
-          className="px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600
-                     hover:bg-slate-100 transition-all cursor-pointer"
-        >
-          Huỷ
-        </button>
-        <button
-          type="submit"
-          disabled={!content.trim() || submitting}
-          className="px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold
-                     hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed
-                     flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-        >
-          {submitting ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Send className="w-3.5 h-3.5" />
-          )}
-          Gửi
-        </button>
-      </div>
-    </form>
-  );
-};
-
-/* ─────────────────────────────────────────────────────────────────────────────
    ReviewCard – Thẻ đánh giá từng người dùng (Review List Item)
    Criteria tags: Hiện TẤT CẢ nhãn từ CRITERIA_LABELS_MAP (mọi mức rating)
    Badge style: nền xám nhạt, chữ tối – khớp với PHP
 ───────────────────────────────────────────────────────────────────────────── */
-const ReviewCard = ({ review, onLike, onLikeReply, onReplySuccess }) => {
+const ReviewCard = ({ review, onLike, onLikeReply }) => {
   const { isAuthenticated } = useAuth();
-  const [showReplyForm, setShowReplyForm] = useState(false);
   const [likeAnimating, setLikeAnimating] = useState(false);
   const [lightboxImg, setLightboxImg] = useState(null);
 
@@ -255,18 +180,24 @@ const ReviewCard = ({ review, onLike, onLikeReply, onReplySuccess }) => {
     return list;
   }, [review.criteria]);
 
+  // Chỉ hiển thị phản hồi chính thức từ Quản trị viên (Admin)
+  const adminReplies = useMemo(
+    () =>
+      (review.replies || []).filter(
+        (rep) => Boolean(rep.isAdmin) || Number(rep.MaVaiTro) === 1
+      ),
+    [review.replies]
+  );
+
   const authorName = formatAnonymizedName(review.HoTen);
   const firstLetter = (authorName.charAt(0) || "U").toUpperCase();
 
   return (
-    <div
-      className="py-6 first:pt-0 last:border-b-0 last:pb-0 flex gap-4"
-      style={{ borderBottom: "1px solid rgba(145, 158, 171, 0.24)" }}
-    >
+    <div className="py-6 first:pt-0 last:pb-5 last:mb-4 border-b border-line-subtle last:border-b-0 flex flex-col sm:flex-row gap-4">
       {/* ── Cột trái: Avatar + Tên ẩn danh ── */}
-      <div className="w-[200px] shrink-0 flex items-start gap-3">
+      <div className="w-full sm:w-[200px] shrink-0 flex items-center sm:items-start gap-3">
         <div
-          className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600
+          className="w-10 h-10 rounded-full bg-brand-600
                       flex items-center justify-center text-white font-bold text-sm shadow-xs shrink-0 select-none"
         >
           {firstLetter}
@@ -341,13 +272,12 @@ const ReviewCard = ({ review, onLike, onLikeReply, onReplySuccess }) => {
           <span>Đánh giá đã đăng vào {timeAgo(review.NgayTao)}</span>
         </div>
 
-        {/* Nút Thích & Trả lời */}
+        {/* Nút Thích */}
         <div className="flex items-center gap-2">
-          {/* Toggle Thích */}
           <button
             type="button"
             onClick={handleLike}
-            className={`flex items-center gap-1 px-2 py-1 border rounded-full text-sm font-medium transition-colors cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1 border rounded-full text-sm font-medium transition-colors cursor-pointer ${
               review.isLiked
                 ? "text-blue-600 border-blue-600 bg-blue-50"
                 : "text-slate-700 border-slate-300 bg-white hover:bg-slate-50"
@@ -360,89 +290,57 @@ const ReviewCard = ({ review, onLike, onLikeReply, onReplySuccess }) => {
             />
             <span>{review.soLuotThich || 0}</span>
           </button>
-
-          {/* Nút Trả lời */}
-          {isAuthenticated && (
-            <button
-              type="button"
-              onClick={() => setShowReplyForm((prev) => !prev)}
-              className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 rounded-full text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span>Trả lời</span>
-              {(review.replies?.length || 0) > 0 && (
-                <span className="text-slate-400 font-normal">
-                  ({review.replies.length})
-                </span>
-              )}
-            </button>
-          )}
         </div>
 
-        {/* Khung Nhập Trả Lời */}
-        {showReplyForm && (
-          <ReplyForm
-            reviewId={review.MaDanhGia}
-            onCancel={() => setShowReplyForm(false)}
-            onSuccess={() => {
-              setShowReplyForm(false);
-              if (onReplySuccess) onReplySuccess();
-            }}
-          />
-        )}
-
-        {/* Khối Phản Hồi (Replies) */}
-        {review.replies?.length > 0 && (
-          <div className="mt-3 space-y-3">
-            {review.replies.map((reply) => {
-              const replyName = reply.isAdmin ? "Quản trị viên" : formatAnonymizedName(reply.HoTen);
-              return (
-                <div
-                  key={reply.MaTraLoi}
-                  className="flex gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100"
-                >
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
-                    {replyName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center flex-wrap gap-2 mb-1">
-                      <span className="text-xs font-bold text-slate-800">{replyName}</span>
-                      {reply.isAdmin && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold shadow-xs">
-                          <Shield className="w-3 h-3" />
-                          QTV
-                        </span>
-                      )}
-                      <span className="text-[11px] text-slate-400">
-                        {timeAgo(reply.NgayTao)}
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                      {reply.NoiDung}
-                    </p>
-                    {/* Nút Thích reply */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isAuthenticated) {
-                          toast.error("Vui lòng đăng nhập để thích câu trả lời");
-                          return;
-                        }
-                        onLikeReply(reply.MaTraLoi, "reply", reply.isLiked);
-                      }}
-                      className={`flex items-center gap-1 mt-2 px-2 py-0.5 border rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
-                        reply.isLiked
-                          ? "text-blue-600 border-blue-600 bg-blue-50"
-                          : "text-slate-500 border-slate-200 bg-white hover:bg-slate-50"
-                      }`}
-                    >
-                      <ThumbsUp className={`w-3 h-3 ${reply.isLiked ? "fill-blue-600" : ""}`} />
-                      <span>{(reply.soLuotThich || 0) > 0 ? reply.soLuotThich : ""}</span>
-                    </button>
-                  </div>
+        {/* Khối Phản Hồi Chính Thức Từ Quản Trị Viên */}
+        {adminReplies.length > 0 && (
+          <div className="mt-3.5 space-y-2.5">
+            {adminReplies.map((reply) => (
+              <div
+                key={reply.MaTraLoi}
+                className="flex gap-3 bg-surface-subtle p-4 rounded-xl"
+              >
+                <div className="w-8 h-8 rounded-full bg-brand-600 flex items-center justify-center text-white text-xs font-bold shrink-0 select-none">
+                  Q
                 </div>
-              );
-            })}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center flex-wrap gap-2 mb-1">
+                    <span className="text-xs font-bold text-slate-800">
+                      Quản trị viên
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-600 text-white text-[10px] font-bold">
+                      <Shield className="w-3 h-3" />
+                      QTV
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {timeAgo(reply.NgayTao)}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    {reply.NoiDung}
+                  </p>
+                  {/* Nút Thích phản hồi QTV */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isAuthenticated) {
+                        toast.error("Vui lòng đăng nhập để thích câu trả lời");
+                        return;
+                      }
+                      onLikeReply(reply.MaTraLoi, "reply", reply.isLiked);
+                    }}
+                    className={`flex items-center gap-1 mt-2 px-2.5 py-0.5 border rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                      reply.isLiked
+                        ? "text-blue-600 border-blue-600 bg-blue-50"
+                        : "text-slate-600 border-slate-200 bg-white hover:bg-slate-50"
+                    }`}
+                  >
+                    <ThumbsUp className={`w-3 h-3 ${reply.isLiked ? "fill-blue-600" : ""}`} />
+                    <span>{(reply.soLuotThich || 0) > 0 ? reply.soLuotThich : ""}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -962,7 +860,7 @@ const ReviewSection = ({ productId, productName }) => {
           />
 
           {/* 2. Filter + Danh sách reviews trong khối trắng */}
-          <div style={{ padding: "16px", borderRadius: "16px", backgroundColor: "#fff" }}>
+          <div className="bg-white rounded-2xl p-4 sm:p-6">
             {/* 2a. Thanh Lọc */}
             <div className="mb-6 pb-5 border-b border-slate-100">
               <FilterBar
@@ -974,10 +872,13 @@ const ReviewSection = ({ productId, productName }) => {
 
             {/* 2b. Danh Sách Đánh Giá */}
             {loadingReviews && reviewPage === 1 ? (
-              <div className="space-y-4">
+              <div className="space-y-0">
                 {[...Array(3)].map((_, i) => (
-                  <div key={i} className="py-6 first:pt-0 flex gap-4 animate-pulse" style={{ borderBottom: "1px solid rgba(145, 158, 171, 0.24)" }}>
-                    <div className="w-[200px] shrink-0 flex gap-3">
+                  <div
+                    key={i}
+                    className="py-6 first:pt-0 last:pb-5 border-b border-line-subtle last:border-b-0 flex flex-col sm:flex-row gap-4 animate-pulse"
+                  >
+                    <div className="w-full sm:w-[200px] shrink-0 flex gap-3">
                       <div className="w-10 h-10 rounded-full bg-slate-200" />
                       <div className="space-y-1.5 flex-1">
                         <div className="h-3 bg-slate-200 rounded w-3/4" />
@@ -992,20 +893,21 @@ const ReviewSection = ({ productId, productName }) => {
                 ))}
               </div>
             ) : reviews.length > 0 ? (
-              <div className="space-y-0">
-                {reviews.map((review) => (
-                  <ReviewCard
-                    key={review.MaDanhGia}
-                    review={review}
-                    onLike={handleLike}
-                    onLikeReply={handleLike}
-                    onReplySuccess={handleReviewSuccess}
-                  />
-                ))}
+              <div>
+                <div className="space-y-0">
+                  {reviews.map((review) => (
+                    <ReviewCard
+                      key={review.MaDanhGia}
+                      review={review}
+                      onLike={handleLike}
+                      onLikeReply={handleLike}
+                    />
+                  ))}
+                </div>
 
                 {/* Nút "Xem thêm đánh giá" */}
                 {hasMore && (
-                  <div className="flex justify-center pt-5">
+                  <div className="flex justify-center pt-5 border-t border-line-subtle">
                     <button
                       type="button"
                       onClick={handleLoadMore}
