@@ -613,7 +613,7 @@ const AddressModal = ({
                     }
                   }}
                   disabled={isSubmitting}
-                  placeholder="Ví dụ: 128 Nguyễn Trãi, Tòa nhà A..."
+                  placeholder="128 Nguyễn Trãi, Tòa nhà A..."
                   className={`w-full bg-surface-card border rounded-xl px-3.5 h-11 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 transition-all duration-200 ${
                     errors.specificAddress
                       ? 'border-status-danger focus:border-status-danger focus:ring-status-danger-bg'
@@ -675,7 +675,7 @@ const AddressModal = ({
                   value={addressType}
                   onChange={(e) => setAddressType(e.target.value)}
                   disabled={isSubmitting}
-                  placeholder="Hoặc tự nhập tên (VD: Nhà bố mẹ, Cửa hàng...)"
+                  placeholder="Hoặc tự nhập tên (Nhà bố mẹ, Cửa hàng...)"
                   className="w-full bg-surface-card border border-line rounded-xl px-3.5 h-11 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100 transition-all duration-200 disabled:bg-canvas"
                 />
               </div>

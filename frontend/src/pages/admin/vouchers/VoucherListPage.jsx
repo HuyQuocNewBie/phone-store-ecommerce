@@ -293,7 +293,7 @@ const VoucherListPage = () => {
             />
             <input
               type="text"
-              placeholder="Tìm kiếm theo Mã giảm giá (ví dụ: SUMMER, FREESHIP)..."
+              placeholder="Tìm kiếm theo Mã giảm giá (SUMMER, FREESHIP)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-14 py-2 bg-surface-subtle border border-line rounded-xl text-ink text-sm placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"

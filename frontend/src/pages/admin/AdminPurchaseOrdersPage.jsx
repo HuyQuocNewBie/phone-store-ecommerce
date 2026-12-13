@@ -1732,7 +1732,7 @@ const AdminPurchaseOrdersPage = () => {
                     maxLength={200}
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
-                    placeholder="Ví dụ: Đặt nhầm số lượng, thay đổi kế hoạch nhập hàng hoặc điều chỉnh sang nhà cung cấp khác..."
+                    placeholder="Nhập lý do hủy hoặc thu hồi đơn đặt hàng..."
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-line bg-surface-card text-ink placeholder-ink-subtle focus:border-status-danger focus:ring-2 focus:ring-status-danger/15 outline-none transition-colors"
                   />
                 </div>

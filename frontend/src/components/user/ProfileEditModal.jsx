@@ -466,7 +466,7 @@ const ProfileEditModal = ({
                   name="soDienThoai"
                   value={formData.soDienThoai}
                   onChange={handleInputChange}
-                  placeholder="Ví dụ: 0912345678"
+                  placeholder="0912345678"
                   disabled={submitting}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 font-medium"
                 />

@@ -1743,7 +1743,7 @@ const ShipperDeliveriesPage = () => {
                   value={failCustomReason}
                   onChange={(e) => setFailCustomReason(e.target.value.slice(0, 300))}
                   disabled={failing}
-                  placeholder="Ví dụ: Đã gọi 3 cuộc lúc 14h30 nhưng khách báo hủy không nhận..."
+                  placeholder="Nhập chi tiết tình trạng giao hàng hoặc phản hồi của khách..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-line-strong bg-canvas/60 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-status-danger/20 focus:bg-surface-card focus:border-status-danger resize-none"
                 />
               </div>

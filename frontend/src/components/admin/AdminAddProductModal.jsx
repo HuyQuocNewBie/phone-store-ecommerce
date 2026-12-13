@@ -207,7 +207,7 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                 name="TenSanPham"
                 value={formData.TenSanPham}
                 onChange={handleChange}
-                placeholder="Ví dụ: iPhone 15 Pro Max"
+                placeholder="iPhone 15 Pro Max"
                 required
                 className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
               />
@@ -222,7 +222,7 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
                 name="Gia"
                 value={formData.Gia}
                 onChange={handleChange}
-                placeholder="Ví dụ: 29990000"
+                placeholder="29990000"
                 min="1000"
                 required
                 className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink tabular-nums placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"

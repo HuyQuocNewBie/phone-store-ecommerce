@@ -894,7 +894,7 @@ const CheckoutPage = () => {
                         type="text"
                         value={formData.fullName}
                         onChange={(e) => handleInputChange('fullName', e.target.value)}
-                        placeholder="Ví dụ: Nguyễn Tuấn Anh"
+                        placeholder="Nguyễn Tuấn Anh"
                         className="w-full h-10 pl-10 pr-3.5 bg-canvas border border-line-strong rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-colors"
                       />
                     </div>
@@ -919,7 +919,7 @@ const CheckoutPage = () => {
                         type="tel"
                         value={formData.phone}
                         onChange={(e) => handleInputChange('phone', e.target.value)}
-                        placeholder="Ví dụ: 0988 123 456"
+                        placeholder="0988 123 456"
                         className="w-full h-10 pl-10 pr-3.5 bg-canvas border border-line-strong rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-colors tabular-nums"
                       />
                     </div>
@@ -1006,7 +1006,7 @@ const CheckoutPage = () => {
                           type="text"
                           value={formData.address}
                           onChange={(e) => handleInputChange('address', e.target.value)}
-                          placeholder="Ví dụ: 123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. HCM"
+                          placeholder="123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. HCM"
                           className="w-full h-10 pl-10 pr-3.5 bg-canvas border border-line-strong rounded-xl text-sm text-ink placeholder:text-ink-subtle focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-colors"
                         />
                       </div>

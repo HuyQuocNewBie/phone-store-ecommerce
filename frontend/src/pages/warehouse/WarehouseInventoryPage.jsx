@@ -2679,7 +2679,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                     value={inspectNote}
                     onChange={(e) => setInspectNote(e.target.value)}
                     disabled={isSubmittingInspect}
-                    placeholder="Ví dụ: Đã đối chiếu hóa đơn NCC, phát hiện 2 máy trầy viền tách riêng không nhập kho..."
+                    placeholder="Nhập ghi chú đối chiếu hóa đơn hoặc tình trạng hàng hóa kiểm đếm..."
                     className="w-full px-3.5 py-2.5 bg-surface-card border border-line rounded-xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 resize-none"
                   />
                 </div>

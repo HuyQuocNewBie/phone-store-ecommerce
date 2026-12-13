@@ -1126,7 +1126,7 @@ const SupplierOrdersPage = () => {
                     rows={3}
                     value={confirmNote}
                     onChange={(e) => setConfirmNote(e.target.value)}
-                    placeholder="Ví dụ: Đã kiểm tra đủ hàng trong kho, dự kiến xuất giao trong 24h..."
+                    placeholder="Nhập ghi chú xác nhận tình trạng hàng và thời gian xuất giao..."
                     className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                   />
                 </div>
@@ -1219,7 +1219,7 @@ const SupplierOrdersPage = () => {
                     maxLength={255}
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="Ví dụ: Hết hàng biến thể yêu cầu, hoặc chưa thể đáp ứng tiến độ giao hàng..."
+                    placeholder="Nhập lý do từ chối đơn đặt hàng..."
                     className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-status-danger focus:ring-2 focus:ring-status-danger/15"
                   />
                 </div>
@@ -1305,7 +1305,7 @@ const SupplierOrdersPage = () => {
                     rows={3}
                     value={prepareNote}
                     onChange={(e) => setPrepareNote(e.target.value)}
-                    placeholder="Ví dụ: Đã đóng kiện xong, xe tải giao hàng dự kiến đến kho lúc 14:00..."
+                    placeholder="Nhập thông tin đóng kiện và thời gian giao kho dự kiến..."
                     className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                   />
                 </div>
@@ -1383,7 +1383,7 @@ const SupplierOrdersPage = () => {
                     maxLength={100}
                     value={invoiceNumber}
                     onChange={(e) => setInvoiceNumber(e.target.value)}
-                    placeholder="VD: HD-2026-00089 hoặc PGH-SMARTZONE-01"
+                    placeholder="HD-2026-00089 hoặc PGH-SMARTZONE-01"
                     className="w-full px-3.5 py-2.5 text-sm font-mono font-medium border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                   />
                 </div>
@@ -1474,7 +1474,7 @@ const SupplierOrdersPage = () => {
                     rows={2}
                     value={deliverNote}
                     onChange={(e) => setDeliverNote(e.target.value)}
-                    placeholder="Ví dụ: Đã giao đủ số kiện hàng kèm hóa đơn VAT bản gốc tại cửa kho..."
+                    placeholder="Nhập ghi chú bàn giao số kiện hàng và chứng từ..."
                     className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
                   />
                 </div>

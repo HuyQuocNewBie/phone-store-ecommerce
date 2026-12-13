@@ -1175,7 +1175,7 @@ const ProductListPage = () => {
                   required
                   value={approveRetailPrice}
                   onChange={(e) => setApproveRetailPrice(e.target.value)}
-                  placeholder="VD: 34990000"
+                  placeholder="34990000"
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-line bg-surface-card text-ink tabular-nums focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none"
                 />
                 {approveMarginInfo && (
@@ -1211,7 +1211,7 @@ const ProductListPage = () => {
                   maxLength={255}
                   value={approveAdminNote}
                   onChange={(e) => setApproveAdminNote(e.target.value)}
-                  placeholder="VD: Duyệt nhập thử lô đầu 10 máy..."
+                  placeholder="Nhập ghi chú duyệt (nếu có)..."
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-line bg-surface-card text-ink placeholder-ink-subtle focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none resize-none"
                 />
               </div>
@@ -1304,7 +1304,7 @@ const ProductListPage = () => {
                 required
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="VD: Giá sỉ cao hơn mặt bằng thị trường / chưa có kế hoạch kinh doanh dòng này..."
+                placeholder="Nhập lý do từ chối đề xuất sản phẩm..."
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-line bg-surface-card text-ink placeholder-ink-subtle focus:border-status-danger focus:ring-2 focus:ring-status-danger/15 outline-none resize-none"
               />
             </div>

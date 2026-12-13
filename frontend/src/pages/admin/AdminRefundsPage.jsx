@@ -1459,7 +1459,7 @@ const AdminRefundsPage = () => {
                     onChange={(e) =>
                       setStage2Form((prev) => ({ ...prev, maGiaoDich: e.target.value }))
                     }
-                    placeholder="VD: FT261205123456 hoặc mã giao dịch trên biên lai"
+                    placeholder="FT261205123456 hoặc mã giao dịch trên biên lai"
                     className="w-full px-3.5 py-2.5 bg-surface-subtle border border-line-strong rounded-xl text-xs sm:text-sm font-mono text-ink placeholder-ink-subtle focus:bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                     autoFocus
                   />
@@ -1566,7 +1566,7 @@ const AdminRefundsPage = () => {
                     onChange={(e) =>
                       setStage2Form((prev) => ({ ...prev, ghiChu: e.target.value }))
                     }
-                    placeholder="Ví dụ: Đã chuyển khoản qua app Vietcombank lúc 10h15, khách hàng đã xác nhận nhận tiền..."
+                    placeholder="Nhập ghi chú đối soát giao dịch hoàn tiền..."
                     className="w-full px-3.5 py-2 bg-surface-subtle border border-line-strong rounded-xl text-xs text-ink placeholder-ink-subtle focus:bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
                   />
                 </div>

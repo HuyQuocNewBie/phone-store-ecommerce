@@ -1485,7 +1485,7 @@ const AdminPurchaseOrderCreatePage = () => {
                 rows={3}
                 value={formNote}
                 onChange={(e) => setFormNote(e.target.value)}
-                placeholder="VD: Theo báo giá ngày hôm nay, giao về kho SmartZone trong 3 ngày làm việc..."
+                placeholder="Nhập số báo giá, yêu cầu thời gian giao hoặc lưu ý đóng gói..."
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-line bg-surface-card text-ink placeholder-ink-subtle focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none resize-y"
               />
             </div>

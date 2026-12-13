@@ -909,7 +909,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
                     }}
                     disabled={isCancelling}
-                    placeholder="VD: Vietcombank, MB Bank, Techcombank, BIDV..."
+                    placeholder="Vietcombank, MB Bank, Techcombank, BIDV..."
                     className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                   <datalist id="vietnam-banks-list">
@@ -935,7 +935,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
                     }}
                     disabled={isCancelling}
-                    placeholder="VD: 0123456789"
+                    placeholder="0123456789"
                     className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm font-mono text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                 </div>
@@ -956,7 +956,7 @@ const CancelOrderConfirmModal = ({ isOpen, onClose, order, onConfirm, isCancelli
                       setFieldErrors((prev) => ({ ...prev, refundInfo: '' }));
                     }}
                     disabled={isCancelling}
-                    placeholder="VD: NGUYEN VAN A"
+                    placeholder="NGUYEN VAN A"
                     className="w-full h-10 px-3.5 rounded-xl border border-line-strong bg-surface-card text-sm uppercase text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
                   />
                 </div>

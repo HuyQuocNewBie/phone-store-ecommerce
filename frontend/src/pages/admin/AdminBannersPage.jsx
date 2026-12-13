@@ -1297,7 +1297,7 @@ const AdminBannersPage = () => {
                         placeholder={
                           editingBanner
                             ? 'Nhập URL ảnh mới (để trống để giữ ảnh hiện tại)'
-                            : 'VD: https://example.com/banner.jpg hoặc /images/banner.jpg'
+                            : 'https://example.com/banner.jpg hoặc /images/banner.jpg'
                         }
                         className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-ink font-mono focus:outline-none focus:ring-2 transition-colors ${
                           formErrors.HinhAnh
@@ -1467,7 +1467,7 @@ const AdminBannersPage = () => {
                       setFormData((prev) => ({ ...prev, TieuDe: e.target.value }));
                       clearFieldError('TieuDe');
                     }}
-                    placeholder="VD: Siêu Sale iPhone 16 Pro Max — Giảm đến 5 triệu"
+                    placeholder="Siêu Sale iPhone 16 Pro Max — Giảm đến 5 triệu"
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-ink bg-surface-card focus:outline-none focus:ring-2 transition-colors ${
                       formErrors.TieuDe
                         ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'
@@ -1503,7 +1503,7 @@ const AdminBannersPage = () => {
                     rows={2}
                     value={formData.MoTaNgan}
                     onChange={(e) => setFormData((prev) => ({ ...prev, MoTaNgan: e.target.value }))}
-                    placeholder="VD: Trợ giá thu cũ đổi mới đến 2.500.000đ, trả góp 0% lãi suất..."
+                    placeholder="Trợ giá thu cũ đổi mới đến 2.500.000đ, trả góp 0% lãi suất..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-line bg-surface-card text-sm text-ink focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors resize-none"
                   />
                 </div>
@@ -1527,7 +1527,7 @@ const AdminBannersPage = () => {
                           setFormData((prev) => ({ ...prev, LienKetDich: e.target.value }));
                           clearFieldError('LienKetDich');
                         }}
-                        placeholder="VD: /vouchers, /products hoặc https://..."
+                        placeholder="/vouchers, /products hoặc https://..."
                         className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm text-ink bg-surface-card font-mono focus:outline-none focus:ring-2 transition-colors ${
                           formErrors.LienKetDich
                             ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/20'

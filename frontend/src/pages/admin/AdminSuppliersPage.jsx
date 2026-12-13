@@ -626,7 +626,7 @@ const AdminSuppliersPage = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="VD: Công ty CP Thế Giới Số (Digiworld)"
+                  placeholder="Công ty CP Thế Giới Số (Digiworld)"
                   value={form.TenNhaCungCap}
                   onChange={(e) => {
                     setForm((prev) => ({ ...prev, TenNhaCungCap: e.target.value }));
@@ -653,7 +653,7 @@ const AdminSuppliersPage = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="VD: 0302861742"
+                    placeholder="0302861742"
                     value={form.MaSoThue}
                     onChange={(e) => setForm((prev) => ({ ...prev, MaSoThue: e.target.value }))}
                     className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 rounded-xl text-ink text-sm font-mono tabular-nums focus:outline-none transition-colors"
@@ -665,7 +665,7 @@ const AdminSuppliersPage = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="VD: Nguyễn Minh Tuấn"
+                    placeholder="Nguyễn Minh Tuấn"
                     value={form.NguoiLienHe}
                     onChange={(e) => setForm((prev) => ({ ...prev, NguoiLienHe: e.target.value }))}
                     className="w-full px-3.5 py-2.5 bg-surface-card border border-line focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 rounded-xl text-ink text-sm focus:outline-none transition-colors"
