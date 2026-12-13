@@ -929,9 +929,6 @@ const AdminPurchaseOrderCreatePage = () => {
                 {suppliers.map((s) => (
                   <option key={s.MaNhaCungCap} value={s.MaNhaCungCap}>
                     {s.TenNhaCungCap}
-                    {s.SoTaiKhoanNCC > 0
-                      ? ` (Có ${s.SoTaiKhoanNCC} TK cổng NCC)`
-                      : ' (Chưa gắn TK NCC)'}
                   </option>
                 ))}
               </select>

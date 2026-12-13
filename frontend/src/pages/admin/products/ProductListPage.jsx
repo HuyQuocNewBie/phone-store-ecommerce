@@ -791,17 +791,6 @@ const ProductListPage = () => {
         ) : (
           /* TAB 2: ĐỀ XUẤT SẢN PHẨM MỚI TỪ NHÀ CUNG CẤP */
           <div>
-            {/* Subtle Workflow Guide Band */}
-            <div className="px-5 py-3.5 bg-brand-50/60 border-b border-line-subtle flex items-start gap-3 text-xs text-ink-secondary">
-              <Info className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="leading-relaxed">
-                <strong className="text-ink">Quy trình duyệt sản phẩm mới từ NCC:</strong> Khi Admin bấm{' '}
-                <strong>Duyệt vào danh mục</strong>, hệ thống tự động tạo sản phẩm &amp; biến thể SKU với{' '}
-                <strong>Tồn kho = 0</strong> và trạng thái <strong>Ngừng bán</strong> (ẩn khỏi cửa hàng cho tới khi nhập kho), đồng thời lưu báo giá sỉ để tạo{' '}
-                <strong>Đơn đặt hàng PO</strong> ngay.
-              </p>
-            </div>
-
             {/* Filter & Search Toolbar */}
             <div className="p-4 sm:p-5 border-b border-line-subtle flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5">

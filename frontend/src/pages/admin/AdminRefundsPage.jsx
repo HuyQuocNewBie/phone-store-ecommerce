@@ -93,8 +93,6 @@ const resolveChannelInfo = (item) => {
     icon: isZalopay ? Wallet : CreditCard,
     isAuto: false,
     description: `Khách hủy đơn đã thanh toán qua ${gatewayName} ở trạng thái Chờ xác nhận. Admin kiểm tra thông tin ngân hàng / VietQR của khách, chuyển khoản hoàn trả và tải ảnh biên lai xác nhận.`,
-    guideNote:
-      'Admin kiểm tra thông tin tài khoản ngân hàng hoặc quét mã VietQR của khách để chuyển khoản hoàn trả 100% số tiền đã thanh toán, sau đó nhập Mã giao dịch ngân hàng và tải lên ảnh biên lai xác nhận hoàn tất.',
     refPrefix: isVnpay ? 'VNP-CANCEL' : 'ZLP-CANCEL',
   };
 };
@@ -985,14 +983,11 @@ const AdminRefundsPage = () => {
 
                         {/* Tình trạng đối soát cụ thể theo từng giai đoạn */}
                         {isProcessingRefund ? (
-                          <div className="pt-3 border-t border-status-info-border/70 text-xs text-status-info-text space-y-1">
+                          <div className="pt-3 border-t border-status-info-border/70 text-xs text-status-info-text">
                             <div className="flex items-center gap-2 font-bold">
                               <RefreshCw className="w-3.5 h-3.5 text-status-info-strong shrink-0" aria-hidden="true" />
                               <span>Lệnh hoàn tiền đã được duyệt — Chờ chuyển khoản &amp; tải biên lai</span>
                             </div>
-                            <p className="text-xs text-ink-secondary leading-relaxed">
-                              {channel.guideNote}
-                            </p>
                           </div>
                         ) : isRefunded ? (
                           <div className="pt-3 border-t border-line space-y-2.5 text-xs">
