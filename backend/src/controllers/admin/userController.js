@@ -59,6 +59,7 @@ const getAllUsers = async (req, res, next) => {
          n.MaNguoiDung,
          n.TaiKhoan,
          n.Email,
+         n.SoDienThoai,
          n.MaVaiTro,
          v.TenVaiTro,
          n.MaNhaCungCap,
@@ -72,8 +73,10 @@ const getAllUsers = async (req, res, next) => {
     const users = rows.map((item, index) => ({
       STT: index + 1,
       MaNguoiDung: item.MaNguoiDung,
+      HoTen: item.TaiKhoan,
       TaiKhoan: item.TaiKhoan,
       Email: item.Email,
+      SoDienThoai: item.SoDienThoai || null,
       MaVaiTro: item.MaVaiTro,
       TenVaiTro: item.TenVaiTro,
       MaNhaCungCap: item.MaNhaCungCap || null,
@@ -92,36 +95,71 @@ const getAllUsers = async (req, res, next) => {
 
 /**
  * POST /api/v1/admin/users
- * Admin tạo mới tài khoản người dùng (hỗ trợ gán MaNhaCungCap cho vai trò Supplier = 4)
+ * Admin tạo mới tài khoản người dùng (nhận HoTen/TaiKhoan, Email, MatKhau, SoDienThoai, MaVaiTro, MaNhaCungCap, TrangThai = 1)
+ * - Validate trùng Email, băm mật khẩu bằng bcrypt
+ * - Nếu MaVaiTro == 4 (Nhà cung cấp): bắt buộc có MaNhaCungCap hợp lệ từ bảng nhacungcap
  */
 const createUser = async (req, res, next) => {
   try {
     const {
+      HoTen,
+      hoTen,
       TaiKhoan,
+      taiKhoan,
       Email,
+      email,
       MatKhau,
+      matKhau,
       MaVaiTro,
       maVaiTro,
       MaNhaCungCap,
       maNhaCungCap,
       SoDienThoai,
+      soDienThoai,
+      TrangThai,
+      trangThai,
       DiaChi,
       GioiTinh,
       NgaySinh
     } = req.body || {};
 
-    const newTaiKhoan = String(TaiKhoan || '').trim();
-    const newEmail = String(Email || '').trim();
-    const rawPassword = String(MatKhau || '');
+    const rawName = HoTen ?? hoTen ?? TaiKhoan ?? taiKhoan ?? '';
+    const newTaiKhoan = String(rawName).trim();
+    const newEmail = String(Email ?? email ?? '').trim().toLowerCase();
+    const rawPassword = String(MatKhau ?? matKhau ?? '');
+    const rawPhone = SoDienThoai !== undefined ? SoDienThoai : soDienThoai;
+    const cleanPhone = rawPhone !== undefined && rawPhone !== null && String(rawPhone).trim() !== ''
+      ? String(rawPhone).trim()
+      : null;
     const rawRole = MaVaiTro !== undefined ? MaVaiTro : maVaiTro;
     const newMaVaiTro = rawRole !== undefined && rawRole !== null && String(rawRole).trim() !== ''
       ? Number(rawRole)
       : 2;
+    const rawStatus = TrangThai !== undefined ? TrangThai : trangThai;
+    const parsedTrangThai = rawStatus === undefined || rawStatus === null || String(rawStatus).trim() === ''
+      ? 1
+      : Number(rawStatus) === 0
+        ? 0
+        : 1;
 
     if (!newTaiKhoan) {
       return res.status(400).json({
         success: false,
-        message: 'Tài khoản không được để trống'
+        message: 'Họ tên / Tên tài khoản không được để trống'
+      });
+    }
+
+    if (newTaiKhoan.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'Họ tên / Tên tài khoản phải có ít nhất 2 ký tự'
+      });
+    }
+
+    if (newTaiKhoan.length > 50) {
+      return res.status(400).json({
+        success: false,
+        message: 'Họ tên / Tên tài khoản không được vượt quá 50 ký tự'
       });
     }
 
@@ -147,6 +185,13 @@ const createUser = async (req, res, next) => {
       });
     }
 
+    if (cleanPhone && !/^(0|\+84)[0-9]{9,10}$/.test(cleanPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Số điện thoại không đúng định dạng Việt Nam (gồm 10–11 số, bắt đầu bằng 0 hoặc +84)'
+      });
+    }
+
     if (!Number.isInteger(newMaVaiTro) || newMaVaiTro <= 0) {
       return res.status(400).json({
         success: false,
@@ -155,24 +200,15 @@ const createUser = async (req, res, next) => {
     }
 
     const [duplicates] = await pool.query(
-      `SELECT MaNguoiDung, TaiKhoan, Email FROM nguoidung WHERE TaiKhoan = ? OR Email = ?`,
-      [newTaiKhoan, newEmail]
+      `SELECT MaNguoiDung, Email FROM nguoidung WHERE LOWER(Email) = LOWER(?) LIMIT 1`,
+      [newEmail]
     );
 
     if (duplicates.length > 0) {
-      const dup = duplicates[0];
-      if (dup.TaiKhoan.toLowerCase() === newTaiKhoan.toLowerCase()) {
-        return res.status(400).json({
-          success: false,
-          message: 'Tên tài khoản này đã được sử dụng bởi người dùng khác'
-        });
-      }
-      if (dup.Email.toLowerCase() === newEmail.toLowerCase()) {
-        return res.status(400).json({
-          success: false,
-          message: 'Email này đã được sử dụng bởi người dùng khác'
-        });
-      }
+      return res.status(400).json({
+        success: false,
+        message: 'Email này đã được sử dụng bởi người dùng khác'
+      });
     }
 
     const [roleRows] = await pool.query(
@@ -216,7 +252,7 @@ const createUser = async (req, res, next) => {
         hashedPassword,
         newMaVaiTro,
         supplierCheck.maNhaCungCap,
-        SoDienThoai || null,
+        cleanPhone,
         DiaChi || null,
         GioiTinh || null,
         NgaySinh || null
@@ -228,15 +264,24 @@ const createUser = async (req, res, next) => {
       message: 'Tạo tài khoản người dùng thành công',
       data: {
         MaNguoiDung: insertResult.insertId,
+        HoTen: newTaiKhoan,
         TaiKhoan: newTaiKhoan,
         Email: newEmail,
+        SoDienThoai: cleanPhone,
         MaVaiTro: newMaVaiTro,
         TenVaiTro: roleRows[0]?.TenVaiTro || '',
         MaNhaCungCap: supplierCheck.maNhaCungCap,
-        TenNhaCungCap: supplierCheck.tenNhaCungCap
+        TenNhaCungCap: supplierCheck.tenNhaCungCap,
+        TrangThai: parsedTrangThai
       }
     });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY' || error.errno === 1062) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email này đã được sử dụng bởi người dùng khác'
+      });
+    }
     next(error);
   }
 };
