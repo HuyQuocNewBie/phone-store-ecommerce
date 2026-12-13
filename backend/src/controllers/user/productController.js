@@ -1,5 +1,8 @@
 const { pool } = require('../../../config/db');
 const { ensureSoftDeleteSchema } = require('../../utils/productSoftDelete');
+const { getAvailableStockSql } = require('../../utils/variantStockHelper');
+
+const AVAILABLE_STOCK_SQL = getAvailableStockSql('sanpham');
 
 /**
  * 0. GET /api/v1/products/categories
@@ -43,7 +46,11 @@ const getProducts = async (req, res, next) => {
 
     await ensureSoftDeleteSchema();
 
-    const whereClauses = ["TrangThai = 'DangBan'", 'IsDeleted = 0'];
+    const whereClauses = [
+      "sanpham.TrangThai = 'DangBan'",
+      'sanpham.IsDeleted = 0',
+      `${AVAILABLE_STOCK_SQL} > 0`
+    ];
     const queryParams = [];
 
     // Lọc theo từ khóa tìm kiếm (search / q)
@@ -176,7 +183,7 @@ const getProducts = async (req, res, next) => {
         sanpham.TenSanPham,
         sanpham.Anh,
         sanpham.Gia,
-        sanpham.TonKho,
+        ${AVAILABLE_STOCK_SQL} AS TonKho,
         sanpham.DungLuong,
         sanpham.MauSac,
         sanpham.TrangThai,

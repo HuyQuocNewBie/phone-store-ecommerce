@@ -591,10 +591,16 @@ const createProduct = async (req, res, next) => {
       normalizedDungLuong ||
       (uniqueCapacities.length > 0 ? uniqueCapacities.join(', ') : null);
 
-    const productStatus =
+    // Tổng tồn kho khởi tạo khi thêm mới sản phẩm luôn mặc định = 0 (chỉ tăng khi duyệt phiếu nhập kho)
+    const initialTotalStock = 0;
+
+    const requestedStatus =
       TrangThai && VALID_PRODUCT_STATUSES.includes(String(TrangThai).trim())
         ? String(TrangThai).trim()
         : 'DangBan';
+
+    // Khi tổng tồn kho ban đầu <= 0, tự động đặt TrangThai = 'NgungBan' để ẩn khỏi cửa hàng cho đến khi có phiếu nhập kho được duyệt cộng tồn kho
+    const productStatus = initialTotalStock <= 0 ? 'NgungBan' : requestedStatus;
 
     let specs = body.thongsokythuat;
     if (typeof specs === 'string') {

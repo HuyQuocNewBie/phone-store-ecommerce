@@ -3,7 +3,10 @@ const { pool } = require('../../../config/db');
 const { cloudinary } = require('../../../utils/cloudinary');
 const { formatOrderCode } = require('../../utils/formatters');
 const { pushNotification } = require('../../utils/notificationHelper');
-const { ensureReturnRefundColumns } = require('../../utils/variantStockHelper');
+const {
+  ensureReturnRefundColumns
+} = require('../../utils/variantStockHelper');
+const { ensureSoftDeleteSchema } = require('../../utils/productSoftDelete');
 
 const MAX_RECEIPT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
@@ -139,38 +142,71 @@ const ensureImportRejectReasonColumn = async (conn) => {
 };
 
 /**
+ * Xác định trạng thái biến thể sau khi duyệt nhập kho:
+ * Khi tồn kho mới > 0 và biến thể chưa bị xóa mềm, tự động chuyển từ 'HetHang' hoặc 'NgungBan' sang 'DangBan'.
+ */
+const resolveApprovedVariantStatus = (variant, tonKhoMoi) => {
+  if (
+    !Number(variant.IsDeleted) &&
+    tonKhoMoi > 0 &&
+    (variant.TrangThai === 'HetHang' || variant.TrangThai === 'NgungBan')
+  ) {
+    return 'DangBan';
+  }
+  return variant.TrangThai;
+};
+
+/**
  * Helper đồng bộ cột tổng `TonKho` và `TrangThai` trên bảng `sanpham`
- * dựa trên tổng `TonKho` thực tế của toàn bộ biến thể thuộc `MaSanPham`
- * (bao gồm cả sản phẩm/biến thể đề xuất mới đang ở trạng thái `NgungBan` chờ Admin mở bán).
+ * dựa trên tổng `TonKho` thực tế của toàn bộ biến thể chưa bị xóa thuộc `MaSanPham`
+ * (khi tồn kho khả dụng > 0 sẽ tự động mở bán từ 'HetHang' hoặc 'NgungBan' sang 'DangBan').
  */
 const syncParentProductStock = async (connection, maSanPham) => {
   const [[sumRow]] = await connection.query(
     `SELECT
-       COALESCE(SUM(TonKho), 0) AS totalTonKho,
        COALESCE(SUM(CASE WHEN TrangThai != 'NgungBan' THEN TonKho ELSE 0 END), 0) AS activeTonKho
      FROM sanpham_bienthe
-     WHERE MaSanPham = ?`,
+     WHERE MaSanPham = ? AND IsDeleted = 0`,
     [maSanPham]
   );
 
   const [spRows] = await connection.query(
-    `SELECT MaSanPham, TrangThai FROM sanpham WHERE MaSanPham = ? FOR UPDATE`,
+    `SELECT MaSanPham, TrangThai, IsDeleted FROM sanpham WHERE MaSanPham = ? FOR UPDATE`,
     [maSanPham]
   );
 
   if (spRows.length > 0) {
-    const totalTonKho = Number(sumRow?.totalTonKho) || 0;
+    const sp = spRows[0];
     const activeTonKho = Number(sumRow?.activeTonKho) || 0;
-    let nextParentStatus = spRows[0].TrangThai;
-    if (activeTonKho <= 0 && nextParentStatus === 'DangBan') {
-      nextParentStatus = 'HetHang';
-    } else if (activeTonKho > 0 && nextParentStatus === 'HetHang') {
-      nextParentStatus = 'DangBan';
+    const wasStopped = sp.TrangThai === 'NgungBan';
+    let nextParentStatus = sp.TrangThai;
+
+    if (!Number(sp.IsDeleted)) {
+      if (activeTonKho <= 0 && nextParentStatus === 'DangBan') {
+        nextParentStatus = 'HetHang';
+      } else if (
+        activeTonKho > 0 &&
+        (nextParentStatus === 'HetHang' || nextParentStatus === 'NgungBan')
+      ) {
+        nextParentStatus = 'DangBan';
+      }
+    }
+
+    // Khi sản phẩm vừa chuyển từ 'NgungBan' -> 'DangBan' sau lần nhập kho đầu tiên,
+    // các biến thể cùng sản phẩm chưa được nhập (TonKho <= 0) chuyển sang 'HetHang'
+    // để không bị ẩn khỏi form sửa Admin và hiển thị đúng trạng thái trên chi tiết sản phẩm.
+    if (wasStopped && nextParentStatus === 'DangBan') {
+      await connection.query(
+        `UPDATE sanpham_bienthe
+         SET TrangThai = 'HetHang'
+         WHERE MaSanPham = ? AND IsDeleted = 0 AND TrangThai = 'NgungBan' AND TonKho <= 0`,
+        [maSanPham]
+      );
     }
 
     await connection.query(
       `UPDATE sanpham SET TonKho = ?, TrangThai = ? WHERE MaSanPham = ?`,
-      [totalTonKho, nextParentStatus, maSanPham]
+      [activeTonKho, nextParentStatus, maSanPham]
     );
   }
 };
@@ -191,6 +227,7 @@ const lockVariantForApproval = async (connection, maBienThe, maSanPham) => {
          bt.GiaNhapGanNhat,
          bt.TonKho,
          bt.TrangThai,
+         bt.IsDeleted,
          sp.TenSanPham
        FROM sanpham_bienthe bt
        INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
@@ -213,10 +250,11 @@ const lockVariantForApproval = async (connection, maBienThe, maSanPham) => {
          bt.GiaNhapGanNhat,
          bt.TonKho,
          bt.TrangThai,
+         bt.IsDeleted,
          sp.TenSanPham
        FROM sanpham_bienthe bt
        INNER JOIN sanpham sp ON bt.MaSanPham = sp.MaSanPham
-       WHERE bt.MaSanPham = ?
+       WHERE bt.MaSanPham = ? AND bt.IsDeleted = 0
        ORDER BY bt.MaBienThe ASC
        LIMIT 1
        FOR UPDATE`,
@@ -913,6 +951,7 @@ const approveInventoryImport = async (req, res, next) => {
     }
 
     await ensureImportRejectReasonColumn(pool);
+    await ensureSoftDeleteSchema();
 
     connection = await pool.getConnection();
     await connection.beginTransaction();
@@ -1083,11 +1122,7 @@ const approveInventoryImport = async (req, res, next) => {
 
           const tonKhoTruoc = Number(variant.TonKho) || 0;
           const tonKhoMoi = tonKhoTruoc + soLuongDatYeuCau;
-
-          let nextVariantStatus = variant.TrangThai;
-          if (nextVariantStatus === 'HetHang' && tonKhoMoi > 0) {
-            nextVariantStatus = 'DangBan';
-          }
+          const nextVariantStatus = resolveApprovedVariantStatus(variant, tonKhoMoi);
 
           // 1. CHỈ cộng SoLuongDatYeuCau vào TonKho và cập nhật GiaNhapGanNhat = DonGiaNhap
           await connection.query(
@@ -1198,11 +1233,7 @@ const approveInventoryImport = async (req, res, next) => {
 
           const tonKhoTruoc = Number(variant.TonKho) || 0;
           const tonKhoMoi = tonKhoTruoc + soLuongNhap;
-
-          let nextVariantStatus = variant.TrangThai;
-          if (nextVariantStatus === 'HetHang' && tonKhoMoi > 0) {
-            nextVariantStatus = 'DangBan';
-          }
+          const nextVariantStatus = resolveApprovedVariantStatus(variant, tonKhoMoi);
 
           // 1. Cộng TonKho của đúng MaBienThe và cập nhật GiaNhapGanNhat = DonGiaNhap
           await connection.query(
@@ -1431,6 +1462,7 @@ const rejectImportReceipt = async (req, res, next) => {
 const getImportReceipts = async (req, res, next) => {
   try {
     await ensureImportRejectReasonColumn(pool);
+    await ensureSoftDeleteSchema();
 
     const [receipts] = await pool.query(
       `SELECT

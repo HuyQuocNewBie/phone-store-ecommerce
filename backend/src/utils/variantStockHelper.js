@@ -494,6 +494,28 @@ const syncCodOrderPaymentAsPaid = async (conn, { orderId, maNguoiDung = null, to
   return false;
 };
 
+const getAvailableStockSql = (tableAlias = 'sanpham') => `(
+  CASE
+    WHEN EXISTS (
+      SELECT 1
+      FROM sanpham_bienthe bt_all
+      WHERE bt_all.MaSanPham = ${tableAlias}.MaSanPham
+        AND bt_all.IsDeleted = 0
+    ) THEN COALESCE(
+      (
+        SELECT SUM(bt.TonKho)
+        FROM sanpham_bienthe bt
+        WHERE bt.MaSanPham = ${tableAlias}.MaSanPham
+          AND bt.TrangThai = 'DangBan'
+          AND bt.IsDeleted = 0
+          AND bt.TonKho > 0
+      ),
+      0
+    )
+    ELSE COALESCE(${tableAlias}.TonKho, 0)
+  END
+)`;
+
 module.exports = {
   normalizeAttr,
   formatVariantLabel,
@@ -509,5 +531,6 @@ module.exports = {
   ensureOrderDeliveryColumns,
   ensureReturnRefundColumns,
   resolveOrderPaymentStatus,
-  syncCodOrderPaymentAsPaid
+  syncCodOrderPaymentAsPaid,
+  getAvailableStockSql
 };

@@ -1,5 +1,9 @@
 const { pool } = require('../../../config/db');
 const { normalizeSearchQuery } = require('../../utils/searchNormalizer');
+const { ensureSoftDeleteSchema } = require('../../utils/productSoftDelete');
+const { getAvailableStockSql } = require('../../utils/variantStockHelper');
+
+const AVAILABLE_STOCK_SQL = getAvailableStockSql('sanpham');
 
 /**
  * GET /api/v1/search/suggest?q=...
@@ -28,10 +32,16 @@ const getSearchSuggestions = async (req, res, next) => {
       });
     }
 
+    await ensureSoftDeleteSchema();
+
     const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
 
-    // Xây dựng điều kiện WHERE cho từng token (AND LIKE)
-    const whereClauses = ["TrangThai = 'DangBan'"];
+    // Xây dựng điều kiện WHERE cho từng token (AND LIKE), chỉ gợi ý sản phẩm đang bán & còn tồn kho khả dụng
+    const whereClauses = [
+      "sanpham.TrangThai = 'DangBan'",
+      'sanpham.IsDeleted = 0',
+      `${AVAILABLE_STOCK_SQL} > 0`
+    ];
     const queryParams = [];
 
     tokens.forEach((token) => {

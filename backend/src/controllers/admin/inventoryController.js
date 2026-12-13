@@ -357,10 +357,13 @@ const createImportReceipt = async (req, res, next) => {
         [maPhieuNhap, maSanPham, soLuongNhap, donGiaNhap]
       );
 
-      // 3. Cộng dồn SoLuongNhap vào cột TonKho của bảng sanpham
+      // 3. Cộng dồn SoLuongNhap vào cột TonKho của bảng sanpham và tự động mở bán nếu tồn kho > 0
       await connection.query(
-        `UPDATE sanpham SET TonKho = ? WHERE MaSanPham = ?`,
-        [newTonKho, maSanPham]
+        `UPDATE sanpham
+         SET TonKho = ?,
+             TrangThai = IF(TrangThai IN ('HetHang', 'NgungBan') AND ? > 0, 'DangBan', TrangThai)
+         WHERE MaSanPham = ?`,
+        [newTonKho, newTonKho, maSanPham]
       );
 
       // 4. Ghi nhật ký biến động kho vào bảng lichsutonkho với LoaiBienDong = 'NhapKho'

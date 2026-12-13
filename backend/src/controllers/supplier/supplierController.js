@@ -1,5 +1,6 @@
 const { pool } = require('../../../config/db');
 const { pushNotification } = require('../../utils/notificationHelper');
+const { ensureSoftDeleteSchema } = require('../../utils/productSoftDelete');
 
 const VALID_PO_STATUSES = [
   'ChoNCCXacNhan',
@@ -133,8 +134,12 @@ const fetchSupplierCatalogItems = async (
   maNhaCungCap,
   { variantIds = null, productIds = null, dbConn = pool } = {}
 ) => {
+  await ensureSoftDeleteSchema();
+
   const conditions = [
-    "((bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan') OR dx_app.MaDeXuat IS NOT NULL)"
+    'sp.IsDeleted = 0',
+    'bt.IsDeleted = 0',
+    "((bt.TrangThai != 'NgungBan' AND sp.TrangThai != 'NgungBan') OR COALESCE(sp.TonKho, 0) <= 0 OR dx_app.MaDeXuat IS NOT NULL)"
   ];
   const params = [maNhaCungCap, maNhaCungCap, maNhaCungCap];
 
@@ -1201,6 +1206,7 @@ const getSupplierCatalog = async (req, res, next) => {
  * cho toàn bộ các biến thể màu sắc (MaBienThe) thuộc phiên bản đó.
  */
 const upsertSupplierCatalogQuote = async (req, res, next) => {
+  await ensureSoftDeleteSchema();
   const connection = await pool.getConnection();
   try {
     const { supplier, errorStatus, errorMessage } = await resolveSupplierContext(req, connection);
@@ -1295,7 +1301,9 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
          sp.MaSanPham,
          sp.TenSanPham,
          sp.DungLuong,
+         sp.TonKho AS TonKhoSanPham,
          sp.TrangThai AS TrangThaiSanPham,
+         sp.IsDeleted AS IsDeletedSanPham,
          sp.MaNhaSanXuat,
          nn.MaNhaCungCap AS AuthorizedSupplierId
        FROM sanpham sp
@@ -1322,7 +1330,7 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
              AND dx_app.TrangThai = 'DaDuyet'
          ) AS HasApprovedProposal
        FROM sanpham_bienthe bt
-       WHERE bt.MaSanPham IN (?)
+       WHERE bt.MaSanPham IN (?) AND bt.IsDeleted = 0
        ORDER BY bt.MaBienThe ASC`,
       [supplier.MaNhaCungCap, productIds]
     );
@@ -1340,7 +1348,7 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
 
     for (const q of normalizedQuotes) {
       const productInfo = productMap.get(q.MaSanPham);
-      if (!productInfo) {
+      if (!productInfo || Number(productInfo.IsDeletedSanPham)) {
         return res.status(404).json({
           success: false,
           message: `Không tìm thấy phiên bản sản phẩm (#${q.MaSanPham}) trong hệ thống`
@@ -1362,9 +1370,11 @@ const upsertSupplierCatalogQuote = async (req, res, next) => {
         });
       }
 
+      const isAwaitingFirstStock = Number(productInfo.TonKhoSanPham || 0) <= 0;
       const hasActiveOrApprovedVariant = productVariants.some(
         (v) =>
           (v.TrangThaiBienThe !== 'NgungBan' && productInfo.TrangThaiSanPham !== 'NgungBan') ||
+          isAwaitingFirstStock ||
           Boolean(v.HasApprovedProposal)
       );
       if (!hasActiveOrApprovedVariant) {
