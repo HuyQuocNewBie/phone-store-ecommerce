@@ -22,14 +22,13 @@ import { useCart } from '../../context/CartContext';
 import { useCompare } from '../../context/CompareContext';
 import { useAuth } from '../../context/AuthContext';
 
+const EMPTY_SPEC_TEXT = 'Đang cập nhật';
+
 const HIGHLIGHTS_CONFIG = [
   { label: 'Kích thước màn hình', searchKeys: ['kích thước màn hình', 'màn hình', 'kích thước'] },
-  {
-    label: 'Camera',
-    searchKeys: ['resolution', 'camera sau', 'camera trước', 'độ phân giải camera', 'camera'],
-  },
-  { label: 'RAM', searchKeys: ['ram', 'dung lượng ram'] },
-  { label: 'Kết nối NFC', searchKeys: ['kết nối khác', 'kết nối nfc', 'nfc'] },
+  { label: 'Kết nối NFC', searchKeys: ['kết nối nfc', 'nfc', 'kết nối khác'] },
+  { label: 'Bộ nhớ trong', searchKeys: ['bộ nhớ trong', 'rom', 'dung lượng lưu trữ', 'dung lượng'] },
+  { label: 'Tần số quét', searchKeys: ['tần số quét', 'tần số quét màn hình', 'refresh rate'] },
 ];
 
 const ComparePage = () => {
@@ -246,22 +245,27 @@ const ComparePage = () => {
     return { specsData: data, allGroups: groups };
   }, [specs]);
 
+  const normalizeSpecVal = (rawVal) => {
+    const trimmed = rawVal == null ? '' : String(rawVal).trim();
+    return trimmed && trimmed !== '-' ? String(rawVal) : EMPTY_SPEC_TEXT;
+  };
+
   const getHighlightVal = (product, searchKeys) => {
     const pid = product.MaSanPham;
     const pSpecs = specsData[pid];
-    if (!pSpecs) return '-';
+    if (!pSpecs) return EMPTY_SPEC_TEXT;
 
     for (const sKey of searchKeys) {
       const sKeyLower = sKey.toLowerCase();
       for (const nhom of Object.keys(pSpecs)) {
         for (const [k, v] of Object.entries(pSpecs[nhom])) {
           if (k.toLowerCase() === sKeyLower) {
-            return v;
+            return normalizeSpecVal(v);
           }
         }
       }
     }
-    return '-';
+    return EMPTY_SPEC_TEXT;
   };
 
   const formatVND = (price) =>
@@ -622,14 +626,22 @@ const ComparePage = () => {
                             {label}
                           </div>
                           <div className="w-3/4 flex flex-row gap-3">
-                            {values.map((val, idx) => (
-                              <div
-                                key={idx}
-                                className="flex-1 text-ink font-medium whitespace-pre-line leading-relaxed"
-                              >
-                                {val || '-'}
-                              </div>
-                            ))}
+                            {values.map((val, idx) => {
+                              const displayVal = normalizeSpecVal(val);
+                              const isMissing = displayVal === EMPTY_SPEC_TEXT;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`flex-1 whitespace-pre-line leading-relaxed ${
+                                    isMissing
+                                      ? 'text-ink-muted italic font-normal'
+                                      : 'text-ink font-medium'
+                                  }`}
+                                >
+                                  {displayVal}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       );
@@ -644,7 +656,9 @@ const ComparePage = () => {
 
                   const visibleKeys = keys.filter((key) => {
                     if (!diffOnly) return true;
-                    const vals = products.map((p) => specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-');
+                    const vals = products.map((p) =>
+                      normalizeSpecVal(specsData[p.MaSanPham]?.[nhom]?.[key])
+                    );
                     const isAllSame =
                       vals.length > 1 &&
                       vals.every(
@@ -696,13 +710,20 @@ const ComparePage = () => {
                                 </div>
                                 <div className="w-3/4 flex flex-row gap-3">
                                   {products.map((p) => {
-                                    const val = specsData[p.MaSanPham]?.[nhom]?.[key] ?? '-';
+                                    const displayVal = normalizeSpecVal(
+                                      specsData[p.MaSanPham]?.[nhom]?.[key]
+                                    );
+                                    const isMissing = displayVal === EMPTY_SPEC_TEXT;
                                     return (
                                       <div
                                         key={p.MaSanPham}
-                                        className="flex-1 text-ink font-medium whitespace-pre-line leading-relaxed"
+                                        className={`flex-1 whitespace-pre-line leading-relaxed ${
+                                          isMissing
+                                            ? 'text-ink-muted italic font-normal'
+                                            : 'text-ink font-medium'
+                                        }`}
                                       >
-                                        {val || '-'}
+                                        {displayVal}
                                       </div>
                                     );
                                   })}
