@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
@@ -16,8 +16,12 @@ import {
   PackageCheck,
   XCircle,
   FileText,
-  Upload,
-  Image as ImageIcon,
+  FileCheck2,
+  Printer,
+  ShieldCheck,
+  Hash,
+  UserCheck,
+  Calendar,
   X,
   Loader2,
   ArrowRight,
@@ -105,12 +109,85 @@ const formatImageUrl = (url) => {
   return `${base}${cleanPath}`;
 };
 
-const isPdfDocumentUrl = (url) => {
-  if (!url) return false;
-  const trimmed = String(url).trim().toLowerCase();
-  if (trimmed.startsWith('data:application/pdf')) return true;
-  const cleanPath = trimmed.split('?')[0].split('#')[0];
-  return cleanPath.endsWith('.pdf');
+const generateElectronicInvoiceCode = (orderId, date = new Date()) => {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const poPart = String(orderId || 0).padStart(4, '0');
+  const randPart = String(Math.floor(1000 + Math.random() * 9000));
+  return `HDDT-${yyyy}-${mm}${dd}-${poPart}-${randPart}`;
+};
+
+const buildElectronicDocumentViewData = (po, supplierInfo) => {
+  if (!po) return null;
+  const doc = po.ChungTuDienTu && typeof po.ChungTuDienTu === 'object' ? po.ChungTuDienTu : null;
+  const rawItems =
+    Array.isArray(doc?.DanhSachHangGiao) && doc.DanhSachHangGiao.length > 0
+      ? doc.DanhSachHangGiao
+      : po.ChiTiet || [];
+
+  const items = rawItems.map((item, idx) => {
+    const qty = Number(item.SoLuongGiao ?? item.SoLuongDat) || 0;
+    const unitPrice = Number(item.DonGiaNhap) || 0;
+    const lineTotal =
+      item.ThanhTien !== undefined && item.ThanhTien !== null
+        ? Number(item.ThanhTien) || 0
+        : Math.round(qty * unitPrice * 100) / 100;
+    return {
+      key: item.MaCT ?? item.MaBienThe ?? item.MaSKU ?? idx,
+      MaSKU: item.MaSKU || '—',
+      TenSanPham: item.TenSanPham || 'Sản phẩm',
+      MauSac: item.MauSac || null,
+      DungLuong: item.DungLuong || null,
+      SoLuongGiao: qty,
+      DonGiaNhap: unitPrice,
+      ThanhTien: lineTotal,
+    };
+  });
+
+  const tongSoLuongGiao =
+    doc?.TongSoLuongGiao !== undefined && doc?.TongSoLuongGiao !== null
+      ? Number(doc.TongSoLuongGiao) || 0
+      : items.reduce((sum, i) => sum + i.SoLuongGiao, 0);
+
+  const tongTienChungTu =
+    doc?.TongTienChungTu !== undefined && doc?.TongTienChungTu !== null
+      ? Number(doc.TongTienChungTu) || 0
+      : items.reduce((sum, i) => sum + i.ThanhTien, 0);
+
+  return {
+    isStructured: Boolean(doc),
+    SoHoaDonNCC: doc?.SoHoaDonNCC || po.SoHoaDonNCC || `CT-${po.MaPO}`,
+    MaPO: doc?.MaPO || po.MaPO,
+    MaDonDatHang: doc?.MaDonDatHang || po.MaDonDatHang,
+    TenNhaCungCap:
+      doc?.TenNhaCungCap ||
+      po.TenNhaCungCap ||
+      supplierInfo?.TenNhaCungCap ||
+      'Đơn vị Nhà cung cấp',
+    MaSoThueNCC: doc?.MaSoThueNCC || po.MaSoThueNCC || supplierInfo?.MaSoThueNCC || '',
+    DiaChiNCC: po.DiaChiNCC || supplierInfo?.DiaChiNCC || '',
+    SoDienThoaiNCC: po.SoDienThoaiNCC || supplierInfo?.SoDienThoaiNCC || '',
+    EmailNCC: po.EmailNCC || supplierInfo?.EmailNCC || '',
+    NguoiXuatChungTu:
+      doc?.NguoiXuatChungTu ||
+      po.NguoiLienHeNCC ||
+      supplierInfo?.NguoiLienHeNCC ||
+      supplierInfo?.TaiKhoan ||
+      po.TenNhaCungCap ||
+      '',
+    NgayXuatChungTu:
+      doc?.NgayXuatChungTu || po.NgayGiaoKho || po.NgayTao || new Date().toISOString(),
+    GhiChuBanGiao: doc?.GhiChuBanGiao ?? po.GhiChuNCC ?? '',
+    TenAdminTao: po.TenAdminTao || 'SmartZone Admin',
+    NgayGiaoKho: po.NgayGiaoKho || null,
+    TrangThai: po.TrangThai,
+    DanhSachHangGiao: items,
+    TongSoMatHang: items.length,
+    TongSoLuongGiao: tongSoLuongGiao,
+    TongTienChungTu: tongTienChungTu,
+    TepDinhKemUrl: doc?.TepDinhKemUrl || po.AnhHoaDonUrl || null,
+  };
 };
 
 const renderStatusBadge = (status) => {
@@ -162,17 +239,17 @@ const SupplierOrdersPage = () => {
   const [prepareNote, setPrepareNote] = useState('');
   const [prepareSubmitting, setPrepareSubmitting] = useState(false);
 
-  // Modal 3: Giao hàng & Đính kèm chứng từ
+  // Modal 3: Phát hành Chứng từ giao hàng / Hóa đơn điện tử
   const [deliverModalPO, setDeliverModalPO] = useState(null);
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [invoiceFile, setInvoiceFile] = useState(null);
-  const [invoicePreviewUrl, setInvoicePreviewUrl] = useState('');
+  const [taxCode, setTaxCode] = useState('');
+  const [issuerName, setIssuerName] = useState('');
+  const [issueDateIso, setIssueDateIso] = useState('');
   const [deliverNote, setDeliverNote] = useState('');
   const [deliverSubmitting, setDeliverSubmitting] = useState(false);
-  const fileInputRef = useRef(null);
 
-  // Lightbox xem ảnh hóa đơn
-  const [previewDocument, setPreviewDocument] = useState(null);
+  // Modal 4: Xem & In Chứng từ điện tử
+  const [viewDocModalPO, setViewDocModalPO] = useState(null);
 
   const fetchSupplierOrders = useCallback(async () => {
     setLoading(true);
@@ -198,9 +275,9 @@ const SupplierOrdersPage = () => {
     fetchSupplierOrders();
   }, [fetchSupplierOrders]);
 
-  // Khóa cuộn nền (overflow: hidden trên body) khi có modal hoặc lightbox đang mở
+  // Khóa cuộn nền (overflow: hidden trên body) khi có modal đang mở
   const hasOpenModal = Boolean(
-    confirmModalPO || rejectModalPO || prepareModalPO || deliverModalPO || previewDocument
+    confirmModalPO || rejectModalPO || prepareModalPO || deliverModalPO || viewDocModalPO
   );
 
   useEffect(() => {
@@ -216,8 +293,8 @@ const SupplierOrdersPage = () => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
-      if (previewDocument) {
-        setPreviewDocument(null);
+      if (viewDocModalPO) {
+        setViewDocModalPO(null);
       } else if (deliverModalPO && !deliverSubmitting) {
         setDeliverModalPO(null);
       } else if (prepareModalPO && !prepareSubmitting) {
@@ -231,7 +308,7 @@ const SupplierOrdersPage = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    previewDocument,
+    viewDocModalPO,
     deliverModalPO,
     deliverSubmitting,
     prepareModalPO,
@@ -241,15 +318,6 @@ const SupplierOrdersPage = () => {
     confirmModalPO,
     confirmSubmitting,
   ]);
-
-  // Giải phóng Object URL khi đổi/đóng ảnh preview
-  useEffect(() => {
-    return () => {
-      if (invoicePreviewUrl && invoicePreviewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(invoicePreviewUrl);
-      }
-    };
-  }, [invoicePreviewUrl]);
 
   // ── Mở Modal Xác nhận đơn (Bước 2.1) ──
   const openConfirmModal = (po) => {
@@ -366,33 +434,29 @@ const SupplierOrdersPage = () => {
     }
   };
 
-  // ── Mở Modal Giao hàng & Chứng từ (Bước 2.3) ──
+  // ── Mở Modal Phát hành Chứng từ giao hàng / Hóa đơn điện tử (Bước 2.3) ──
   const openDeliverModal = (po) => {
-    if (invoicePreviewUrl && invoicePreviewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(invoicePreviewUrl);
-    }
-    setInvoiceNumber(po.SoHoaDonNCC || '');
-    setInvoiceFile(null);
-    setInvoicePreviewUrl('');
+    const now = new Date();
+    setInvoiceNumber(
+      po.SoHoaDonNCC || generateElectronicInvoiceCode(po.MaDonDatHang, now)
+    );
+    setTaxCode(po.MaSoThueNCC || supplierInfo?.MaSoThueNCC || '');
+    setIssuerName(
+      po.NguoiLienHeNCC ||
+        supplierInfo?.NguoiLienHeNCC ||
+        supplierInfo?.TaiKhoan ||
+        po.TenNhaCungCap ||
+        supplierInfo?.TenNhaCungCap ||
+        ''
+    );
+    setIssueDateIso(now.toISOString());
     setDeliverNote(po.GhiChuNCC || '');
     setDeliverModalPO(po);
   };
 
-  const handleSelectInvoiceFile = (file) => {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Ảnh chứng từ vượt quá dung lượng tối đa 10MB');
-      return;
-    }
-    if (invoicePreviewUrl && invoicePreviewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(invoicePreviewUrl);
-    }
-    setInvoiceFile(file);
-    if (file.type.startsWith('image/')) {
-      setInvoicePreviewUrl(URL.createObjectURL(file));
-    } else {
-      setInvoicePreviewUrl('');
-    }
+  const handleRegenerateInvoiceCode = () => {
+    if (!deliverModalPO) return;
+    setInvoiceNumber(generateElectronicInvoiceCode(deliverModalPO.MaDonDatHang, new Date()));
   };
 
   const handleSubmitDeliver = async (e) => {
@@ -401,44 +465,109 @@ const SupplierOrdersPage = () => {
 
     const trimmedInvoice = invoiceNumber.trim();
     if (!trimmedInvoice) {
-      toast.error('Vui lòng nhập Số hóa đơn / Phiếu giao hàng');
+      toast.error('Vui lòng nhập hoặc tự sinh Số hóa đơn điện tử');
       return;
     }
-    if (!invoiceFile) {
-      toast.error('Vui lòng tải lên ảnh chụp hóa đơn / phiếu xuất kho');
+    if (trimmedInvoice.length > 100) {
+      toast.error('Số hóa đơn điện tử không được vượt quá 100 ký tự');
       return;
     }
 
-    const formData = new FormData();
-    formData.append('SoHoaDonNCC', trimmedInvoice);
-    formData.append('AnhHoaDonNCC', invoiceFile);
-    if (deliverNote.trim()) {
-      formData.append('GhiChuNCC', deliverNote.trim());
+    const trimmedTaxCode = taxCode.trim();
+    if (trimmedTaxCode.length > 50) {
+      toast.error('Mã số thuế không được vượt quá 50 ký tự');
+      return;
     }
+
+    const trimmedIssuer = issuerName.trim();
+    if (!trimmedIssuer) {
+      toast.error('Vui lòng nhập tên Người lập chứng từ');
+      return;
+    }
+    if (trimmedIssuer.length > 150) {
+      toast.error('Tên người lập chứng từ không được vượt quá 150 ký tự');
+      return;
+    }
+
+    const trimmedNote = deliverNote.trim();
+    if (trimmedNote.length > 2000) {
+      toast.error('Ghi chú bàn giao không được vượt quá 2000 ký tự');
+      return;
+    }
+
+    const deliveryItemsPayload = (deliverModalPO.ChiTiet || []).map((item) => {
+      const qty = Number(item.SoLuongDat) || 0;
+      const unitPrice = Number(item.DonGiaNhap) || 0;
+      return {
+        MaCT: item.MaCT,
+        MaBienThe: item.MaBienThe,
+        MaDeXuat: item.MaDeXuat,
+        MaSKU: item.MaSKU,
+        TenSanPham: item.TenSanPham,
+        MauSac: item.MauSac || null,
+        DungLuong: item.DungLuong || null,
+        SoLuongDat: qty,
+        SoLuongGiao: qty,
+        DonGiaNhap: unitPrice,
+        ThanhTien: Math.round(qty * unitPrice * 100) / 100,
+      };
+    });
+
+    const totalAmount = deliveryItemsPayload.reduce((sum, item) => sum + item.ThanhTien, 0);
+
+    const payload = {
+      SoHoaDonNCC: trimmedInvoice,
+      MaSoThueNCC: trimmedTaxCode || null,
+      NguoiXuatChungTu: trimmedIssuer,
+      NgayXuatChungTu: issueDateIso || new Date().toISOString(),
+      GhiChuBanGiao: trimmedNote || null,
+      GhiChuNCC: trimmedNote || undefined,
+      DanhSachHangGiao: deliveryItemsPayload,
+      TongTienChungTu: totalAmount,
+    };
 
     setDeliverSubmitting(true);
     try {
       const res = await api.put(
         `/supplier/orders/${deliverModalPO.MaDonDatHang}/deliver`,
-        formData,
-        {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          timeout: 30000,
-        }
+        payload
       );
       toast.success(
-        res.data?.message || 'Đã giao hàng & gửi chứng từ cho Kho SmartZone thành công'
+        res.data?.message ||
+          `Đã phát hành chứng từ điện tử (${trimmedInvoice}) & xác nhận giao kho thành công`
       );
       setDeliverModalPO(null);
-      setInvoiceFile(null);
-      setInvoicePreviewUrl('');
       fetchSupplierOrders();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể gửi thông tin giao hàng & chứng từ');
+      toast.error(
+        err.response?.data?.message || 'Không thể phát hành chứng từ điện tử & xác nhận giao kho'
+      );
     } finally {
       setDeliverSubmitting(false);
     }
   };
+
+  const deliverModalItems = (deliverModalPO?.ChiTiet || []).map((item) => {
+    const qty = Number(item.SoLuongDat) || 0;
+    const unitPrice = Number(item.DonGiaNhap) || 0;
+    return {
+      ...item,
+      SoLuongGiao: qty,
+      DonGiaNhap: unitPrice,
+      ThanhTien: Math.round(qty * unitPrice * 100) / 100,
+    };
+  });
+
+  const deliverModalTotalQty = deliverModalItems.reduce(
+    (sum, item) => sum + item.SoLuongGiao,
+    0
+  );
+  const deliverModalTotal = deliverModalItems.reduce(
+    (sum, item) => sum + item.ThanhTien,
+    0
+  );
+
+  const viewDocData = buildElectronicDocumentViewData(viewDocModalPO, supplierInfo);
 
   const confirmModalTotal = (confirmModalPO?.ChiTiet || []).reduce((sum, item) => {
     const unitPrice = Number(confirmPrices[item.MaCT]) || 0;
@@ -552,7 +681,7 @@ const SupplierOrdersPage = () => {
             {summary.NCCDangGiao}
           </p>
           <p className="text-xs text-status-info-text font-medium mt-0.5">
-            Cần gửi hóa đơn &amp; chứng từ
+            Cần phát hành chứng từ điện tử
           </p>
         </button>
 
@@ -828,8 +957,15 @@ const SupplierOrdersPage = () => {
                   </table>
                 </div>
 
-                {/* Ghi chú & Khu vực Chứng từ giao hàng / Hóa đơn (Ảnh / PDF) */}
-                {(po.GhiChuAdmin || po.GhiChuNCC || po.LyDoTuChoi || po.SoHoaDonNCC || po.AnhHoaDonNCC) && (
+                {/* Ghi chú & Khu vực Chứng từ giao hàng / Hóa đơn điện tử */}
+                {(po.GhiChuAdmin ||
+                  po.GhiChuNCC ||
+                  po.LyDoTuChoi ||
+                  po.SoHoaDonNCC ||
+                  po.ChungTuDienTu ||
+                  po.AnhHoaDonNCC ||
+                  po.TrangThai === 'NCCDaGiaoKho' ||
+                  po.TrangThai === 'DaNhapKho') && (
                   <div className="px-5 py-3.5 bg-surface-subtle/40 border-t border-line space-y-2.5 text-xs">
                     {(po.GhiChuAdmin || po.GhiChuNCC) && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -864,57 +1000,55 @@ const SupplierOrdersPage = () => {
                       </div>
                     )}
 
-                    {(po.SoHoaDonNCC || po.AnhHoaDonNCC) && (
+                    {(po.SoHoaDonNCC ||
+                      po.ChungTuDienTu ||
+                      po.AnhHoaDonNCC ||
+                      po.TrangThai === 'NCCDaGiaoKho' ||
+                      po.TrangThai === 'DaNhapKho') && (
                       <div className="pt-2.5 border-t border-line-subtle flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-xl bg-status-success-bg border border-status-success-border text-status-success flex items-center justify-center shrink-0">
-                            {isPdfDocumentUrl(po.AnhHoaDonNCC) ? (
-                              <FileText className="w-4 h-4" aria-hidden="true" />
-                            ) : (
-                              <ImageIcon className="w-4 h-4" aria-hidden="true" />
-                            )}
+                            <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-ink">
-                              Chứng từ giao hàng / Hóa đơn NCC
+                              Chứng từ giao hàng / Hóa đơn điện tử
                             </p>
-                            <p className="text-ink-muted">
-                              Số chứng từ:{' '}
-                              <strong className="font-mono text-ink">{po.SoHoaDonNCC || '—'}</strong>
-                              {po.AnhHoaDonNCC && (
-                                <span className="ml-2 text-[11px] font-semibold text-status-success-text">
-                                  · {isPdfDocumentUrl(po.AnhHoaDonNCC) ? 'Tệp PDF' : 'Hình ảnh hóa đơn'}
+                            <p className="text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span>
+                                Số HĐĐT:{' '}
+                                <strong className="font-mono text-ink">
+                                  {po.ChungTuDienTu?.SoHoaDonNCC || po.SoHoaDonNCC || `CT-${po.MaPO}`}
+                                </strong>
+                              </span>
+                              {po.ChungTuDienTu?.NguoiXuatChungTu && (
+                                <span>
+                                  · Người lập:{' '}
+                                  <strong className="font-semibold text-ink-secondary">
+                                    {po.ChungTuDienTu.NguoiXuatChungTu}
+                                  </strong>
+                                </span>
+                              )}
+                              {(po.ChungTuDienTu?.NgayXuatChungTu || po.NgayGiaoKho) && (
+                                <span className="tabular-nums">
+                                  ·{' '}
+                                  {formatDateTime(
+                                    po.ChungTuDienTu?.NgayXuatChungTu || po.NgayGiaoKho
+                                  )}
                                 </span>
                               )}
                             </p>
                           </div>
                         </div>
 
-                        {po.AnhHoaDonNCC && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewDocument({
-                                maPO: po.MaPO,
-                                soHoaDon: po.SoHoaDonNCC,
-                                url: formatImageUrl(po.AnhHoaDonNCC),
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-surface-card border border-brand-200 text-brand-700 hover:bg-brand-700 hover:text-white font-semibold transition-colors cursor-pointer shrink-0"
-                          >
-                            {isPdfDocumentUrl(po.AnhHoaDonNCC) ? (
-                              <>
-                                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                                Xem chứng từ PDF
-                              </>
-                            ) : (
-                              <>
-                                <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                                Xem ảnh hóa đơn
-                              </>
-                            )}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setViewDocModalPO(po)}
+                          className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-surface-card border border-brand-200 text-brand-700 hover:bg-brand-700 hover:text-white font-semibold transition-colors cursor-pointer shrink-0"
+                        >
+                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                          Xem chứng từ điện tử
+                        </button>
                       </div>
                     )}
                   </div>
@@ -938,7 +1072,7 @@ const SupplierOrdersPage = () => {
                     {po.TrangThai === 'NCCDangGiao' && (
                       <span className="inline-flex items-center gap-1.5 text-status-info-text font-medium">
                         <Truck className="w-4 h-4 text-status-info shrink-0" aria-hidden="true" />
-                        Đang vận chuyển tới kho SmartZone. Tải lên ảnh hoặc PDF hóa đơn khi bàn giao.
+                        Đang vận chuyển tới kho SmartZone. Phát hành chứng từ / hóa đơn điện tử khi bàn giao hàng.
                       </span>
                     )}
                     {po.TrangThai === 'NCCDaGiaoKho' && (
@@ -1002,8 +1136,8 @@ const SupplierOrdersPage = () => {
                         onClick={() => openDeliverModal(po)}
                         className="inline-flex items-center gap-2 px-4 min-h-[38px] rounded-xl bg-status-success hover:bg-status-success-strong text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                       >
-                        <Upload className="w-4 h-4" aria-hidden="true" />
-                        Giao hàng &amp; Đính kèm chứng từ
+                        <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                        Phát hành chứng từ &amp; Giao kho
                       </button>
                     )}
                   </div>
@@ -1363,252 +1497,774 @@ const SupplierOrdersPage = () => {
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
-          MODAL 3: GIAO HÀNG & ĐÍNH KÈM CHỨNG TỪ (SoHoaDonNCC + AnhHoaDonNCC)
+          MODAL 3: PHÁT HÀNH CHỨNG TỪ GIAO HÀNG / HÓA ĐƠN ĐIỆN TỬ
          ════════════════════════════════════════════════════════════════════════ */}
       {deliverModalPO &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-ink/60 animate-backdrop-in"
             onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
           >
             <div
               role="dialog"
               aria-modal="true"
+              aria-labelledby="deliver-edoc-modal-title"
               onClick={(e) => e.stopPropagation()}
-              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden animate-modal-in"
+              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-in"
             >
-              <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
-                <div>
-                  <h3 className="font-display text-base font-bold text-ink">
-                    Giao hàng &amp; Gửi chứng từ — {deliverModalPO.MaPO}
-                  </h3>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Nhập Số hóa đơn và tải lên ảnh chụp hoặc tệp PDF hóa đơn / phiếu xuất kho
-                  </p>
+              {/* Thanh tiêu đề Modal */}
+              <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3 bg-surface-card shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-status-success-bg border border-status-success-border text-status-success flex items-center justify-center shrink-0">
+                    <FileCheck2 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="deliver-edoc-modal-title"
+                      className="font-display text-base sm:text-lg font-bold text-ink truncate"
+                    >
+                      Phát hành Chứng từ giao hàng / Hóa đơn điện tử
+                    </h3>
+                    <p className="text-xs text-ink-muted mt-0.5 truncate">
+                      Lập chứng từ điện tử trực tiếp và xác nhận bàn giao hàng cho Kho trung tâm SmartZone
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   disabled={deliverSubmitting}
                   onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
-                  aria-label="Đóng modal giao hàng"
-                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
+                  aria-label="Đóng modal phát hành chứng từ điện tử"
+                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
 
-            <form onSubmit={handleSubmitDeliver} className="flex flex-col flex-1 overflow-hidden">
-              <div className="p-6 overflow-y-auto space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-ink-secondary mb-1.5">
-                    Số hóa đơn / Phiếu giao hàng <span className="text-status-danger">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={invoiceNumber}
-                    onChange={(e) => setInvoiceNumber(e.target.value)}
-                    placeholder="HD-2026-00089 hoặc PGH-SMARTZONE-01"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono font-medium border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-ink-secondary mb-1.5">
-                    Chứng từ hóa đơn / Phiếu xuất kho (Ảnh hoặc PDF){' '}
-                    <span className="text-status-danger">*</span>
-                  </label>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*,.pdf"
-                    onChange={(e) => handleSelectInvoiceFile(e.target.files?.[0])}
-                    className="hidden"
-                  />
-
-                  {!invoiceFile ? (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full py-8 px-4 border-2 border-dashed border-line-strong hover:border-brand-600 bg-surface-subtle/50 hover:bg-brand-50/40 rounded-xl flex flex-col items-center justify-center gap-2 text-ink-muted transition-colors cursor-pointer"
-                    >
-                      <div className="w-11 h-11 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center">
-                        <Upload className="w-5 h-5" aria-hidden="true" />
+              <form onSubmit={handleSubmitDeliver} className="flex flex-col flex-1 overflow-hidden">
+                <div className="overflow-y-auto flex-1 divide-y divide-line">
+                  {/* Khung tiêu đề chuẩn chứng từ điện tử (Đơn vị phát hành / Đơn vị nhận / Mã PO / Ngày lập) */}
+                  <div className="px-5 sm:px-6 py-5 bg-surface-subtle/45">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src="/assets/logo.png"
+                          alt="SmartZone"
+                          className="h-8 w-auto object-contain"
+                        />
+                        <div className="h-6 w-px bg-line-strong" aria-hidden="true" />
+                        <div>
+                          <h4 className="font-display text-sm sm:text-base font-extrabold text-ink tracking-tight">
+                            CHỨNG TỪ GIAO HÀNG / HÓA ĐƠN ĐIỆN TỬ
+                          </h4>
+                          <p className="text-xs text-ink-muted">
+                            Chứng từ bàn giao hàng hóa điện tử trực tuyến SmartZone B2B
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-sm font-bold text-ink">
-                        Nhấn để chọn ảnh hoặc tệp PDF hóa đơn
-                      </p>
-                      <p className="text-xs text-ink-subtle">
-                        Hỗ trợ JPG, PNG, WEBP hoặc PDF (tối đa 10MB)
-                      </p>
-                    </button>
-                  ) : (
-                    <div className="border border-status-success-border bg-status-success-bg/50 rounded-xl p-3 space-y-3">
-                      {invoicePreviewUrl ? (
-                        <div className="rounded-lg overflow-hidden bg-surface-card border border-line max-h-56 flex items-center justify-center">
-                          <img
-                            src={invoicePreviewUrl}
-                            alt="Xem trước hóa đơn"
-                            className="max-h-56 object-contain"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2.5 p-3 rounded-lg bg-surface-card border border-line">
-                          <FileText className="w-5 h-5 text-status-danger shrink-0" aria-hidden="true" />
-                          <span className="text-xs font-semibold text-ink truncate">
-                            {invoiceFile.name}
-                          </span>
-                        </div>
-                      )}
 
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-ink-secondary truncate font-medium tabular-nums">
-                          {invoiceFile.name} ({(invoiceFile.size / 1024 / 1024).toFixed(2)} MB)
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ink text-white font-mono font-bold">
+                          <ClipboardList className="w-3.5 h-3.5 text-brand-300" aria-hidden="true" />
+                          {deliverModalPO.MaPO}
                         </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="px-2.5 py-1 rounded-lg bg-surface-card border border-line text-ink-secondary font-semibold hover:bg-surface-subtle cursor-pointer"
-                          >
-                            Đổi tệp
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInvoiceFile(null);
-                              setInvoicePreviewUrl('');
-                              if (fileInputRef.current) fileInputRef.current.value = '';
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-status-danger-bg text-status-danger-text font-semibold hover:bg-red-100 cursor-pointer"
-                          >
-                            Xóa
-                          </button>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-card border border-line text-ink-secondary font-medium tabular-nums">
+                          <Calendar className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
+                          {formatDateTime(issueDateIso || new Date().toISOString())}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line pt-4">
+                      {/* Đơn vị phát hành */}
+                      <div className="pb-4 md:pb-0 md:pr-5 space-y-1.5 text-xs">
+                        <p className="font-bold text-ink flex items-center gap-1.5 text-xs">
+                          <Building2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
+                          Đơn vị phát hành (Bên giao hàng)
+                        </p>
+                        <p className="font-display text-sm font-bold text-ink">
+                          {deliverModalPO.TenNhaCungCap ||
+                            supplierInfo?.TenNhaCungCap ||
+                            'Đơn vị Nhà cung cấp'}
+                        </p>
+                        {(deliverModalPO.DiaChiNCC || supplierInfo?.DiaChiNCC) && (
+                          <p className="text-ink-muted">
+                            Địa chỉ:{' '}
+                            <span className="text-ink-secondary">
+                              {deliverModalPO.DiaChiNCC || supplierInfo?.DiaChiNCC}
+                            </span>
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
+                          {(deliverModalPO.SoDienThoaiNCC || supplierInfo?.SoDienThoaiNCC) && (
+                            <span className="tabular-nums">
+                              SĐT:{' '}
+                              <strong className="font-medium text-ink-secondary">
+                                {deliverModalPO.SoDienThoaiNCC || supplierInfo?.SoDienThoaiNCC}
+                              </strong>
+                            </span>
+                          )}
+                          {(deliverModalPO.EmailNCC || supplierInfo?.EmailNCC) && (
+                            <span>
+                              Email:{' '}
+                              <strong className="font-medium text-ink-secondary">
+                                {deliverModalPO.EmailNCC || supplierInfo?.EmailNCC}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Đơn vị nhận hàng */}
+                      <div className="pt-4 md:pt-0 md:pl-5 space-y-1.5 text-xs">
+                        <p className="font-bold text-ink flex items-center gap-1.5 text-xs">
+                          <PackageCheck className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
+                          Đơn vị nhận hàng (Bên tiếp nhận)
+                        </p>
+                        <p className="font-display text-sm font-bold text-ink">
+                          Kho trung tâm SmartZone
+                        </p>
+                        <p className="text-ink-muted">
+                          Bộ phận:{' '}
+                          <span className="text-ink-secondary">
+                            Tiếp nhận, kiểm đếm &amp; nhập kho hàng hóa SmartZone
+                          </span>
+                        </p>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
+                          <span>
+                            Mã đơn đặt hàng:{' '}
+                            <strong className="font-mono text-ink">{deliverModalPO.MaPO}</strong>
+                          </span>
+                          {deliverModalPO.TenAdminTao && (
+                            <span>
+                              Người đặt PO:{' '}
+                              <strong className="font-medium text-ink-secondary">
+                                {deliverModalPO.TenAdminTao}
+                              </strong>
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
-                  )}
+                  </div>
+
+                  {/* Khu vực nhập thông tin chứng từ điện tử */}
+                  <div className="px-5 sm:px-6 py-5 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* Số hóa đơn điện tử */}
+                      <div className="md:col-span-1">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label
+                            htmlFor="edoc-invoice-number"
+                            className="block text-xs font-bold text-ink-secondary"
+                          >
+                            Số hóa đơn điện tử <span className="text-status-danger">*</span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleRegenerateInvoiceCode}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                            Tự sinh mã
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <Hash
+                            className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="edoc-invoice-number"
+                            type="text"
+                            required
+                            maxLength={100}
+                            value={invoiceNumber}
+                            onChange={(e) => setInvoiceNumber(e.target.value)}
+                            placeholder="HDDT-2026-1214-0001-1234"
+                            className="w-full pl-9 pr-3 py-2.5 text-sm font-mono font-semibold border border-line rounded-xl text-ink placeholder-ink-subtle bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Mã số thuế */}
+                      <div>
+                        <label
+                          htmlFor="edoc-tax-code"
+                          className="block text-xs font-bold text-ink-secondary mb-1.5"
+                        >
+                          Mã số thuế đơn vị phát hành
+                        </label>
+                        <input
+                          id="edoc-tax-code"
+                          type="text"
+                          maxLength={50}
+                          value={taxCode}
+                          onChange={(e) => setTaxCode(e.target.value)}
+                          placeholder="Ví dụ: 0312345678"
+                          className="w-full px-3.5 py-2.5 text-sm font-mono font-medium border border-line rounded-xl text-ink placeholder-ink-subtle bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                        />
+                      </div>
+
+                      {/* Người lập chứng từ */}
+                      <div>
+                        <label
+                          htmlFor="edoc-issuer-name"
+                          className="block text-xs font-bold text-ink-secondary mb-1.5"
+                        >
+                          Người lập chứng từ <span className="text-status-danger">*</span>
+                        </label>
+                        <div className="relative">
+                          <UserCheck
+                            className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="edoc-issuer-name"
+                            type="text"
+                            required
+                            maxLength={150}
+                            value={issuerName}
+                            onChange={(e) => setIssuerName(e.target.value)}
+                            placeholder="Họ tên người đại diện xuất chứng từ"
+                            className="w-full pl-9 pr-3 py-2.5 text-sm font-medium border border-line rounded-xl text-ink placeholder-ink-subtle bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Ghi chú bàn giao */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="edoc-deliver-note"
+                          className="block text-xs font-bold text-ink-secondary"
+                        >
+                          Ghi chú bàn giao (tùy chọn)
+                        </label>
+                        <span className="text-[11px] text-ink-subtle tabular-nums">
+                          {deliverNote.length}/2000
+                        </span>
+                      </div>
+                      <textarea
+                        id="edoc-deliver-note"
+                        rows={2}
+                        maxLength={2000}
+                        value={deliverNote}
+                        onChange={(e) => setDeliverNote(e.target.value)}
+                        placeholder="Nhập số kiện hàng nguyên seal, thông tin xe giao hoặc lưu ý kiểm đếm cho Kho SmartZone..."
+                        className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle bg-surface-card focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Bảng tự động liệt kê chi tiết hàng hóa bàn giao */}
+                  <div className="px-5 sm:px-6 py-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-display text-sm font-bold text-ink">
+                        Chi tiết hàng hóa bàn giao theo đơn {deliverModalPO.MaPO}
+                      </h4>
+                      <span className="text-xs font-medium text-ink-muted tabular-nums">
+                        {deliverModalItems.length} biến thể · Tổng {deliverModalTotalQty} sản phẩm
+                      </span>
+                    </div>
+
+                    <div className="border border-line rounded-xl overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-sm">
+                          <thead>
+                            <tr className="bg-surface-subtle/75 border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                              <th className="py-2.5 px-3 text-center w-12">STT</th>
+                              <th className="py-2.5 px-3">Sản phẩm / Biến thể màu sắc</th>
+                              <th className="py-2.5 px-3">Mã SKU</th>
+                              <th className="py-2.5 px-3 text-center">SL giao</th>
+                              <th className="py-2.5 px-3 text-right">Đơn giá sỉ</th>
+                              <th className="py-2.5 px-4 text-right">Thành tiền</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-line-subtle">
+                            {deliverModalItems.map((item, idx) => (
+                              <tr key={item.MaCT ?? item.MaSKU ?? idx} className="hover:bg-surface-subtle/40">
+                                <td className="py-2.5 px-3 text-center text-xs font-semibold text-ink-muted tabular-nums">
+                                  {idx + 1}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <p className="font-semibold text-ink">{item.TenSanPham}</p>
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    {item.MauSac && (
+                                      <span className="px-1.5 py-0.5 rounded bg-surface-subtle border border-line text-[11px] font-medium text-ink-secondary">
+                                        {item.MauSac}
+                                      </span>
+                                    )}
+                                    {item.DungLuong && (
+                                      <span className="px-1.5 py-0.5 rounded bg-brand-50 border border-brand-200 text-[11px] font-semibold text-brand-700">
+                                        {item.DungLuong}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <span className="font-mono text-xs font-semibold text-ink-secondary">
+                                    {item.MaSKU || '—'}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 text-center font-bold text-ink tabular-nums">
+                                  {item.SoLuongGiao}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-medium text-ink-secondary whitespace-nowrap tabular-nums">
+                                  {formatVND(item.DonGiaNhap)}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-bold text-ink whitespace-nowrap tabular-nums">
+                                  {formatVND(item.ThanhTien)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-status-success-bg/70 border-t border-status-success-border">
+                              <td
+                                colSpan={3}
+                                className="py-3 px-4 text-xs sm:text-sm font-bold text-status-success-text"
+                              >
+                                Tổng cộng thành tiền chứng từ
+                              </td>
+                              <td className="py-3 px-3 text-center text-sm font-extrabold text-status-success-text tabular-nums">
+                                {deliverModalTotalQty}
+                              </td>
+                              <td className="py-3 px-3" />
+                              <td className="py-3 px-4 text-right font-display text-base sm:text-lg font-extrabold text-status-success-text whitespace-nowrap tabular-nums">
+                                {formatVND(deliverModalTotal)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2 text-xs text-ink-muted pt-1">
+                      <ShieldCheck className="w-4 h-4 text-status-success shrink-0 mt-0.5" aria-hidden="true" />
+                      <p className="leading-relaxed">
+                        Chứng từ điện tử sau khi phát hành sẽ được lưu trữ trực tiếp trên hệ thống SmartZone và gửi thông báo tự động để Nhân viên Kho tiếp nhận, kiểm đếm và nhập kho.
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-ink-secondary mb-1.5">
-                    Ghi chú bàn giao kho (tùy chọn)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={deliverNote}
-                    onChange={(e) => setDeliverNote(e.target.value)}
-                    placeholder="Nhập ghi chú bàn giao số kiện hàng và chứng từ..."
-                    className="w-full px-3.5 py-2.5 text-sm border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15"
-                  />
-                </div>
-              </div>
-
-              <div className="px-6 py-4 border-t border-line bg-surface-subtle/50 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  disabled={deliverSubmitting}
-                  onClick={() => setDeliverModalPO(null)}
-                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={deliverSubmitting}
-                  className="inline-flex items-center gap-2 px-5 min-h-[40px] rounded-xl bg-status-success hover:bg-status-success-strong text-white text-sm font-bold disabled:opacity-60 cursor-pointer"
-                >
-                  {deliverSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <PackageCheck className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  Xác nhận đã giao &amp; gửi chứng từ
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* ════════════════════════════════════════════════════════════════════════
-          LIGHTBOX / MODAL XEM CHỨNG TỪ / HÓA ĐƠN (ẢNH HOẶC PDF)
-         ════════════════════════════════════════════════════════════════════════ */}
-      {previewDocument &&
-        (() => {
-          const isPdf = isPdfDocumentUrl(previewDocument.url);
-          return createPortal(
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/80 animate-backdrop-in"
-              onClick={() => setPreviewDocument(null)}
-            >
-              <div
-                role="dialog"
-                aria-modal="true"
-                className={`bg-surface-card rounded-2xl shadow-modal w-full overflow-hidden animate-modal-in ${
-                  isPdf ? 'max-w-4xl' : 'max-w-3xl'
-                }`}
-                onClick={(e) => e.stopPropagation()}
-              >
-              <div className="px-5 py-3.5 bg-ink text-white flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h4 className="font-display text-sm font-bold truncate">
-                    Chứng từ đơn {previewDocument.maPO}
-                  </h4>
-                  {previewDocument.soHoaDon && (
-                    <p className="text-xs text-slate-300">
-                      Số hóa đơn: <strong className="font-mono">{previewDocument.soHoaDon}</strong>
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={previewDocument.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    Mở tab mới
-                  </a>
+                {/* Footer hành động Modal 3 */}
+                <div className="px-5 sm:px-6 py-4 border-t border-line bg-surface-subtle/50 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setPreviewDocument(null)}
-                    aria-label="Đóng xem chứng từ"
-                    className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                    disabled={deliverSubmitting}
+                    onClick={() => setDeliverModalPO(null)}
+                    className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={deliverSubmitting}
+                    className="inline-flex items-center justify-center gap-2 px-5 min-h-[40px] rounded-xl bg-status-success hover:bg-status-success-strong text-white text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {deliverSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    Phát hành chứng từ &amp; Xác nhận đã giao kho
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          MODAL 4: XEM & IN CHỨNG TỪ ĐIỆN TỬ (PRINT-READY A4)
+         ════════════════════════════════════════════════════════════════════════ */}
+      {viewDocModalPO &&
+        viewDocData &&
+        createPortal(
+          <div
+            className="sz-edoc-print-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-ink/70 animate-backdrop-in"
+            onClick={() => setViewDocModalPO(null)}
+          >
+            <style>{`
+              @media print {
+                @page {
+                  size: A4 portrait;
+                  margin: 12mm;
+                }
+                html, body {
+                  background: #ffffff !important;
+                  overflow: visible !important;
+                  height: auto !important;
+                  -webkit-print-color-adjust: exact;
+                  print-color-adjust: exact;
+                }
+                body > *:not(.sz-edoc-print-backdrop) {
+                  display: none !important;
+                }
+                .sz-edoc-print-backdrop {
+                  position: static !important;
+                  inset: auto !important;
+                  padding: 0 !important;
+                  background: #ffffff !important;
+                  display: block !important;
+                  overflow: visible !important;
+                  animation: none !important;
+                }
+                .sz-edoc-print-modal {
+                  position: static !important;
+                  max-width: none !important;
+                  max-height: none !important;
+                  width: 100% !important;
+                  border: none !important;
+                  border-radius: 0 !important;
+                  box-shadow: none !important;
+                  overflow: visible !important;
+                  animation: none !important;
+                }
+                .sz-edoc-print-scroll {
+                  overflow: visible !important;
+                  max-height: none !important;
+                  padding: 0 !important;
+                  background: #ffffff !important;
+                }
+                .sz-edoc-print-sheet {
+                  border: none !important;
+                  border-radius: 0 !important;
+                  box-shadow: none !important;
+                  padding: 0 !important;
+                }
+                .sz-edoc-no-print {
+                  display: none !important;
+                }
+                .sz-edoc-print-sheet table {
+                  page-break-inside: auto;
+                }
+                .sz-edoc-print-sheet tr {
+                  page-break-inside: avoid;
+                  page-break-after: auto;
+                }
+                .sz-edoc-print-sheet thead {
+                  display: table-header-group;
+                }
+                .sz-edoc-print-sheet tfoot {
+                  display: table-footer-group;
+                }
+              }
+            `}</style>
+
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="view-edoc-modal-title"
+              onClick={(e) => e.stopPropagation()}
+              className="sz-edoc-print-modal bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-in"
+            >
+              {/* Toolbar Modal (ẩn khi in) */}
+              <div className="sz-edoc-no-print px-5 sm:px-6 py-3.5 bg-ink text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <h3
+                    id="view-edoc-modal-title"
+                    className="font-display text-sm sm:text-base font-bold truncate"
+                  >
+                    Xem &amp; In Chứng từ điện tử — {viewDocData.MaPO}
+                  </h3>
+                  <p className="text-xs text-slate-300 mt-0.5 truncate">
+                    Số chứng từ:{' '}
+                    <strong className="font-mono text-white">{viewDocData.SoHoaDonNCC}</strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {viewDocData.TepDinhKemUrl && (
+                    <a
+                      href={formatImageUrl(viewDocData.TepDinhKemUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      Tệp đính kèm gốc
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[36px] rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" aria-hidden="true" />
+                    In chứng từ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewDocModalPO(null)}
+                    aria-label="Đóng xem chứng từ điện tử"
+                    className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
-              <div className="p-4 bg-ink flex flex-col items-center justify-center max-h-[82vh] overflow-auto">
-                {isPdf ? (
-                  <div className="w-full space-y-2">
-                    <iframe
-                      src={previewDocument.url}
-                      title={`Chứng từ PDF ${previewDocument.maPO}`}
-                      className="w-full h-[72vh] rounded-lg border border-line bg-surface-card"
-                    />
-                    <p className="text-xs text-slate-300 text-center">
-                      Tệp chứng từ định dạng PDF — nếu trình duyệt không hiển thị trực tiếp, vui lòng bấm &ldquo;Mở tab mới&rdquo;.
-                    </p>
+
+              {/* Khung bản chứng từ điện tử (hiển thị & in) */}
+              <div className="sz-edoc-print-scroll flex-1 overflow-y-auto bg-surface-subtle/70 p-4 sm:p-6">
+                <div className="sz-edoc-print-sheet bg-white border border-line rounded-xl p-6 sm:p-8 text-ink space-y-6">
+                  {/* Phần đầu chứng từ */}
+                  <div className="pb-5 border-b-2 border-ink flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src="/assets/logo.png"
+                          alt="SmartZone"
+                          className="h-9 w-auto object-contain"
+                        />
+                        <span className="h-6 w-px bg-line-strong" aria-hidden="true" />
+                        <span className="text-xs font-bold text-ink-secondary uppercase tracking-wider">
+                          SmartZone Supply Chain
+                        </span>
+                      </div>
+                      <h2 className="font-display text-xl sm:text-2xl font-extrabold text-ink tracking-tight">
+                        CHỨNG TỪ GIAO HÀNG / HÓA ĐƠN ĐIỆN TỬ
+                      </h2>
+                      <p className="text-xs text-ink-muted">
+                        Bản thể hiện chứng từ giao nhận hàng hóa điện tử giữa Nhà cung cấp và Kho trung tâm SmartZone
+                      </p>
+                    </div>
+
+                    <div className="sm:text-right space-y-1.5 text-xs shrink-0">
+                      <div>
+                        <span className="text-ink-muted">Số hóa đơn điện tử: </span>
+                        <span className="font-mono font-bold text-sm text-brand-700">
+                          {viewDocData.SoHoaDonNCC}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-ink-muted">Mã đơn đặt hàng (PO): </span>
+                        <span className="font-mono font-bold text-ink">{viewDocData.MaPO}</span>
+                      </div>
+                      <div className="tabular-nums">
+                        <span className="text-ink-muted">Ngày lập chứng từ: </span>
+                        <span className="font-semibold text-ink">
+                          {formatDateTime(viewDocData.NgayXuatChungTu)}
+                        </span>
+                      </div>
+                      <div className="pt-1">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            viewDocData.TrangThai === 'DaNhapKho'
+                              ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                              : 'bg-brand-50 text-brand-700 border-brand-200'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          {viewDocData.TrangThai === 'DaNhapKho'
+                            ? 'Kho SmartZone đã nhập hàng'
+                            : 'Đã phát hành & bàn giao kho'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <img
-                    src={previewDocument.url}
-                    alt={`Chứng từ ${previewDocument.maPO}`}
-                    className="max-w-full max-h-[72vh] object-contain rounded-lg"
-                  />
-                )}
+
+                  {/* Thông tin hai bên giao - nhận */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line border border-line rounded-xl">
+                    <div className="p-4 space-y-1.5 text-xs">
+                      <h4 className="font-display text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                        Đơn vị phát hành (Bên giao hàng)
+                      </h4>
+                      <p className="font-display text-sm font-bold text-ink">
+                        {viewDocData.TenNhaCungCap}
+                      </p>
+                      <p className="text-ink-secondary">
+                        <span className="text-ink-muted">Mã số thuế: </span>
+                        <strong className="font-mono font-semibold text-ink">
+                          {viewDocData.MaSoThueNCC || 'Chưa cập nhật'}
+                        </strong>
+                      </p>
+                      <p className="text-ink-secondary">
+                        <span className="text-ink-muted">Người lập chứng từ: </span>
+                        <strong className="font-semibold text-ink">
+                          {viewDocData.NguoiXuatChungTu || '—'}
+                        </strong>
+                      </p>
+                      {viewDocData.DiaChiNCC && (
+                        <p className="text-ink-secondary">
+                          <span className="text-ink-muted">Địa chỉ: </span>
+                          {viewDocData.DiaChiNCC}
+                        </p>
+                      )}
+                      {(viewDocData.SoDienThoaiNCC || viewDocData.EmailNCC) && (
+                        <p className="text-ink-secondary tabular-nums">
+                          {viewDocData.SoDienThoaiNCC && (
+                            <span>
+                              <span className="text-ink-muted">SĐT: </span>
+                              {viewDocData.SoDienThoaiNCC}
+                            </span>
+                          )}
+                          {viewDocData.SoDienThoaiNCC && viewDocData.EmailNCC && ' · '}
+                          {viewDocData.EmailNCC && (
+                            <span>
+                              <span className="text-ink-muted">Email: </span>
+                              {viewDocData.EmailNCC}
+                            </span>
+                          )}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="p-4 space-y-1.5 text-xs">
+                      <h4 className="font-display text-xs font-extrabold uppercase tracking-wider text-status-success-text">
+                        Đơn vị nhận hàng (Bên tiếp nhận)
+                      </h4>
+                      <p className="font-display text-sm font-bold text-ink">
+                        Kho trung tâm SmartZone
+                      </p>
+                      <p className="text-ink-secondary">
+                        <span className="text-ink-muted">Bộ phận: </span>
+                        Tiếp nhận, kiểm đếm &amp; nhập kho SmartZone
+                      </p>
+                      <p className="text-ink-secondary">
+                        <span className="text-ink-muted">Người lập đơn đặt hàng: </span>
+                        <strong className="font-semibold text-ink">{viewDocData.TenAdminTao}</strong>
+                      </p>
+                      <p className="text-ink-secondary tabular-nums">
+                        <span className="text-ink-muted">Thời điểm bàn giao kho: </span>
+                        <strong className="font-semibold text-ink">
+                          {formatDateTime(viewDocData.NgayGiaoKho || viewDocData.NgayXuatChungTu)}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Bảng chi tiết hàng hóa chứng từ */}
+                  <div className="border border-line rounded-xl overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-surface-subtle border-b border-line text-[11px] font-bold uppercase tracking-wider text-ink-secondary">
+                            <th className="py-2.5 px-3 text-center w-12">STT</th>
+                            <th className="py-2.5 px-3">Sản phẩm / Biến thể</th>
+                            <th className="py-2.5 px-3">Mã SKU</th>
+                            <th className="py-2.5 px-3 text-center">SL giao</th>
+                            <th className="py-2.5 px-3 text-right">Đơn giá sỉ</th>
+                            <th className="py-2.5 px-4 text-right">Thành tiền</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {viewDocData.DanhSachHangGiao.map((item, idx) => (
+                            <tr key={item.key}>
+                              <td className="py-2.5 px-3 text-center font-semibold text-ink-muted tabular-nums">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <p className="font-semibold text-ink">{item.TenSanPham}</p>
+                                {(item.MauSac || item.DungLuong) && (
+                                  <p className="text-xs text-ink-muted mt-0.5">
+                                    {[item.MauSac, item.DungLuong].filter(Boolean).join(' · ')}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-xs font-semibold text-ink-secondary">
+                                {item.MaSKU}
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-bold text-ink tabular-nums">
+                                {item.SoLuongGiao}
+                              </td>
+                              <td className="py-2.5 px-3 text-right text-ink-secondary whitespace-nowrap tabular-nums">
+                                {formatVND(item.DonGiaNhap)}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-bold text-ink whitespace-nowrap tabular-nums">
+                                {formatVND(item.ThanhTien)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-surface-subtle/80 border-t-2 border-line-strong">
+                            <td colSpan={3} className="py-3 px-4 font-bold text-ink">
+                              Tổng cộng ({viewDocData.TongSoMatHang} biến thể sản phẩm)
+                            </td>
+                            <td className="py-3 px-3 text-center font-extrabold text-ink tabular-nums">
+                              {viewDocData.TongSoLuongGiao}
+                            </td>
+                            <td className="py-3 px-3 text-right text-xs font-semibold text-ink-muted">
+                              Tổng tiền:
+                            </td>
+                            <td className="py-3 px-4 text-right font-display text-base sm:text-lg font-extrabold text-brand-700 whitespace-nowrap tabular-nums">
+                              {formatVND(viewDocData.TongTienChungTu)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Ghi chú bàn giao */}
+                  {viewDocData.GhiChuBanGiao && (
+                    <div className="px-4 py-3 rounded-xl bg-surface-subtle/60 border border-line text-xs">
+                      <span className="font-bold text-ink">Ghi chú bàn giao: </span>
+                      <span className="text-ink-secondary">{viewDocData.GhiChuBanGiao}</span>
+                    </div>
+                  )}
+
+                  {/* Khu vực xác thực điện tử & chữ ký bàn giao */}
+                  <div className="grid grid-cols-2 gap-6 pt-4 border-t border-line text-center text-xs">
+                    <div className="space-y-2">
+                      <p className="font-bold text-ink uppercase">
+                        Đại diện Đơn vị phát hành (Bên giao)
+                      </p>
+                      <div className="mx-auto max-w-[260px] px-3 py-2.5 rounded-lg border border-status-success-border bg-status-success-bg/70 text-status-success-text space-y-0.5">
+                        <p className="inline-flex items-center justify-center gap-1 font-bold text-[11px] uppercase tracking-wide">
+                          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          Đã xác thực điện tử
+                        </p>
+                        <p className="font-semibold text-ink truncate">
+                          {viewDocData.NguoiXuatChungTu || viewDocData.TenNhaCungCap}
+                        </p>
+                        <p className="text-[11px] tabular-nums">
+                          {formatDateTime(viewDocData.NgayXuatChungTu)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className="font-bold text-ink uppercase">
+                        Đại diện Kho trung tâm SmartZone (Bên nhận)
+                      </p>
+                      {viewDocData.TrangThai === 'DaNhapKho' ? (
+                        <div className="mx-auto max-w-[260px] px-3 py-2.5 rounded-lg border border-brand-200 bg-brand-50/70 text-brand-800 space-y-0.5">
+                          <p className="inline-flex items-center justify-center gap-1 font-bold text-[11px] uppercase tracking-wide">
+                            <PackageCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                            Đã kiểm đếm &amp; nhập kho
+                          </p>
+                          <p className="font-semibold text-ink">Kho trung tâm SmartZone</p>
+                          <p className="text-[11px]">Hoàn tất đối soát hàng hóa</p>
+                        </div>
+                      ) : (
+                        <div className="mx-auto max-w-[260px] pt-10 pb-2 border-b border-dashed border-line-strong text-ink-subtle italic">
+                          (Ký, ghi rõ họ tên khi kiểm đếm thực tế)
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Dòng chân trang chứng từ */}
+                  <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-subtle">
+                    <span>
+                      Chứng từ điện tử được phát hành qua Cổng Nhà cung cấp SmartZone
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      Tham chiếu: {viewDocData.MaPO} · {viewDocData.SoHoaDonNCC}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>,
           document.body
-        );
-      })()}
+        )}
     </div>
   );
 };
