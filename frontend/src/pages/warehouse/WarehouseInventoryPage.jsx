@@ -57,8 +57,8 @@ const STOCK_FILTERS = [
 
 const INCOMING_PO_FILTERS = [
   { id: 'all', label: 'Tất cả đơn PO' },
-  { id: 'upcoming', label: 'Đang chuẩn bị / Vận chuyển' },
-  { id: 'delivered', label: 'Đã tới kho (Kiểm đếm)' },
+  { id: 'upcoming', label: 'Chuẩn bị / Đang giao hàng' },
+  { id: 'delivered', label: 'Đã giao tới kho (Kiểm đếm)' },
   { id: 'imported', label: 'Đã nhập kho' },
 ];
 
@@ -366,7 +366,7 @@ const getPOStatusBadge = (trangThai) => {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-subtle text-ink-secondary border border-line-strong">
         <Clock className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
-        Dự kiến về · NCC đang chuẩn bị
+        Dự kiến về · Chuẩn bị giao hàng
       </span>
     );
   }
@@ -374,7 +374,7 @@ const getPOStatusBadge = (trangThai) => {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-info-bg text-status-info-text border border-status-info-border">
         <Truck className="w-3.5 h-3.5 text-status-info" aria-hidden="true" />
-        Dự kiến về · Đang vận chuyển
+        Dự kiến về · Đang giao hàng
       </span>
     );
   }
@@ -382,7 +382,7 @@ const getPOStatusBadge = (trangThai) => {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-accent-50 text-accent-700 border border-accent-200">
         <PackageCheck className="w-3.5 h-3.5 text-accent-600" aria-hidden="true" />
-        Đã tới kho · Sẵn sàng kiểm đếm
+        Đã giao tới kho · Chờ kiểm đếm
       </span>
     );
   }
@@ -450,7 +450,7 @@ const SECTION_HEADERS = {
   incoming_pos: {
     title: 'Đơn hàng chờ về từ Nhà cung cấp',
     subtitle:
-      'Nắm lịch hàng đang chuẩn bị / đang vận chuyển, xem chứng từ giao hàng điện tử (hoặc PDF/Ảnh) và kiểm đếm lập phiếu nhập khi hàng tới kho.',
+      'Nắm lịch hàng chuẩn bị / đang giao hàng, xem chứng từ giao hàng điện tử (hoặc PDF/Ảnh) và kiểm đếm lập phiếu nhập khi hàng tới kho.',
   },
   import_receipts: {
     title: 'Phiếu nhập kho hàng',
@@ -1282,7 +1282,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                 </span>
                 <span className="text-xs text-ink-subtle">đơn PO</span>
               </div>
-              <p className="text-xs text-ink-muted mt-0.5">Đang chuẩn bị / Vận chuyển (chỉ xem trước)</p>
+              <p className="text-xs text-ink-muted mt-0.5">Chuẩn bị / Đang giao hàng (chỉ xem trước)</p>
             </div>
             <Truck className="w-5 h-5 text-brand-700 shrink-0" aria-hidden="true" />
           </button>
@@ -1295,7 +1295,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
             }`}
           >
             <div>
-              <p className="text-xs font-semibold text-ink-muted">Đã tới kho — Chờ kiểm đếm</p>
+              <p className="text-xs font-semibold text-ink-muted">Đã giao tới kho — Chờ kiểm đếm</p>
               <div className="flex items-baseline gap-1.5 mt-1">
                 <span className="font-display text-2xl font-extrabold text-accent-700 tabular-nums">
                   {summaryStats.readyToInspectPOs}
@@ -1896,8 +1896,8 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                             <Clock className="w-3.5 h-3.5 text-brand-700" aria-hidden="true" />
                             <span>
                               {po.TrangThai === 'NCCDangGiao'
-                                ? 'Đang vận chuyển — Chờ tới kho'
-                                : 'Đang chuẩn bị — Chưa bật kiểm đếm'}
+                                ? 'Đang giao hàng — Chờ tới kho'
+                                : 'Chuẩn bị giao hàng — Chưa bật kiểm đếm'}
                             </span>
                           </span>
                         ) : isImported ? (
@@ -1945,8 +1945,8 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                           <Truck className="w-4 h-4 text-status-info shrink-0" aria-hidden="true" />
                           <span>
                             {po.TrangThai === 'NCCDangGiao'
-                              ? 'Hàng dự kiến về: Nhà cung cấp đang vận chuyển lô hàng tới kho SmartZone. Nút Kiểm đếm & Lập phiếu nhập sẽ tự mở khi NCC bàn giao tới kho.'
-                              : 'Hàng dự kiến về: Nhà cung cấp đã xác nhận đơn hàng và đang chuẩn bị xuất kho. Bạn có thể xem trước danh sách SKU để sắp xếp vị trí kệ.'}
+                              ? 'Hàng dự kiến về: Nhà cung cấp đang giao hàng tới kho SmartZone. Nút Kiểm đếm & Lập phiếu nhập sẽ tự mở khi NCC xác nhận đã giao kho.'
+                              : 'Hàng dự kiến về: Nhà cung cấp đã xác nhận đơn hàng và đang chuẩn bị giao hàng. Bạn có thể xem trước danh sách SKU để sắp xếp vị trí kệ.'}
                           </span>
                         </div>
                         {po.NgayXacNhan && (
@@ -3376,8 +3376,8 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                           >
                             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                             {eDocModal.TrangThai === 'DaNhapKho'
-                              ? 'Kho SmartZone đã nhập hàng'
-                              : 'Đã phát hành & bàn giao kho'}
+                              ? 'Đã nhập kho'
+                              : 'Đã giao tới kho'}
                           </span>
                         </div>
                       </div>

@@ -51,7 +51,7 @@ const PO_STATUS_CONFIG = {
     icon: CheckCircle2,
   },
   NCCDangGiao: {
-    label: 'NCC đang giao',
+    label: 'NCC đang giao hàng',
     badgeClass: 'bg-accent-50 text-accent-700 border-accent-200',
     icon: Truck,
   },
@@ -76,8 +76,8 @@ const STATUS_TABS = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'ChoNCCXacNhan', label: 'Chờ NCC xác nhận' },
   { id: 'NCCDaXacNhan', label: 'NCC đã xác nhận' },
-  { id: 'NCCDangGiao', label: 'NCC đang giao' },
-  { id: 'NCCDaGiaoKho', label: 'Đã giao kho' },
+  { id: 'NCCDangGiao', label: 'NCC đang giao hàng' },
+  { id: 'NCCDaGiaoKho', label: 'Đã giao tới kho' },
   { id: 'DaNhapKho', label: 'Đã nhập kho' },
   { id: 'TuChoi', label: 'Từ chối' },
 ];
@@ -643,7 +643,7 @@ const AdminPurchaseOrdersPage = () => {
 
         <div className="bg-surface-card rounded-2xl border border-line p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-brand-700">Đang xử lý / Giao</span>
+            <span className="text-xs font-semibold text-brand-700">Đang xử lý / Giao hàng</span>
             <Truck className="w-4 h-4 text-brand-700" aria-hidden="true" />
           </div>
           <p className="font-display text-2xl font-extrabold text-brand-700 tabular-nums">{inProgressCount}</p>

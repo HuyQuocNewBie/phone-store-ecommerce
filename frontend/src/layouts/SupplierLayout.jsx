@@ -295,7 +295,7 @@ const SupplierLayout = ({ children }) => {
                   Đối tác cung ứng SmartZone
                 </p>
                 <p className="text-[11px] text-ink-subtle truncate">
-                  Đồng bộ báo giá &amp; đơn hàng PO
+                  Đồng bộ báo giá &amp; đơn đặt hàng
                 </p>
               </div>
             </div>

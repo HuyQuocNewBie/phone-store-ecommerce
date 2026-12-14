@@ -2094,8 +2094,8 @@ const AdminAdjustmentsPage = () => {
                         >
                           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                           {eDocModal.TrangThai === 'DaNhapKho'
-                            ? 'Kho SmartZone đã nhập hàng'
-                            : 'Đã phát hành & bàn giao kho'}
+                            ? 'Đã nhập kho'
+                            : 'Đã giao tới kho'}
                         </span>
                       </div>
                     </div>

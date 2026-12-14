@@ -47,19 +47,19 @@ const PO_STATUS_CONFIG = {
     step: 2,
   },
   NCCDangGiao: {
-    label: 'Đang chuẩn bị & giao',
+    label: 'Đang giao hàng',
     badgeClass: 'bg-status-info-bg text-status-info-text border-status-info-border',
     icon: Truck,
-    step: 3,
+    step: 2,
   },
   NCCDaGiaoKho: {
-    label: 'Đã giao kho SmartZone',
+    label: 'Đã giao tới kho',
     badgeClass: 'bg-accent-50 text-accent-700 border-accent-200',
     icon: Package,
     step: 4,
   },
   DaNhapKho: {
-    label: 'Kho đã nhập hàng',
+    label: 'Đã nhập kho',
     badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
     icon: PackageCheck,
     step: 5,
@@ -72,19 +72,75 @@ const PO_STATUS_CONFIG = {
   },
 };
 
-const WORKFLOW_STEPS = [
-  { step: 1, label: 'Nhận đơn' },
-  { step: 2, label: 'Xác nhận đơn' },
-  { step: 3, label: 'Chuẩn bị & Giao hàng' },
-  { step: 4, label: 'Giao kho & Chứng từ' },
-];
+const getWorkflowSteps = (po) => {
+  const status = po?.TrangThai;
+  const confirmedDetail = po?.NgayXacNhan ? formatDateTime(po.NgayXacNhan) : 'Đã xác nhận';
+  const deliveredDetail = po?.NgayGiaoKho ? formatDateTime(po.NgayGiaoKho) : 'Đã xuất chứng từ';
+
+  if (status === 'ChoNCCXacNhan') {
+    return [
+      {
+        step: 1,
+        label: 'Chờ xác nhận',
+        state: 'current',
+        detail: po?.NgayTao ? formatDateTime(po.NgayTao) : 'Chờ phản hồi',
+      },
+      { step: 2, label: 'Chuẩn bị giao hàng', state: 'pending', detail: 'Chưa thực hiện' },
+      { step: 3, label: 'Bàn giao kho & Chứng từ', state: 'pending', detail: 'Chưa thực hiện' },
+      { step: 4, label: 'Kiểm đếm & Nhập kho', state: 'pending', detail: 'Chưa thực hiện' },
+    ];
+  }
+
+  if (status === 'NCCDaXacNhan') {
+    return [
+      { step: 1, label: 'Đã xác nhận', state: 'completed', detail: confirmedDetail },
+      { step: 2, label: 'Chuẩn bị giao hàng', state: 'current', detail: 'Đang thực hiện' },
+      { step: 3, label: 'Bàn giao kho & Chứng từ', state: 'pending', detail: 'Chưa thực hiện' },
+      { step: 4, label: 'Kiểm đếm & Nhập kho', state: 'pending', detail: 'Chưa thực hiện' },
+    ];
+  }
+
+  if (status === 'NCCDangGiao') {
+    return [
+      { step: 1, label: 'Đã xác nhận', state: 'completed', detail: confirmedDetail },
+      { step: 2, label: 'Đang giao hàng', state: 'current', detail: 'Đang thực hiện' },
+      { step: 3, label: 'Bàn giao kho & Chứng từ', state: 'pending', detail: 'Bước tiếp theo' },
+      { step: 4, label: 'Kiểm đếm & Nhập kho', state: 'pending', detail: 'Chưa thực hiện' },
+    ];
+  }
+
+  if (status === 'NCCDaGiaoKho') {
+    return [
+      { step: 1, label: 'Đã xác nhận', state: 'completed', detail: confirmedDetail },
+      { step: 2, label: 'Đã giao hàng', state: 'completed', detail: 'Hoàn tất vận chuyển' },
+      { step: 3, label: 'Đã giao tới kho', state: 'completed', detail: deliveredDetail },
+      {
+        step: 4,
+        label: 'Chờ kho kiểm đếm & Nhập kho',
+        state: 'current',
+        detail: 'Đang chờ kho xử lý',
+      },
+    ];
+  }
+
+  if (status === 'DaNhapKho') {
+    return [
+      { step: 1, label: 'Đã xác nhận', state: 'completed', detail: confirmedDetail },
+      { step: 2, label: 'Đã giao hàng', state: 'completed', detail: 'Hoàn tất vận chuyển' },
+      { step: 3, label: 'Đã giao tới kho', state: 'completed', detail: deliveredDetail },
+      { step: 4, label: 'Đã nhập kho', state: 'completed', detail: 'Hoàn tất toàn bộ' },
+    ];
+  }
+
+  return [];
+};
 
 const STATUS_TABS = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'ChoNCCXacNhan', label: 'Chờ xác nhận' },
   { id: 'NCCDaXacNhan', label: 'Đã xác nhận' },
-  { id: 'NCCDangGiao', label: 'Đang chuẩn bị & giao' },
-  { id: 'NCCDaGiaoKho', label: 'Đã giao kho' },
+  { id: 'NCCDangGiao', label: 'Đang giao hàng' },
+  { id: 'NCCDaGiaoKho', label: 'Đã giao tới kho' },
   { id: 'DaNhapKho', label: 'Đã nhập kho' },
   { id: 'TuChoi', label: 'Từ chối' },
 ];
@@ -423,7 +479,7 @@ const SupplierOrdersPage = () => {
         GhiChuNCC: prepareNote.trim(),
       });
       toast.success(
-        res.data?.message || 'Đã chuyển sang trạng thái Đang chuẩn bị & vận chuyển tới kho'
+        res.data?.message || 'Đã chuyển đơn hàng sang trạng thái Đang giao hàng'
       );
       setPrepareModalPO(null);
       fetchSupplierOrders();
@@ -620,7 +676,7 @@ const SupplierOrdersPage = () => {
         </button>
       </div>
 
-      {/* ── Unified 4-Stage KPI Strip theo luồng xử lý PO ── */}
+      {/* ── Unified 4-Stage KPI Strip theo luồng xử lý đơn đặt hàng ── */}
       <div className="bg-line gap-px border border-line rounded-2xl grid grid-cols-2 lg:grid-cols-4 overflow-hidden">
         <button
           type="button"
@@ -639,7 +695,7 @@ const SupplierOrdersPage = () => {
             {summary.ChoNCCXacNhan}
           </p>
           <p className="text-xs text-status-warning-text font-medium mt-0.5">
-            Cần xác nhận báo giá
+            Cần xác nhận đơn hàng
           </p>
         </button>
 
@@ -660,7 +716,7 @@ const SupplierOrdersPage = () => {
             {summary.NCCDaXacNhan}
           </p>
           <p className="text-xs text-brand-700 font-medium mt-0.5">
-            Sẵn sàng chuẩn bị hàng
+            Chuẩn bị giao hàng
           </p>
         </button>
 
@@ -674,14 +730,14 @@ const SupplierOrdersPage = () => {
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink-muted">Đang chuẩn bị &amp; giao</span>
+            <span className="text-xs font-semibold text-ink-muted">Đang giao hàng</span>
             <Truck className="w-4 h-4 text-status-info shrink-0" aria-hidden="true" />
           </div>
           <p className="font-display text-2xl font-extrabold text-ink mt-1.5 tabular-nums">
             {summary.NCCDangGiao}
           </p>
           <p className="text-xs text-status-info-text font-medium mt-0.5">
-            Cần phát hành chứng từ điện tử
+            Chờ bàn giao kho &amp; chứng từ
           </p>
         </button>
 
@@ -695,14 +751,14 @@ const SupplierOrdersPage = () => {
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink-muted">Đã giao / Nhập kho</span>
+            <span className="text-xs font-semibold text-ink-muted">Đã giao tới kho / Nhập kho</span>
             <PackageCheck className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
           </div>
           <p className="font-display text-2xl font-extrabold text-ink mt-1.5 tabular-nums">
             {(summary.NCCDaGiaoKho || 0) + (summary.DaNhapKho || 0)}
           </p>
           <p className="text-xs text-status-success-text font-medium mt-0.5 tabular-nums">
-            {summary.NCCDaGiaoKho} chờ kho kiểm · {summary.DaNhapKho} đã nhập
+            {summary.NCCDaGiaoKho} chờ kiểm đếm · {summary.DaNhapKho} đã nhập kho
           </p>
         </button>
       </div>
@@ -744,7 +800,7 @@ const SupplierOrdersPage = () => {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm mã PO, SKU, sản phẩm, hóa đơn..."
+              placeholder="Tìm mã đơn, SKU, sản phẩm, hóa đơn..."
               className="w-full pl-9 pr-3 py-2 text-sm bg-surface-subtle/50 border border-line rounded-xl text-ink placeholder-ink-subtle focus:outline-none focus:bg-surface-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 transition-colors"
             />
           </div>
@@ -771,34 +827,14 @@ const SupplierOrdersPage = () => {
       ) : (
         <div className="space-y-5">
           {orders.map((po) => {
-            const statusMeta = PO_STATUS_CONFIG[po.TrangThai] || { step: 0 };
-            const currentStep = statusMeta.step;
-            const stepTimestamps = {
-              1: po.NgayTao ? formatDateTime(po.NgayTao) : '—',
-              2: po.NgayXacNhan
-                ? formatDateTime(po.NgayXacNhan)
-                : currentStep === 1
-                ? 'Chờ xác nhận'
-                : '—',
-              3:
-                currentStep >= 4
-                  ? 'Đã hoàn tất vận chuyển'
-                  : currentStep === 3
-                  ? 'Đang chuẩn bị & giao'
-                  : 'Chưa thực hiện',
-              4: po.NgayGiaoKho
-                ? formatDateTime(po.NgayGiaoKho)
-                : po.TrangThai === 'DaNhapKho'
-                ? 'Kho đã nhập hàng'
-                : 'Chưa giao kho',
-            };
+            const workflowSteps = getWorkflowSteps(po);
 
             return (
               <article
                 key={po.MaDonDatHang}
                 className="bg-surface-card rounded-2xl border border-line overflow-hidden"
               >
-                {/* Header PO */}
+                {/* Header đơn đặt hàng */}
                 <div className="px-5 py-4 bg-surface-subtle/55 border-b border-line flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-ink text-white font-mono text-xs font-bold tracking-wide">
@@ -825,14 +861,13 @@ const SupplierOrdersPage = () => {
                   </div>
                 </div>
 
-                {/* Thanh tiến trình 4 bước xử lý đơn PO kèm mốc thời gian (NgayTao -> NgayXacNhan -> NgayGiaoKho) */}
-                {po.TrangThai !== 'TuChoi' && (
+                {/* Thanh tiến trình 4 bước xử lý đơn đặt hàng (khớp 1–1 trạng thái & hành động) */}
+                {po.TrangThai !== 'TuChoi' && workflowSteps.length > 0 && (
                   <div className="px-5 py-4 bg-surface-card border-b border-line-subtle">
                     <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      {WORKFLOW_STEPS.map((ws) => {
-                        const isCompleted = currentStep > ws.step || po.TrangThai === 'DaNhapKho';
-                        const isCurrent = currentStep === ws.step && po.TrangThai !== 'DaNhapKho';
-                        const timestampLabel = stepTimestamps[ws.step];
+                      {workflowSteps.map((ws) => {
+                        const isCompleted = ws.state === 'completed';
+                        const isCurrent = ws.state === 'current';
 
                         return (
                           <li
@@ -858,7 +893,7 @@ const SupplierOrdersPage = () => {
                             </span>
                             <div className="min-w-0 leading-snug">
                               <p
-                                className={`text-xs font-bold truncate ${
+                                className={`text-xs font-bold leading-snug ${
                                   isCompleted
                                     ? 'text-status-success-text'
                                     : isCurrent
@@ -877,7 +912,7 @@ const SupplierOrdersPage = () => {
                                     : 'text-ink-subtle'
                                 }`}
                               >
-                                {timestampLabel}
+                                {ws.detail}
                               </p>
                             </div>
                           </li>
@@ -1041,14 +1076,16 @@ const SupplierOrdersPage = () => {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setViewDocModalPO(po)}
-                          className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-surface-card border border-brand-200 text-brand-700 hover:bg-brand-700 hover:text-white font-semibold transition-colors cursor-pointer shrink-0"
-                        >
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                          Xem chứng từ điện tử
-                        </button>
+                        {po.TrangThai !== 'NCCDaGiaoKho' && po.TrangThai !== 'DaNhapKho' && (
+                          <button
+                            type="button"
+                            onClick={() => setViewDocModalPO(po)}
+                            className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-surface-card border border-brand-200 text-brand-700 hover:bg-brand-700 hover:text-white font-semibold transition-colors cursor-pointer shrink-0"
+                          >
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                            Xem chứng từ điện tử
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1060,31 +1097,31 @@ const SupplierOrdersPage = () => {
                     {po.TrangThai === 'ChoNCCXacNhan' && (
                       <span className="inline-flex items-center gap-1.5 text-status-warning-text font-medium">
                         <AlertCircle className="w-4 h-4 text-status-warning shrink-0" aria-hidden="true" />
-                        Kiểm tra số lượng &amp; xác nhận đơn giá thực tế (không vượt quá giá gốc PO).
+                        Kiểm tra số lượng &amp; xác nhận đơn giá thực tế (không vượt quá giá gốc đơn đặt hàng).
                       </span>
                     )}
                     {po.TrangThai === 'NCCDaXacNhan' && (
                       <span className="inline-flex items-center gap-1.5 text-brand-800 font-medium">
                         <CheckCircle2 className="w-4 h-4 text-brand-700 shrink-0" aria-hidden="true" />
-                        Đơn đã xác nhận. Bấm &ldquo;Chuẩn bị hàng&rdquo; khi bắt đầu đóng gói &amp; vận chuyển tới kho.
+                        Đơn đã xác nhận. Bấm &ldquo;Bắt đầu giao hàng&rdquo; khi xuất kho vận chuyển tới SmartZone.
                       </span>
                     )}
                     {po.TrangThai === 'NCCDangGiao' && (
                       <span className="inline-flex items-center gap-1.5 text-status-info-text font-medium">
                         <Truck className="w-4 h-4 text-status-info shrink-0" aria-hidden="true" />
-                        Đang vận chuyển tới kho SmartZone. Phát hành chứng từ / hóa đơn điện tử khi bàn giao hàng.
+                        Đang giao hàng tới kho SmartZone. Bấm &ldquo;Xác nhận đã giao kho &amp; Xuất chứng từ điện tử&rdquo; khi bàn giao.
                       </span>
                     )}
                     {po.TrangThai === 'NCCDaGiaoKho' && (
                       <span className="inline-flex items-center gap-1.5 text-accent-700 font-medium">
                         <Package className="w-4 h-4 text-accent-600 shrink-0" aria-hidden="true" />
-                        Đã gửi chứng từ cho Kho SmartZone. Đang chờ nhân viên kho kiểm đếm &amp; nhập kho.
+                        Đã giao tới kho SmartZone &amp; xuất chứng từ điện tử. Đang chờ kho kiểm đếm &amp; nhập kho.
                       </span>
                     )}
                     {po.TrangThai === 'DaNhapKho' && (
                       <span className="inline-flex items-center gap-1.5 text-status-success-text font-semibold">
                         <PackageCheck className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
-                        Hoàn tất — Kho SmartZone đã kiểm đếm và nhập kho thành công.
+                        Hoàn tất toàn bộ — Kho SmartZone đã kiểm đếm và nhập kho thành công.
                       </span>
                     )}
                     {po.TrangThai === 'TuChoi' && (
@@ -1112,7 +1149,7 @@ const SupplierOrdersPage = () => {
                           className="inline-flex items-center gap-2 px-4 min-h-[38px] rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                          Xác nhận đơn
+                          Xác nhận đơn hàng
                           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </>
@@ -1125,7 +1162,7 @@ const SupplierOrdersPage = () => {
                         className="inline-flex items-center gap-2 px-4 min-h-[38px] rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                       >
                         <Truck className="w-4 h-4" aria-hidden="true" />
-                        Chuẩn bị hàng
+                        Bắt đầu giao hàng
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
@@ -1137,7 +1174,18 @@ const SupplierOrdersPage = () => {
                         className="inline-flex items-center gap-2 px-4 min-h-[38px] rounded-xl bg-status-success hover:bg-status-success-strong text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                       >
                         <FileCheck2 className="w-4 h-4" aria-hidden="true" />
-                        Phát hành chứng từ &amp; Giao kho
+                        Xác nhận đã giao kho &amp; Xuất chứng từ điện tử
+                      </button>
+                    )}
+
+                    {(po.TrangThai === 'NCCDaGiaoKho' || po.TrangThai === 'DaNhapKho') && (
+                      <button
+                        type="button"
+                        onClick={() => setViewDocModalPO(po)}
+                        className="inline-flex items-center gap-2 px-4 min-h-[38px] rounded-xl bg-surface-card border border-brand-300 text-brand-700 hover:bg-brand-700 hover:text-white hover:border-brand-700 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-4 h-4" aria-hidden="true" />
+                        Xem chứng từ điện tử
                       </button>
                     )}
                   </div>
@@ -1188,7 +1236,7 @@ const SupplierOrdersPage = () => {
                 <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning-text">
                   <AlertCircle className="w-4 h-4 text-status-warning shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="font-medium leading-relaxed">
-                    Lưu ý báo giá: <strong>Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng</strong> (không được nhập cao hơn đơn giá gốc trên PO).
+                    Lưu ý báo giá: <strong>Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng</strong> (không được nhập cao hơn đơn giá gốc trên đơn đặt hàng).
                   </p>
                 </div>
 
@@ -1245,7 +1293,7 @@ const SupplierOrdersPage = () => {
                                     }`}
                                   />
                                   <span className="text-[11px] text-ink-muted tabular-nums">
-                                    Giá PO tối đa: <strong className="text-ink">{formatVND(poOriginalPrice)}</strong>
+                                    Giá gốc tối đa: <strong className="text-ink">{formatVND(poOriginalPrice)}</strong>
                                   </span>
                                 </div>
                               </td>
@@ -1425,10 +1473,10 @@ const SupplierOrdersPage = () => {
               <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
                 <div>
                   <h3 className="font-display text-base font-bold text-ink">
-                    Chuẩn bị &amp; Vận chuyển {prepareModalPO.MaPO}
+                    Bắt đầu giao hàng {prepareModalPO.MaPO}
                   </h3>
                   <p className="text-xs text-ink-muted mt-0.5">
-                    Chuyển trạng thái sang &ldquo;Đang chuẩn bị &amp; vận chuyển tới kho SmartZone&rdquo;
+                    Chuyển trạng thái đơn sang &ldquo;Đang giao hàng&rdquo; tới kho SmartZone
                   </p>
                 </div>
                 <button
@@ -1487,7 +1535,7 @@ const SupplierOrdersPage = () => {
                   ) : (
                     <Truck className="w-4 h-4" aria-hidden="true" />
                   )}
-                  Bắt đầu chuẩn bị &amp; giao hàng
+                  Bắt đầu giao hàng
                 </button>
               </div>
             </form>
@@ -1637,7 +1685,7 @@ const SupplierOrdersPage = () => {
                           </span>
                           {deliverModalPO.TenAdminTao && (
                             <span>
-                              Người đặt PO:{' '}
+                              Người lập đơn:{' '}
                               <strong className="font-medium text-ink-secondary">
                                 {deliverModalPO.TenAdminTao}
                               </strong>
@@ -1870,7 +1918,7 @@ const SupplierOrdersPage = () => {
                     ) : (
                       <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                     )}
-                    Phát hành chứng từ &amp; Xác nhận đã giao kho
+                    Xác nhận đã giao kho &amp; Xuất chứng từ điện tử
                   </button>
                 </div>
               </form>
@@ -2042,7 +2090,7 @@ const SupplierOrdersPage = () => {
                         </span>
                       </div>
                       <div>
-                        <span className="text-ink-muted">Mã đơn đặt hàng (PO): </span>
+                        <span className="text-ink-muted">Mã đơn đặt hàng: </span>
                         <span className="font-mono font-bold text-ink">{viewDocData.MaPO}</span>
                       </div>
                       <div className="tabular-nums">
@@ -2061,8 +2109,8 @@ const SupplierOrdersPage = () => {
                         >
                           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                           {viewDocData.TrangThai === 'DaNhapKho'
-                            ? 'Kho SmartZone đã nhập hàng'
-                            : 'Đã phát hành & bàn giao kho'}
+                            ? 'Đã nhập kho'
+                            : 'Đã giao tới kho'}
                         </span>
                       </div>
                     </div>
