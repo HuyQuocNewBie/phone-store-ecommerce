@@ -77,6 +77,58 @@ const VALID_APPROVAL_ACTIONS = ['Approve', 'Reject'];
 const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
 const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
 
+const parseMaybeJsonObject = (rawValue) => {
+  if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+    return rawValue;
+  }
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed || !trimmed.startsWith('{')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const parseDeliveryDocument = (rawValue) => {
+  if (rawValue === undefined || rawValue === null) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const parsedJson = parseMaybeJsonObject(trimmed);
+  if (parsedJson) {
+    return {
+      ChungTuDienTu: parsedJson,
+      LoaiChungTu: parsedJson.LoaiChungTu || 'HOA_DON_DIEN_TU',
+      AnhHoaDonUrl: parsedJson.TepDinhKemUrl || null
+    };
+  }
+
+  const isPdf = /\.pdf(\?.*)?$/i.test(trimmed) || /\/raw\/upload\//i.test(trimmed);
+  return {
+    ChungTuDienTu: null,
+    LoaiChungTu: isPdf ? 'TEP_PDF' : 'HINH_ANH',
+    AnhHoaDonUrl: trimmed
+  };
+};
+
 /**
  * Helper tạo nhãn hiển thị biến thể SKU cho log lịch sử kho & thông báo
  */
@@ -1373,7 +1425,7 @@ const approveInventoryImport = async (req, res, next) => {
           ? `Admin đã từ chối phiếu nhập kho ${receiptCode} của đơn ${poCode}.${rejectReasonSuffix} Vui lòng kiểm đếm lại hàng hóa trên tab "Đơn hàng chờ về từ NCC" và lập lại phiếu nhập.`
           : `Admin đã từ chối phiếu nhập kho ${receiptCode}.${rejectReasonSuffix} Vui lòng kiểm tra lại thông tin phiếu nhập.`,
         loaiThongBao: 'KhoVan',
-        lienKet: '/warehouse/inventory'
+        lienKet: poCode ? '/warehouse/incoming-orders' : '/warehouse/import-receipts'
       });
     }
 
@@ -1494,6 +1546,9 @@ const getImportReceipts = async (req, res, next) => {
          po.LyDoTuChoi AS PO_LyDoTuChoi,
          u_po.TaiKhoan AS PO_TenAdminTao,
          ncc_po.TenNhaCungCap AS PO_TenNhaCungCap,
+         ncc_po.MaSoThue AS PO_MaSoThueNCC,
+         ncc_po.NguoiLienHe AS PO_NguoiLienHeNCC,
+         ncc_po.DiaChi AS PO_DiaChiNCC,
          ncc_po.SoDienThoai AS PO_SoDienThoaiNCC,
          ncc_po.Email AS PO_EmailNCC
        FROM phieunhapkho p
@@ -1502,7 +1557,7 @@ const getImportReceipts = async (req, res, next) => {
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
        LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
        LEFT JOIN nguoidung u_po ON po.MaAdminTao = u_po.MaNguoiDung
-       LEFT JOIN nhacungcap ncc_po ON po.MaNhaCungCap = ncc_po.MaNhaCungCap
+       LEFT JOIN nhacungcap ncc_po ON COALESCE(p.MaNhaCungCap, po.MaNhaCungCap) = ncc_po.MaNhaCungCap
        ORDER BY p.NgayNhap DESC, p.MaPhieuNhap DESC`
     );
 
@@ -1669,6 +1724,7 @@ const getImportReceipts = async (req, res, next) => {
     const data = receipts.map((r) => {
       const maDonDatHang = r.MaDonDatHang ? Number(r.MaDonDatHang) : null;
       const poChiTiet = maDonDatHang ? poItemsByPoId.get(maDonDatHang) || [] : [];
+      const parsedDoc = parseDeliveryDocument(r.PO_AnhHoaDonNCC);
 
       let donDatHang = null;
       if (maDonDatHang) {
@@ -1684,11 +1740,17 @@ const getImportReceipts = async (req, res, next) => {
           MaPO: formatPOCode(maDonDatHang),
           MaNhaCungCap: r.PO_MaNhaCungCap || r.MaNhaSanXuat,
           TenNhaCungCap: r.PO_TenNhaCungCap || r.TenNhaSanXuat || null,
+          MaSoThueNCC: r.PO_MaSoThueNCC || null,
+          NguoiLienHeNCC: r.PO_NguoiLienHeNCC || null,
+          DiaChiNCC: r.PO_DiaChiNCC || null,
           SoDienThoaiNCC: r.PO_SoDienThoaiNCC || null,
           EmailNCC: r.PO_EmailNCC || null,
           TrangThai: r.PO_TrangThai || null,
           SoHoaDonNCC: r.PO_SoHoaDonNCC || null,
           AnhHoaDonNCC: r.PO_AnhHoaDonNCC || null,
+          AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+          LoaiChungTu: parsedDoc.LoaiChungTu,
+          ChungTuDienTu: parsedDoc.ChungTuDienTu,
           GhiChuNCC: r.PO_GhiChuNCC || null,
           GhiChuAdmin: r.PO_GhiChuAdmin || null,
           NgayTao: r.PO_NgayTao || null,
@@ -1713,6 +1775,9 @@ const getImportReceipts = async (req, res, next) => {
         TrangThaiPO: r.PO_TrangThai || null,
         SoHoaDonNCC: r.PO_SoHoaDonNCC || null,
         AnhHoaDonNCC: r.PO_AnhHoaDonNCC || null,
+        AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+        LoaiChungTu: parsedDoc.LoaiChungTu,
+        ChungTuDienTu: parsedDoc.ChungTuDienTu,
         MaNhaSanXuat: r.MaNhaSanXuat,
         TenNhaSanXuat: r.TenNhaSanXuat || r.PO_TenNhaCungCap || null,
         MaNguoiDung: r.MaNguoiDung,

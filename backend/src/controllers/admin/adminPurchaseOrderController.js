@@ -19,6 +19,58 @@ const formatCurrencyVND = (amount) => {
   return `${Math.round(num).toLocaleString('vi-VN')} ₫`;
 };
 
+const parseMaybeJsonObject = (rawValue) => {
+  if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+    return rawValue;
+  }
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed || !trimmed.startsWith('{')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const parseDeliveryDocument = (rawValue) => {
+  if (rawValue === undefined || rawValue === null) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const parsedJson = parseMaybeJsonObject(trimmed);
+  if (parsedJson) {
+    return {
+      ChungTuDienTu: parsedJson,
+      LoaiChungTu: parsedJson.LoaiChungTu || 'HOA_DON_DIEN_TU',
+      AnhHoaDonUrl: parsedJson.TepDinhKemUrl || null
+    };
+  }
+
+  const isPdf = /\.pdf(\?.*)?$/i.test(trimmed) || /\/raw\/upload\//i.test(trimmed);
+  return {
+    ChungTuDienTu: null,
+    LoaiChungTu: isPdf ? 'TEP_PDF' : 'HINH_ANH',
+    AnhHoaDonUrl: trimmed
+  };
+};
+
 /**
  * 1. GET /api/v1/admin/purchase-orders
  * Lấy danh sách tất cả đơn đặt hàng NCC kèm tên nhà cung cấp, chi tiết biến thể đặt và trạng thái
@@ -141,6 +193,7 @@ const getPurchaseOrders = async (req, res, next) => {
       const chiTiet = itemsByPoId.get(row.MaDonDatHang) || [];
       const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
       const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
+      const parsedDoc = parseDeliveryDocument(row.AnhHoaDonNCC);
 
       return {
         MaDonDatHang: row.MaDonDatHang,
@@ -158,6 +211,9 @@ const getPurchaseOrders = async (req, res, next) => {
         TrangThai: row.TrangThai,
         SoHoaDonNCC: row.SoHoaDonNCC || null,
         AnhHoaDonNCC: row.AnhHoaDonNCC || null,
+        AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+        LoaiChungTu: parsedDoc.LoaiChungTu,
+        ChungTuDienTu: parsedDoc.ChungTuDienTu,
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
         LyDoTuChoi: row.LyDoTuChoi || null,
@@ -178,7 +234,9 @@ const getPurchaseOrders = async (req, res, next) => {
           String(po.MaDonDatHang).includes(rawSearch) ||
           (po.TenNhaCungCap || '').toLowerCase().includes(rawSearch) ||
           (po.SoHoaDonNCC || '').toLowerCase().includes(rawSearch) ||
-          (po.GhiChuAdmin || '').toLowerCase().includes(rawSearch);
+          (po.GhiChuAdmin || '').toLowerCase().includes(rawSearch) ||
+          (po.ChungTuDienTu?.NguoiXuatChungTu || '').toLowerCase().includes(rawSearch) ||
+          (po.ChungTuDienTu?.MaSoThueNCC || '').toLowerCase().includes(rawSearch);
 
         if (matchHeader) return true;
 

@@ -5,6 +5,58 @@ const { getInventoryHistory } = require('../admin/inventoryController');
 const formatPOCode = (id) => `PO-${String(id).padStart(4, '0')}`;
 const formatReceiptCode = (id) => `#PN${String(id).padStart(4, '0')}`;
 
+const parseMaybeJsonObject = (rawValue) => {
+  if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+    return rawValue;
+  }
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed || !trimmed.startsWith('{')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const parseDeliveryDocument = (rawValue) => {
+  if (rawValue === undefined || rawValue === null) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const parsedJson = parseMaybeJsonObject(trimmed);
+  if (parsedJson) {
+    return {
+      ChungTuDienTu: parsedJson,
+      LoaiChungTu: parsedJson.LoaiChungTu || 'HOA_DON_DIEN_TU',
+      AnhHoaDonUrl: parsedJson.TepDinhKemUrl || null
+    };
+  }
+
+  const isPdf = /\.pdf(\?.*)?$/i.test(trimmed) || /\/raw\/upload\//i.test(trimmed);
+  return {
+    ChungTuDienTu: null,
+    LoaiChungTu: isPdf ? 'TEP_PDF' : 'HINH_ANH',
+    AnhHoaDonUrl: trimmed
+  };
+};
+
 const INCOMING_PO_STATUSES = [
   'NCCDaXacNhan',
   'NCCDangGiao',
@@ -516,6 +568,7 @@ const getImportReceipts = async (req, res, next) => {
       `SELECT
          p.MaPhieuNhap,
          p.MaDonDatHang,
+         p.MaNhaCungCap,
          p.MaNhaSanXuat,
          nsx.TenNhaSanXuat,
          p.MaNguoiDung,
@@ -529,14 +582,27 @@ const getImportReceipts = async (req, res, next) => {
          ua.TaiKhoan AS TaiKhoanAdmin,
          ua.Email AS EmailAdmin,
          p.NgayDuyet,
+         p.LyDoTuChoi,
+         po.MaNhaCungCap AS PO_MaNhaCungCap,
          po.TrangThai AS TrangThaiPO,
          po.SoHoaDonNCC,
-         po.AnhHoaDonNCC
+         po.AnhHoaDonNCC,
+         po.GhiChuNCC,
+         po.NgayGiaoKho,
+         u_po.TaiKhoan AS TenAdminTao,
+         ncc.TenNhaCungCap,
+         ncc.MaSoThue AS MaSoThueNCC,
+         ncc.NguoiLienHe AS NguoiLienHeNCC,
+         ncc.DiaChi AS DiaChiNCC,
+         ncc.SoDienThoai AS SoDienThoaiNCC,
+         ncc.Email AS EmailNCC
        FROM phieunhapkho p
        LEFT JOIN nhasanxuat nsx ON p.MaNhaSanXuat = nsx.MaNhaSanXuat
        LEFT JOIN nguoidung uk ON p.MaNguoiDung = uk.MaNguoiDung
        LEFT JOIN nguoidung ua ON p.MaNguoiDung_Admin = ua.MaNguoiDung
        LEFT JOIN dondathang_ncc po ON p.MaDonDatHang = po.MaDonDatHang
+       LEFT JOIN nguoidung u_po ON po.MaAdminTao = u_po.MaNguoiDung
+       LEFT JOIN nhacungcap ncc ON COALESCE(p.MaNhaCungCap, po.MaNhaCungCap) = ncc.MaNhaCungCap
        ORDER BY p.NgayNhap DESC, p.MaPhieuNhap DESC`
     );
 
@@ -652,28 +718,45 @@ const getImportReceipts = async (req, res, next) => {
       });
     }
 
-    const data = receipts.map((r) => ({
-      MaPhieuNhap: r.MaPhieuNhap,
-      MaDonDatHang: r.MaDonDatHang || null,
-      MaPO: r.MaDonDatHang ? formatPOCode(r.MaDonDatHang) : null,
-      TrangThaiPO: r.TrangThaiPO || null,
-      SoHoaDonNCC: r.SoHoaDonNCC || null,
-      AnhHoaDonNCC: r.AnhHoaDonNCC || null,
-      MaNhaSanXuat: r.MaNhaSanXuat,
-      TenNhaSanXuat: r.TenNhaSanXuat || null,
-      MaNguoiDung: r.MaNguoiDung,
-      TaiKhoanKho: r.TaiKhoanKho || null,
-      EmailKho: r.EmailKho || null,
-      NgayNhap: r.NgayNhap,
-      TongTienNhap: Number(r.TongTienNhap) || 0,
-      GhiChu: r.GhiChu || null,
-      TrangThai: r.TrangThai || 'ChoDuyet',
-      MaNguoiDung_Admin: r.MaNguoiDung_Admin,
-      TaiKhoanAdmin: r.TaiKhoanAdmin || null,
-      EmailAdmin: r.EmailAdmin || null,
-      NgayDuyet: r.NgayDuyet,
-      ChiTiet: detailsByImportId.get(r.MaPhieuNhap) || []
-    }));
+    const data = receipts.map((r) => {
+      const parsedDoc = parseDeliveryDocument(r.AnhHoaDonNCC);
+      return {
+        MaPhieuNhap: r.MaPhieuNhap,
+        MaDonDatHang: r.MaDonDatHang || null,
+        MaPO: r.MaDonDatHang ? formatPOCode(r.MaDonDatHang) : null,
+        TrangThaiPO: r.TrangThaiPO || null,
+        SoHoaDonNCC: r.SoHoaDonNCC || null,
+        AnhHoaDonNCC: r.AnhHoaDonNCC || null,
+        AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+        LoaiChungTu: parsedDoc.LoaiChungTu,
+        ChungTuDienTu: parsedDoc.ChungTuDienTu,
+        MaNhaCungCap: r.MaNhaCungCap || r.PO_MaNhaCungCap || null,
+        TenNhaCungCap: r.TenNhaCungCap || r.TenNhaSanXuat || null,
+        MaSoThueNCC: r.MaSoThueNCC || null,
+        NguoiLienHeNCC: r.NguoiLienHeNCC || null,
+        DiaChiNCC: r.DiaChiNCC || null,
+        SoDienThoaiNCC: r.SoDienThoaiNCC || null,
+        EmailNCC: r.EmailNCC || null,
+        GhiChuNCC: r.GhiChuNCC || null,
+        NgayGiaoKho: r.NgayGiaoKho || null,
+        TenAdminTao: r.TenAdminTao || null,
+        MaNhaSanXuat: r.MaNhaSanXuat,
+        TenNhaSanXuat: r.TenNhaSanXuat || r.TenNhaCungCap || null,
+        MaNguoiDung: r.MaNguoiDung,
+        TaiKhoanKho: r.TaiKhoanKho || null,
+        EmailKho: r.EmailKho || null,
+        NgayNhap: r.NgayNhap,
+        TongTienNhap: Number(r.TongTienNhap) || 0,
+        GhiChu: r.GhiChu || null,
+        TrangThai: r.TrangThai || 'ChoDuyet',
+        MaNguoiDung_Admin: r.MaNguoiDung_Admin,
+        TaiKhoanAdmin: r.TaiKhoanAdmin || null,
+        EmailAdmin: r.EmailAdmin || null,
+        NgayDuyet: r.NgayDuyet,
+        LyDoTuChoi: r.LyDoTuChoi || null,
+        ChiTiet: detailsByImportId.get(r.MaPhieuNhap) || []
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -723,6 +806,8 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
          po.NgayXacNhan,
          po.NgayGiaoKho,
          ncc.TenNhaCungCap AS TenNhaCungCap,
+         ncc.MaSoThue AS MaSoThueNCC,
+         ncc.NguoiLienHe AS NguoiLienHeNCC,
          ncc.SoDienThoai AS SoDienThoaiNCC,
          ncc.Email AS EmailNCC,
          ncc.DiaChi AS DiaChiNCC,
@@ -793,6 +878,7 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
            p.TongTienNhap,
            p.GhiChu,
            p.NgayDuyet,
+           p.LyDoTuChoi,
            uk.TaiKhoan AS TaiKhoanKho,
            ua.TaiKhoan AS TaiKhoanAdmin
          FROM phieunhapkho p
@@ -854,6 +940,7 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
         TongTienNhap: Number(r.TongTienNhap) || 0,
         GhiChu: r.GhiChu || null,
         NgayDuyet: r.NgayDuyet || null,
+        LyDoTuChoi: r.LyDoTuChoi || null,
         TaiKhoanKho: r.TaiKhoanKho || null,
         TaiKhoanAdmin: r.TaiKhoanAdmin || null
       });
@@ -869,12 +956,15 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
       const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
       const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
       const groupMeta = resolveIncomingPOGroup(row.TrangThai);
+      const parsedDoc = parseDeliveryDocument(row.AnhHoaDonNCC);
 
       return {
         MaDonDatHang: row.MaDonDatHang,
         MaPO: formatPOCode(row.MaDonDatHang),
         MaNhaCungCap: row.MaNhaCungCap,
         TenNhaCungCap: row.TenNhaCungCap,
+        MaSoThueNCC: row.MaSoThueNCC || null,
+        NguoiLienHeNCC: row.NguoiLienHeNCC || null,
         SoDienThoaiNCC: row.SoDienThoaiNCC || null,
         EmailNCC: row.EmailNCC || null,
         DiaChiNCC: row.DiaChiNCC || null,
@@ -889,6 +979,9 @@ const getIncomingPurchaseOrders = async (req, res, next) => {
         CanInspect: row.TrangThai === 'NCCDaGiaoKho' && !pendingReceipt && !approvedReceipt,
         SoHoaDonNCC: row.SoHoaDonNCC || null,
         AnhHoaDonNCC: row.AnhHoaDonNCC || null,
+        AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+        LoaiChungTu: parsedDoc.LoaiChungTu,
+        ChungTuDienTu: parsedDoc.ChungTuDienTu,
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
         LyDoTuChoi: row.LyDoTuChoi || null,

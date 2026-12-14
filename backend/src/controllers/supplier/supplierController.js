@@ -1095,7 +1095,7 @@ const prepareSupplierOrder = async (req, res, next) => {
         tieuDe: `Đơn nhập ${poCode} đang trên đường giao tới kho — ${supplier.TenNhaCungCap}`,
         noiDung: `Nhà cung cấp ${supplier.TenNhaCungCap} đang vận chuyển đơn ${poCode} (${updatedOrder?.SoMatHang || 0} biến thể, tổng ${updatedOrder?.TongSoLuongDat || 0} sản phẩm) tới kho SmartZone. Vui lòng chuẩn bị tiếp nhận hàng.${nextNote ? ` Ghi chú NCC: ${nextNote}` : ''}`,
         loaiThongBao: 'KhoVan',
-        lienKet: '/warehouse/inventory'
+        lienKet: '/warehouse/incoming-orders'
       })
     ]);
 
@@ -1512,7 +1512,7 @@ const deliverSupplierOrder = async (req, res, next) => {
       tieuDe: notificationTitle,
       noiDung: notificationContent,
       loaiThongBao: 'KhoVan',
-      lienKet: '/warehouse/inventory'
+      lienKet: '/warehouse/incoming-orders'
     });
 
     return res.status(200).json({

@@ -945,10 +945,22 @@ const SupplierOrdersPage = () => {
                                     src={formatImageUrl(item.Anh)}
                                     alt={item.TenSanPham}
                                     className="w-full h-full object-contain p-1"
+                                    onError={(e) => {
+                                      e.currentTarget.onerror = null;
+                                      e.currentTarget.style.display = 'none';
+                                      if (e.currentTarget.nextSibling) {
+                                        e.currentTarget.nextSibling.style.display = 'flex';
+                                      }
+                                    }}
                                   />
-                                ) : (
-                                  <Package className="w-5 h-5 text-ink-subtle" aria-hidden="true" />
-                                )}
+                                ) : null}
+                                <div
+                                  className={`w-full h-full items-center justify-center text-ink-subtle ${
+                                    item.Anh ? 'hidden' : 'flex'
+                                  }`}
+                                >
+                                  <Package className="w-5 h-5" aria-hidden="true" />
+                                </div>
                               </div>
                               <div className="min-w-0">
                                 <p className="font-semibold text-ink truncate max-w-[280px]">
@@ -2104,12 +2116,16 @@ const SupplierOrdersPage = () => {
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             viewDocData.TrangThai === 'DaNhapKho'
                               ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                              : viewDocData.TrangThai === 'TuChoi'
+                              ? 'bg-status-danger-bg text-status-danger-text border-status-danger-border'
                               : 'bg-brand-50 text-brand-700 border-brand-200'
                           }`}
                         >
                           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                           {viewDocData.TrangThai === 'DaNhapKho'
                             ? 'Đã nhập kho'
+                            : viewDocData.TrangThai === 'TuChoi'
+                            ? 'Từ chối / Trả hàng'
                             : 'Đã giao tới kho'}
                         </span>
                       </div>

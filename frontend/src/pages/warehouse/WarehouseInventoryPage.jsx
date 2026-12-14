@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -671,6 +671,16 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
   useEffect(() => {
     fetchInventoryData();
   }, [fetchInventoryData]);
+
+  // Tự động đồng bộ lại dữ liệu khi chuyển giữa các mục Tồn kho / Đơn chờ về / Phiếu nhập
+  const prevActiveTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (prevActiveTabRef.current === activeTab) return;
+    prevActiveTabRef.current = activeTab;
+    if (activeTab !== 'history') {
+      fetchInventoryData({ silent: true });
+    }
+  }, [activeTab, fetchInventoryData]);
 
   // Tự động tải lịch sử nhập – xuất khi mở Tab Lịch sử hoặc thay đổi bộ lọc (debounce cho ô tìm kiếm)
   useEffect(() => {
@@ -1962,7 +1972,8 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                       <div className="px-5 py-2.5 bg-status-danger-bg border-b border-status-danger-border flex items-center gap-2 text-xs text-status-danger-text font-medium">
                         <AlertCircle className="w-4 h-4 text-status-danger shrink-0" aria-hidden="true" />
                         <span>
-                          Phiếu nhập kho <strong>{linkedReceipt.MaPhieuNhapCode}</strong> trước đó bị Admin từ chối. Vui lòng kiểm đếm lại và lập phiếu nhập kho mới.
+                          Phiếu nhập kho <strong>{linkedReceipt.MaPhieuNhapCode}</strong> trước đó bị Admin từ chối
+                          {linkedReceipt.LyDoTuChoi ? ` (${linkedReceipt.LyDoTuChoi})` : ''}. Vui lòng kiểm đếm lại và lập phiếu nhập kho mới.
                         </span>
                       </div>
                     )}
@@ -2101,10 +2112,22 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                                         src={formatImageUrl(item.Anh)}
                                         alt={item.TenSanPham}
                                         className="w-full h-full object-contain"
+                                        onError={(e) => {
+                                          e.currentTarget.onerror = null;
+                                          e.currentTarget.style.display = 'none';
+                                          if (e.currentTarget.nextSibling) {
+                                            e.currentTarget.nextSibling.style.display = 'flex';
+                                          }
+                                        }}
                                       />
-                                    ) : (
-                                      <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
-                                    )}
+                                    ) : null}
+                                    <div
+                                      className={`w-full h-full items-center justify-center text-ink-subtle ${
+                                        item.Anh ? 'hidden' : 'flex'
+                                      }`}
+                                    >
+                                      <Smartphone className="w-4 h-4" aria-hidden="true" />
+                                    </div>
                                   </div>
                                   <div className="min-w-0 space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -2402,7 +2425,14 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                         </td>
 
                         <td className="py-3.5 px-3 text-center align-top">
-                          {getAdjustStatusBadge(receipt.TrangThai)}
+                          <div className="space-y-1.5">
+                            {getAdjustStatusBadge(receipt.TrangThai)}
+                            {receipt.TrangThai === 'TuChoi' && receipt.LyDoTuChoi && (
+                              <p className="text-[11px] text-status-danger-text bg-status-danger-bg border border-status-danger-border rounded-lg px-2 py-1 text-left leading-snug break-words">
+                                Lý do: {receipt.LyDoTuChoi}
+                              </p>
+                            )}
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-3 text-[11px] text-ink-muted hidden lg:table-cell align-top break-words">
@@ -2862,10 +2892,22 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                                         src={formatImageUrl(row.Anh)}
                                         alt={row.TenSanPham}
                                         className="w-full h-full object-contain"
+                                        onError={(e) => {
+                                          e.currentTarget.onerror = null;
+                                          e.currentTarget.style.display = 'none';
+                                          if (e.currentTarget.nextSibling) {
+                                            e.currentTarget.nextSibling.style.display = 'flex';
+                                          }
+                                        }}
                                       />
-                                    ) : (
-                                      <Smartphone className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
-                                    )}
+                                    ) : null}
+                                    <div
+                                      className={`w-full h-full items-center justify-center text-ink-subtle ${
+                                        row.Anh ? 'hidden' : 'flex'
+                                      }`}
+                                    >
+                                      <Smartphone className="w-4 h-4" aria-hidden="true" />
+                                    </div>
                                   </div>
                                   <div className="min-w-0 space-y-1">
                                     <p className="font-bold text-ink leading-snug">
@@ -3371,12 +3413,16 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                               eDocModal.TrangThai === 'DaNhapKho'
                                 ? 'bg-status-success-bg text-status-success-text border-status-success-border'
+                                : eDocModal.TrangThai === 'TuChoi'
+                                ? 'bg-status-danger-bg text-status-danger-text border-status-danger-border'
                                 : 'bg-brand-50 text-brand-700 border-brand-200'
                             }`}
                           >
                             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                             {eDocModal.TrangThai === 'DaNhapKho'
                               ? 'Đã nhập kho'
+                              : eDocModal.TrangThai === 'TuChoi'
+                              ? 'Từ chối / Trả hàng'
                               : 'Đã giao tới kho'}
                           </span>
                         </div>
