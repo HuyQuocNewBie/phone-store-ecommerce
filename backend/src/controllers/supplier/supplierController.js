@@ -18,6 +18,117 @@ const formatCurrencyVND = (amount) => {
   return `${Math.round(num).toLocaleString('vi-VN')} ₫`;
 };
 
+const generateElectronicInvoiceCode = (orderId, date = new Date()) => {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const poPart = String(orderId).padStart(4, '0');
+  const randPart = String(Math.floor(1000 + Math.random() * 9000));
+  return `HDDT-${yyyy}-${mm}${dd}-${poPart}-${randPart}`;
+};
+
+let ensureElectronicDocSchemaPromise = null;
+
+/**
+ * Đảm bảo cột `dondathang_ncc.AnhHoaDonNCC` đủ dung lượng (LONGTEXT) để lưu chuỗi JSON
+ * chứng từ giao hàng / hóa đơn điện tử có cấu trúc, đồng thời tương thích ngược với URL ảnh/PDF cũ.
+ */
+const ensureElectronicDocumentSchema = () => {
+  if (!ensureElectronicDocSchemaPromise) {
+    ensureElectronicDocSchemaPromise = (async () => {
+      const [rows] = await pool.query(
+        `SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'dondathang_ncc'
+           AND COLUMN_NAME = 'AnhHoaDonNCC'
+         LIMIT 1`
+      );
+      if (rows.length === 0) return;
+
+      const col = rows[0];
+      const dataType = String(col.DATA_TYPE || '').toLowerCase();
+      const maxLen = Number(col.CHARACTER_MAXIMUM_LENGTH) || 0;
+
+      if (dataType === 'varchar' || (maxLen > 0 && maxLen < 65535)) {
+        await pool.query(
+          `ALTER TABLE \`dondathang_ncc\`
+             MODIFY COLUMN \`AnhHoaDonNCC\` LONGTEXT DEFAULT NULL
+             COMMENT 'Chứng từ giao hàng NCC: JSON hóa đơn điện tử chuẩn hóa hoặc URL ảnh/PDF cũ'`
+        );
+      }
+    })().catch((error) => {
+      ensureElectronicDocSchemaPromise = null;
+      throw error;
+    });
+  }
+  return ensureElectronicDocSchemaPromise;
+};
+
+const parseMaybeJsonObject = (rawValue) => {
+  if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+    return rawValue;
+  }
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim();
+    if (!trimmed || !trimmed.startsWith('{')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const isLegacyDocumentUrl = (value) => {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith('{')) return false;
+  return /^(https?:\/\/|\/|uploads\/|assets\/)/i.test(trimmed);
+};
+
+/**
+ * Chuẩn hóa dữ liệu cột `AnhHoaDonNCC` khi đọc từ CSDL:
+ * - Nếu là chuỗi JSON hóa đơn điện tử -> trả về `ChungTuDienTu` (object), `LoaiChungTu: 'HOA_DON_DIEN_TU'`
+ * - Nếu là URL ảnh/PDF cũ -> giữ tương thích ngược với `AnhHoaDonUrl` và `LoaiChungTu: 'HINH_ANH' | 'TEP_PDF'`
+ */
+const parseDeliveryDocument = (rawValue) => {
+  if (rawValue === undefined || rawValue === null) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) {
+    return {
+      ChungTuDienTu: null,
+      LoaiChungTu: null,
+      AnhHoaDonUrl: null
+    };
+  }
+
+  const parsedJson = parseMaybeJsonObject(trimmed);
+  if (parsedJson) {
+    return {
+      ChungTuDienTu: parsedJson,
+      LoaiChungTu: parsedJson.LoaiChungTu || 'HOA_DON_DIEN_TU',
+      AnhHoaDonUrl: parsedJson.TepDinhKemUrl || null
+    };
+  }
+
+  const isPdf = /\.pdf(\?.*)?$/i.test(trimmed) || /\/raw\/upload\//i.test(trimmed);
+  return {
+    ChungTuDienTu: null,
+    LoaiChungTu: isPdf ? 'TEP_PDF' : 'HINH_ANH',
+    AnhHoaDonUrl: trimmed
+  };
+};
+
 /**
  * Tra cứu thông tin tài khoản Nhà cung cấp (MaVaiTro = 4) & MaNhaCungCap từ CSDL
  */
@@ -376,6 +487,7 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
 
   const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
   const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
+  const parsedDoc = parseDeliveryDocument(row.AnhHoaDonNCC);
 
   return {
     MaDonDatHang: row.MaDonDatHang,
@@ -393,6 +505,9 @@ const fetchFormattedSupplierOrder = async (orderId, maNhaCungCap, dbConn = pool)
     TrangThai: row.TrangThai,
     SoHoaDonNCC: row.SoHoaDonNCC || null,
     AnhHoaDonNCC: row.AnhHoaDonNCC || null,
+    AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+    LoaiChungTu: parsedDoc.LoaiChungTu,
+    ChungTuDienTu: parsedDoc.ChungTuDienTu,
     GhiChuNCC: row.GhiChuNCC || null,
     GhiChuAdmin: row.GhiChuAdmin || null,
     NgayTao: row.NgayTao,
@@ -544,6 +659,7 @@ const getSupplierOrders = async (req, res, next) => {
       const chiTiet = itemsByPoId.get(row.MaDonDatHang) || [];
       const tongSoLuongDat = chiTiet.reduce((sum, i) => sum + i.SoLuongDat, 0);
       const tongGiaTri = chiTiet.reduce((sum, i) => sum + i.ThanhTien, 0);
+      const parsedDoc = parseDeliveryDocument(row.AnhHoaDonNCC);
 
       return {
         MaDonDatHang: row.MaDonDatHang,
@@ -561,6 +677,9 @@ const getSupplierOrders = async (req, res, next) => {
         TrangThai: row.TrangThai,
         SoHoaDonNCC: row.SoHoaDonNCC || null,
         AnhHoaDonNCC: row.AnhHoaDonNCC || null,
+        AnhHoaDonUrl: parsedDoc.AnhHoaDonUrl,
+        LoaiChungTu: parsedDoc.LoaiChungTu,
+        ChungTuDienTu: parsedDoc.ChungTuDienTu,
         GhiChuNCC: row.GhiChuNCC || null,
         GhiChuAdmin: row.GhiChuAdmin || null,
         NgayTao: row.NgayTao,
@@ -582,7 +701,10 @@ const getSupplierOrders = async (req, res, next) => {
           (po.SoHoaDonNCC || '').toLowerCase().includes(rawSearch) ||
           (po.GhiChuAdmin || '').toLowerCase().includes(rawSearch) ||
           (po.GhiChuNCC || '').toLowerCase().includes(rawSearch) ||
-          (po.LyDoTuChoi || '').toLowerCase().includes(rawSearch);
+          (po.LyDoTuChoi || '').toLowerCase().includes(rawSearch) ||
+          (po.ChungTuDienTu?.NguoiXuatChungTu || '').toLowerCase().includes(rawSearch) ||
+          (po.ChungTuDienTu?.MaSoThueNCC || '').toLowerCase().includes(rawSearch) ||
+          (po.ChungTuDienTu?.GhiChuBanGiao || '').toLowerCase().includes(rawSearch);
 
         if (matchHeader) return true;
 
@@ -989,14 +1111,20 @@ const prepareSupplierOrder = async (req, res, next) => {
 
 /**
  * 4. PUT /api/v1/supplier/orders/:id/deliver
- * Nhà cung cấp bấm Giao hàng & Gửi chứng từ:
- * - Bắt buộc nhập SoHoaDonNCC (Số hóa đơn / Phiếu giao hàng)
- * - Bắt buộc Upload AnhHoaDonNCC (ảnh chụp hóa đơn / phiếu xuất kho)
- * - Chuyển trạng thái từ NCCDangGiao -> NCCDaGiaoKho
- * - Bắn thông báo cho Nhân viên Kho (MaVaiTro = 3)
+ * Nhà cung cấp xác nhận giao hàng tới kho kèm Chứng từ giao hàng / Hóa đơn điện tử có cấu trúc (JSON):
+ * - Không bắt buộc upload file ảnh/PDF; cho phép gửi trực tiếp JSON:
+ *   + SoHoaDonNCC: Mã số hóa đơn điện tử / Phiếu xuất kho điện tử (tự sinh chuẩn HDDT-YYYY-... nếu bỏ trống)
+ *   + MaSoThueNCC, NguoiXuatChungTu, NgayXuatChungTu, GhiChuBanGiao
+ *   + DanhSachHangGiao: Mảng chi tiết từng biến thể SKU (TenSanPham, MauSac, DungLuong, SoLuongGiao, DonGiaNhap, ThanhTien)
+ *   + TongTienChungTu
+ * - Lưu chuỗi JSON chuẩn hóa vào cột `AnhHoaDonNCC` trong `dondathang_ncc` (tự mở rộng cột lên LONGTEXT nếu cần),
+ *   đồng thời giữ tương thích ngược với dữ liệu cũ hoặc luồng upload URL ảnh/PDF.
+ * - Chuyển trạng thái từ NCCDangGiao -> NCCDaGiaoKho và bắn thông báo cho Nhân viên Kho (MaVaiTro = 3).
  */
 const deliverSupplierOrder = async (req, res, next) => {
   try {
+    await ensureElectronicDocumentSchema();
+
     const orderId = Number(req.params.id);
     if (!Number.isInteger(orderId) || orderId <= 0) {
       return res.status(400).json({
@@ -1013,15 +1141,72 @@ const deliverSupplierOrder = async (req, res, next) => {
       });
     }
 
-    const rawInvoiceNo = req.body?.SoHoaDonNCC ?? req.body?.soHoaDonNCC ?? '';
-    const soHoaDonNCC = String(rawInvoiceNo || '').trim();
-
-    if (!soHoaDonNCC) {
-      return res.status(400).json({
+    const existingOrder = await fetchFormattedSupplierOrder(orderId, supplier.MaNhaCungCap);
+    if (!existingOrder) {
+      return res.status(404).json({
         success: false,
-        message: 'Vui lòng nhập Số hóa đơn / Phiếu giao hàng (SoHoaDonNCC)'
+        message: 'Không tìm thấy đơn đặt hàng hoặc đơn không thuộc Nhà cung cấp của bạn'
       });
     }
+
+    if (existingOrder.TrangThai !== 'NCCDangGiao') {
+      return res.status(400).json({
+        success: false,
+        message: `Chỉ có thể xác nhận giao hàng & gửi chứng từ khi đơn ở trạng thái 'NCCDangGiao' (hiện tại: ${existingOrder.TrangThai})`
+      });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const nestedDoc =
+      parseMaybeJsonObject(body.ChungTuDienTu) ||
+      parseMaybeJsonObject(body.chungTuDienTu) ||
+      parseMaybeJsonObject(body.ChungTu) ||
+      parseMaybeJsonObject(body.chungTu) ||
+      {};
+
+    const uploadedUrl = req.file?.path || null;
+    const rawBodyProof = body.AnhHoaDonNCC ?? body.anhHoaDonNCC ?? body.TepDinhKemUrl ?? body.tepDinhKemUrl;
+    const bodyProofParsedObj = parseMaybeJsonObject(rawBodyProof);
+    const bodyProofUrl =
+      !bodyProofParsedObj && typeof rawBodyProof === 'string' && isLegacyDocumentUrl(rawBodyProof)
+        ? rawBodyProof.trim()
+        : null;
+    const attachmentUrl = uploadedUrl || bodyProofUrl || nestedDoc.TepDinhKemUrl || null;
+
+    if (attachmentUrl && attachmentUrl.length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Đường dẫn tệp chứng từ đính kèm vượt quá độ dài tối đa (1000 ký tự)'
+      });
+    }
+
+    // Merge các nguồn payload có cấu trúc (root body / ChungTuDienTu / chuỗi JSON gửi qua AnhHoaDonNCC)
+    const docInput = {
+      ...(bodyProofParsedObj || {}),
+      ...nestedDoc,
+      ...body
+    };
+
+    const hasExplicitStructuredFields = Boolean(
+      bodyProofParsedObj ||
+        Object.keys(nestedDoc).length > 0 ||
+        docInput.MaSoThueNCC !== undefined ||
+        docInput.maSoThueNCC !== undefined ||
+        docInput.NguoiXuatChungTu !== undefined ||
+        docInput.nguoiXuatChungTu !== undefined ||
+        docInput.NgayXuatChungTu !== undefined ||
+        docInput.ngayXuatChungTu !== undefined ||
+        docInput.GhiChuBanGiao !== undefined ||
+        docInput.ghiChuBanGiao !== undefined ||
+        docInput.DanhSachHangGiao !== undefined ||
+        docInput.danhSachHangGiao !== undefined ||
+        docInput.TongTienChungTu !== undefined ||
+        docInput.tongTienChungTu !== undefined
+    );
+
+    const rawInvoiceNo = docInput.SoHoaDonNCC ?? docInput.soHoaDonNCC ?? '';
+    const trimmedInvoiceNo = String(rawInvoiceNo || '').trim();
+    const soHoaDonNCC = trimmedInvoiceNo || generateElectronicInvoiceCode(orderId);
 
     if (soHoaDonNCC.length > 100) {
       return res.status(400).json({
@@ -1030,78 +1215,311 @@ const deliverSupplierOrder = async (req, res, next) => {
       });
     }
 
-    // Lấy đường dẫn ảnh chứng từ từ file upload Cloudinary hoặc URL gửi trong body
-    const uploadedUrl = req.file?.path || null;
-    const bodyImageUrl = String(req.body?.AnhHoaDonNCC ?? req.body?.anhHoaDonNCC ?? '').trim();
-    const anhHoaDonNCC = uploadedUrl || bodyImageUrl;
+    const rawHandoverNote =
+      docInput.GhiChuBanGiao ??
+      docInput.ghiChuBanGiao ??
+      docInput.GhiChuNCC ??
+      docInput.ghiChuNCC ??
+      docInput.ghiChu;
+    const trimmedHandoverNote =
+      rawHandoverNote !== undefined && rawHandoverNote !== null
+        ? String(rawHandoverNote).trim()
+        : '';
 
-    if (!anhHoaDonNCC) {
+    if (trimmedHandoverNote.length > 2000) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng tải lên ảnh chụp hóa đơn / phiếu xuất kho (AnhHoaDonNCC)'
+        message: 'Ghi chú bàn giao không được vượt quá 2000 ký tự'
       });
     }
 
-    if (anhHoaDonNCC.length > 255) {
-      return res.status(400).json({
-        success: false,
-        message: 'Đường dẫn ảnh hóa đơn vượt quá độ dài tối đa (255 ký tự)'
-      });
+    const rawSupplierNote = body.GhiChuNCC ?? body.ghiChuNCC ?? body.ghiChu;
+    const trimmedSupplierNote =
+      rawSupplierNote !== undefined && rawSupplierNote !== null
+        ? String(rawSupplierNote).trim()
+        : '';
+    const nextSupplierNote = trimmedSupplierNote || trimmedHandoverNote || existingOrder.GhiChuNCC;
+
+    const isPureLegacyUpload = Boolean(attachmentUrl && !hasExplicitStructuredFields);
+
+    let storedDocumentValue = null;
+    let electronicDocument = null;
+
+    if (isPureLegacyUpload) {
+      storedDocumentValue = attachmentUrl;
+    } else {
+      const rawTaxCode = docInput.MaSoThueNCC ?? docInput.maSoThueNCC;
+      const maSoThueNCC =
+        rawTaxCode !== undefined && rawTaxCode !== null && String(rawTaxCode).trim() !== ''
+          ? String(rawTaxCode).trim()
+          : supplier.MaSoThueNCC || null;
+
+      if (maSoThueNCC && maSoThueNCC.length > 50) {
+        return res.status(400).json({
+          success: false,
+          message: 'Mã số thuế nhà cung cấp (MaSoThueNCC) không được vượt quá 50 ký tự'
+        });
+      }
+
+      const rawIssuer = docInput.NguoiXuatChungTu ?? docInput.nguoiXuatChungTu;
+      const nguoiXuatChungTu =
+        rawIssuer !== undefined && rawIssuer !== null && String(rawIssuer).trim() !== ''
+          ? String(rawIssuer).trim()
+          : supplier.NguoiLienHeNCC || supplier.TaiKhoan || supplier.TenNhaCungCap;
+
+      if (nguoiXuatChungTu.length > 150) {
+        return res.status(400).json({
+          success: false,
+          message: 'Tên người xuất chứng từ (NguoiXuatChungTu) không được vượt quá 150 ký tự'
+        });
+      }
+
+      const rawIssueDate = docInput.NgayXuatChungTu ?? docInput.ngayXuatChungTu;
+      let ngayXuatChungTu = new Date().toISOString();
+      if (rawIssueDate !== undefined && rawIssueDate !== null && String(rawIssueDate).trim() !== '') {
+        const parsedDate = new Date(rawIssueDate);
+        if (Number.isNaN(parsedDate.getTime())) {
+          return res.status(400).json({
+            success: false,
+            message: 'Ngày xuất chứng từ (NgayXuatChungTu) không hợp lệ'
+          });
+        }
+        ngayXuatChungTu = parsedDate.toISOString();
+      }
+
+      const poDetails = Array.isArray(existingOrder.ChiTiet) ? existingOrder.ChiTiet : [];
+      const poByMaCT = new Map(poDetails.map((d) => [Number(d.MaCT), d]));
+      const poByMaBienThe = new Map(
+        poDetails.filter((d) => d.MaBienThe).map((d) => [Number(d.MaBienThe), d])
+      );
+      const poByMaDeXuat = new Map(
+        poDetails.filter((d) => d.MaDeXuat).map((d) => [Number(d.MaDeXuat), d])
+      );
+      const poBySku = new Map(
+        poDetails
+          .filter((d) => d.MaSKU)
+          .map((d) => [String(d.MaSKU).trim().toLowerCase(), d])
+      );
+
+      const rawDeliveryItemsField =
+        docInput.DanhSachHangGiao ??
+        docInput.danhSachHangGiao ??
+        docInput.items ??
+        docInput.ChiTiet ??
+        docInput.chiTiet;
+
+      let danhSachHangGiao = [];
+
+      if (rawDeliveryItemsField !== undefined && rawDeliveryItemsField !== null) {
+        const parsedDeliveryItems = parseMaybeJsonArray(rawDeliveryItemsField);
+        if (!Array.isArray(parsedDeliveryItems) || parsedDeliveryItems.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Danh sách hàng giao (DanhSachHangGiao) phải là mảng chứa ít nhất 1 biến thể sản phẩm'
+          });
+        }
+
+        for (let idx = 0; idx < parsedDeliveryItems.length; idx += 1) {
+          const item =
+            parsedDeliveryItems[idx] && typeof parsedDeliveryItems[idx] === 'object'
+              ? parsedDeliveryItems[idx]
+              : {};
+          const rowLabel = `Dòng #${idx + 1}`;
+
+          const maCT = item.MaCT !== undefined && item.MaCT !== null ? Number(item.MaCT) : null;
+          const maBienThe =
+            item.MaBienThe !== undefined && item.MaBienThe !== null
+              ? Number(item.MaBienThe)
+              : item.maBienThe !== undefined && item.maBienThe !== null
+                ? Number(item.maBienThe)
+                : null;
+          const maDeXuat =
+            item.MaDeXuat !== undefined && item.MaDeXuat !== null
+              ? Number(item.MaDeXuat)
+              : item.maDeXuat !== undefined && item.maDeXuat !== null
+                ? Number(item.maDeXuat)
+                : null;
+          const rawSku = String(item.MaSKU ?? item.maSKU ?? '').trim();
+
+          const matched =
+            (maCT && poByMaCT.get(maCT)) ||
+            (maBienThe && poByMaBienThe.get(maBienThe)) ||
+            (maDeXuat && poByMaDeXuat.get(maDeXuat)) ||
+            (rawSku && poBySku.get(rawSku.toLowerCase())) ||
+            null;
+
+          const tenSanPham = String(
+            item.TenSanPham ?? item.tenSanPham ?? matched?.TenSanPham ?? ''
+          ).trim();
+          if (!tenSanPham) {
+            return res.status(400).json({
+              success: false,
+              message: `${rowLabel}: Thiếu tên sản phẩm (TenSanPham) trong DanhSachHangGiao`
+            });
+          }
+
+          const mauSac =
+            String(item.MauSac ?? item.mauSac ?? matched?.MauSac ?? '').trim() || null;
+          const dungLuong =
+            String(item.DungLuong ?? item.dungLuong ?? matched?.DungLuong ?? '').trim() || null;
+          const maSKU = rawSku || matched?.MaSKU || null;
+
+          const rawQty =
+            item.SoLuongGiao ??
+            item.soLuongGiao ??
+            item.SoLuong ??
+            item.soLuong ??
+            item.SoLuongDat ??
+            matched?.SoLuongDat;
+          const soLuongGiao = Number(rawQty);
+          if (!Number.isInteger(soLuongGiao) || soLuongGiao <= 0) {
+            return res.status(400).json({
+              success: false,
+              message: `${rowLabel}: Số lượng giao (SoLuongGiao) phải là số nguyên dương lớn hơn 0`
+            });
+          }
+
+          const rawUnitPrice =
+            item.DonGiaNhap ??
+            item.donGiaNhap ??
+            item.DonGia ??
+            item.donGia ??
+            matched?.DonGiaNhap;
+          const donGiaNhap = Number(rawUnitPrice);
+          if (!Number.isFinite(donGiaNhap) || donGiaNhap <= 0) {
+            return res.status(400).json({
+              success: false,
+              message: `${rowLabel}: Đơn giá nhập (DonGiaNhap) phải là số dương lớn hơn 0`
+            });
+          }
+
+          const thanhTien = Math.round(soLuongGiao * donGiaNhap * 100) / 100;
+
+          danhSachHangGiao.push({
+            MaCT: matched?.MaCT ?? (Number.isInteger(maCT) && maCT > 0 ? maCT : null),
+            MaBienThe:
+              matched?.MaBienThe ??
+              (Number.isInteger(maBienThe) && maBienThe > 0 ? maBienThe : null),
+            MaDeXuat:
+              matched?.MaDeXuat ??
+              (Number.isInteger(maDeXuat) && maDeXuat > 0 ? maDeXuat : null),
+            MaSKU: maSKU,
+            TenSanPham: tenSanPham,
+            MauSac: mauSac,
+            DungLuong: dungLuong,
+            SoLuongDat: matched ? Number(matched.SoLuongDat) || soLuongGiao : soLuongGiao,
+            SoLuongGiao: soLuongGiao,
+            DonGiaNhap: donGiaNhap,
+            ThanhTien: thanhTien
+          });
+        }
+      } else {
+        danhSachHangGiao = poDetails.map((d) => {
+          const soLuongGiao = Number(d.SoLuongDat) || 0;
+          const donGiaNhap = Number(d.DonGiaNhap) || 0;
+          return {
+            MaCT: d.MaCT,
+            MaBienThe: d.MaBienThe || null,
+            MaDeXuat: d.MaDeXuat || null,
+            MaSKU: d.MaSKU || null,
+            TenSanPham: d.TenSanPham,
+            MauSac: d.MauSac || null,
+            DungLuong: d.DungLuong || null,
+            SoLuongDat: soLuongGiao,
+            SoLuongGiao: soLuongGiao,
+            DonGiaNhap: donGiaNhap,
+            ThanhTien: Math.round(soLuongGiao * donGiaNhap * 100) / 100
+          };
+        });
+      }
+
+      if (danhSachHangGiao.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Đơn đặt hàng không có chi tiết sản phẩm để lập chứng từ giao hàng điện tử'
+        });
+      }
+
+      const rawTotal = docInput.TongTienChungTu ?? docInput.tongTienChungTu;
+      if (rawTotal !== undefined && rawTotal !== null && String(rawTotal).trim() !== '') {
+        const parsedTotal = Number(rawTotal);
+        if (!Number.isFinite(parsedTotal) || parsedTotal < 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Tổng tiền chứng từ (TongTienChungTu) không hợp lệ'
+          });
+        }
+      }
+
+      const tongSoLuongGiao = danhSachHangGiao.reduce((sum, i) => sum + i.SoLuongGiao, 0);
+      const tongTienChungTu =
+        Math.round(danhSachHangGiao.reduce((sum, i) => sum + i.ThanhTien, 0) * 100) / 100;
+
+      electronicDocument = {
+        LoaiChungTu: 'HOA_DON_DIEN_TU',
+        PhienBan: 1,
+        SoHoaDonNCC: soHoaDonNCC,
+        MaDonDatHang: orderId,
+        MaPO: formatPOCode(orderId),
+        MaNhaCungCap: supplier.MaNhaCungCap,
+        TenNhaCungCap: supplier.TenNhaCungCap,
+        MaSoThueNCC: maSoThueNCC,
+        NguoiXuatChungTu: nguoiXuatChungTu,
+        NgayXuatChungTu: ngayXuatChungTu,
+        GhiChuBanGiao: trimmedHandoverNote || null,
+        DanhSachHangGiao: danhSachHangGiao,
+        TongSoMatHang: danhSachHangGiao.length,
+        TongSoLuongGiao: tongSoLuongGiao,
+        TongTienChungTu: tongTienChungTu,
+        TepDinhKemUrl: attachmentUrl
+      };
+
+      storedDocumentValue = JSON.stringify(electronicDocument);
     }
 
-    const [poRows] = await pool.query(
-      `SELECT MaDonDatHang, MaNhaCungCap, TrangThai, GhiChuNCC
-       FROM dondathang_ncc
-       WHERE MaDonDatHang = ? AND MaNhaCungCap = ?
-       LIMIT 1`,
-      [orderId, supplier.MaNhaCungCap]
-    );
-
-    if (poRows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Không tìm thấy đơn đặt hàng hoặc đơn không thuộc Nhà cung cấp của bạn'
-      });
-    }
-
-    const po = poRows[0];
-    if (po.TrangThai !== 'NCCDangGiao') {
-      return res.status(400).json({
-        success: false,
-        message: `Chỉ có thể xác nhận giao hàng & gửi chứng từ khi đơn ở trạng thái 'NCCDangGiao' (hiện tại: ${po.TrangThai})`
-      });
-    }
-
-    const rawNote = req.body?.GhiChuNCC ?? req.body?.ghiChuNCC ?? req.body?.ghiChu;
-    const trimmedNote = rawNote !== undefined && rawNote !== null ? String(rawNote).trim() : '';
-    const nextNote = trimmedNote || po.GhiChuNCC;
-
-    await pool.query(
+    const [updateResult] = await pool.query(
       `UPDATE dondathang_ncc
        SET TrangThai = 'NCCDaGiaoKho',
            SoHoaDonNCC = ?,
            AnhHoaDonNCC = ?,
            GhiChuNCC = ?,
            NgayGiaoKho = NOW()
-       WHERE MaDonDatHang = ? AND MaNhaCungCap = ?`,
-      [soHoaDonNCC, anhHoaDonNCC, nextNote, orderId, supplier.MaNhaCungCap]
+       WHERE MaDonDatHang = ? AND MaNhaCungCap = ? AND TrangThai = 'NCCDangGiao'`,
+      [soHoaDonNCC, storedDocumentValue, nextSupplierNote, orderId, supplier.MaNhaCungCap]
     );
+
+    if (!updateResult || updateResult.affectedRows === 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Đơn đặt hàng đã được cập nhật trạng thái trước đó, vui lòng tải lại danh sách'
+      });
+    }
 
     const updatedOrder = await fetchFormattedSupplierOrder(orderId, supplier.MaNhaCungCap);
     const poCode = formatPOCode(orderId);
 
     // Bắn thông báo cho Nhân viên Kho (MaVaiTro = 3)
+    const notificationTitle = electronicDocument
+      ? `Hàng nhập ${poCode} kèm chứng từ điện tử đã cập bến — ${supplier.TenNhaCungCap}`
+      : `Hàng nhập ${poCode} đã giao tới kho — ${supplier.TenNhaCungCap}`;
+
+    const notificationContent = electronicDocument
+      ? `${supplier.TenNhaCungCap} vừa giao đơn ${poCode} (${electronicDocument.TongSoMatHang} biến thể, tổng ${electronicDocument.TongSoLuongGiao} sản phẩm, trị giá ${formatCurrencyVND(electronicDocument.TongTienChungTu)}) kèm chứng từ / hóa đơn điện tử số ${soHoaDonNCC}${electronicDocument.NguoiXuatChungTu ? ` do ${electronicDocument.NguoiXuatChungTu} xuất` : ''}. Vui lòng kiểm đếm hàng hóa và làm thủ tục nhập kho.`
+      : `${supplier.TenNhaCungCap} vừa giao đơn ${poCode} (${updatedOrder?.SoMatHang || 0} biến thể, tổng ${updatedOrder?.TongSoLuongDat || 0} sản phẩm) kèm chứng từ số ${soHoaDonNCC}. Vui lòng kiểm đếm hàng hóa và làm thủ tục nhập kho.`;
+
     const notification = await pushNotification({
       vaiTroNhan: 3,
-      tieuDe: `Hàng nhập ${poCode} đã giao tới kho — ${supplier.TenNhaCungCap}`,
-      noiDung: `${supplier.TenNhaCungCap} vừa giao đơn ${poCode} (${updatedOrder?.SoMatHang || 0} biến thể, tổng ${updatedOrder?.TongSoLuongDat || 0} sản phẩm) kèm chứng từ số ${soHoaDonNCC}. Vui lòng kiểm đếm hàng hóa và làm thủ tục nhập kho.`,
+      tieuDe: notificationTitle,
+      noiDung: notificationContent,
       loaiThongBao: 'KhoVan',
       lienKet: '/warehouse/inventory'
     });
 
     return res.status(200).json({
       success: true,
-      message: `Đã xác nhận giao hàng & gửi chứng từ (${soHoaDonNCC}) cho kho SmartZone thành công`,
+      message: electronicDocument
+        ? `Đã xác nhận giao hàng & phát hành chứng từ điện tử (${soHoaDonNCC}) tới kho SmartZone thành công`
+        : `Đã xác nhận giao hàng & gửi chứng từ (${soHoaDonNCC}) cho kho SmartZone thành công`,
       data: {
         ...updatedOrder,
         NotificationSent: Boolean(notification)

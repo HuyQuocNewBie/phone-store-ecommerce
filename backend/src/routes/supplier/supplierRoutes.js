@@ -6,10 +6,15 @@ const { verifyToken, verifyRole, verifySupplier } = require('../../middlewares/a
 const { cloudinary, upload } = require('../../../utils/cloudinary');
 
 /**
- * Middleware upload ảnh chụp hóa đơn / phiếu giao hàng NCC (field: AnhHoaDonNCC) lên Cloudinary
- * - Hỗ trợ cả multipart/form-data (upload file) lẫn JSON (nếu gửi sẵn URL)
+ * Middleware upload tệp chứng từ tùy chọn (field: AnhHoaDonNCC) lên Cloudinary
+ * - Request JSON (Chứng từ giao hàng / Hóa đơn điện tử có cấu trúc) bỏ qua multer, đi thẳng tới controller.
+ * - Chỉ chạy multer khi request là multipart/form-data để giữ tương thích ngược với luồng đính kèm ảnh/PDF.
  */
 const uploadInvoiceDocument = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+
   const multerSingle = upload.single('AnhHoaDonNCC');
 
   multerSingle(req, res, async (err) => {
@@ -196,7 +201,7 @@ router.put('/orders/:id/reject', supplierController.rejectSupplierOrder);
 // PUT /api/v1/supplier/orders/:id/prepare — Chuyển trạng thái Đang chuẩn bị & vận chuyển tới kho
 router.put('/orders/:id/prepare', supplierController.prepareSupplierOrder);
 
-// PUT /api/v1/supplier/orders/:id/deliver — Giao hàng & đính kèm chứng từ (SoHoaDonNCC + AnhHoaDonNCC)
+// PUT /api/v1/supplier/orders/:id/deliver — Xác nhận giao hàng tới kho kèm Chứng từ giao hàng / Hóa đơn điện tử (JSON có cấu trúc, tùy chọn tệp đính kèm tương thích ngược)
 router.put('/orders/:id/deliver', uploadInvoiceDocument, supplierController.deliverSupplierOrder);
 
 module.exports = router;
