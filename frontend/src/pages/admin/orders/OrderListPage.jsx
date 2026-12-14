@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, RefreshCw, Search, AlertCircle,
@@ -144,16 +145,28 @@ const OrderListPage = () => {
     setProofImgError(false);
   }, [proofLightbox?.url]);
 
+  // Khóa cuộn nền & đóng modal / lightbox khi bấm Escape
+  const hasOpenOverlay = Boolean(selectedOrder || proofLightbox);
   useEffect(() => {
-    if (!proofLightbox) return undefined;
+    if (!hasOpenOverlay) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key !== 'Escape') return;
+      if (proofLightbox) {
         setProofLightbox(null);
+      } else if (selectedOrder) {
+        setSelectedOrder(null);
+        setModalDetail(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [proofLightbox]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [hasOpenOverlay, proofLightbox, selectedOrder]);
 
   // 1. Tải danh sách đơn hàng từ API
   const fetchOrders = useCallback(async ({ silent = false, force = false } = {}) => {
@@ -692,13 +705,14 @@ const OrderListPage = () => {
     </div>
 
       {/* MODAL XEM CHI TIẾT ĐƠN HÀNG */}
-      {selectedOrder && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={handleCloseModal}
-        >
+      {selectedOrder &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={handleCloseModal}
+          >
           <div
             className="relative w-full max-w-3xl bg-surface-card rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in"
             onClick={(e) => e.stopPropagation()}
@@ -1098,21 +1112,23 @@ const OrderListPage = () => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL XEM ẢNH BẰNG CHỨNG GIAO HÀNG */}
-      {proofLightbox && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/80 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setProofLightbox(null)}
-        >
+      {proofLightbox &&
+        createPortal(
           <div
-            className="relative w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[90vh]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/80 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setProofLightbox(null)}
           >
+            <div
+              className="relative w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[90vh] animate-modal-in"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-line bg-surface-subtle/60">
               <div>
                 <p className="font-mono text-xs font-bold text-brand-700">#{proofLightbox.orderCode}</p>
@@ -1166,7 +1182,8 @@ const OrderListPage = () => {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

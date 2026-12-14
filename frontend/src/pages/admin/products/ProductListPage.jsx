@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -102,6 +103,30 @@ const ProductListPage = () => {
 
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  // Khóa cuộn nền & đóng modal trên cùng khi bấm Escape
+  const hasOpenModal = Boolean(deleteTarget || approveTarget || rejectTarget);
+  useEffect(() => {
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (rejectTarget && !submittingProposal) {
+        setRejectTarget(null);
+      } else if (approveTarget && !submittingProposal) {
+        setApproveTarget(null);
+      } else if (deleteTarget && !isDeleting) {
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [hasOpenModal, rejectTarget, approveTarget, submittingProposal, deleteTarget, isDeleting]);
 
   // ─── Lấy danh sách sản phẩm từ API ──────────────────────────────────────────
   const fetchProducts = useCallback(async () => {
@@ -1027,13 +1052,14 @@ const ProductListPage = () => {
       </div>
 
       {/* Modal Confirmation Xóa Sản phẩm */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !isDeleting && setDeleteTarget(null)}
-        >
+      {deleteTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !isDeleting && setDeleteTarget(null)}
+          >
           <div
             className="relative w-full max-w-md bg-surface-card rounded-2xl p-6 shadow-modal space-y-4 animate-modal-in"
             onClick={(e) => e.stopPropagation()}
@@ -1082,25 +1108,28 @@ const ProductListPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal Duyệt đề xuất sản phẩm mới vào danh mục */}
-      {approveTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submittingProposal) {
-              setApproveTarget(null);
-            }
-          }}
-        >
-          <form
-            onSubmit={handleConfirmApproveProposal}
-            className="relative w-full max-w-lg bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
+      {approveTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !submittingProposal) {
+                setApproveTarget(null);
+              }
+            }}
           >
+            <form
+              onSubmit={handleConfirmApproveProposal}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-lg bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
+            >
             <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-status-success-bg/50">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-status-success-bg border border-status-success-border text-status-success flex items-center justify-center shrink-0">
@@ -1250,25 +1279,28 @@ const ProductListPage = () => {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal Từ chối đề xuất sản phẩm mới từ NCC */}
-      {rejectTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submittingProposal) {
-              setRejectTarget(null);
-            }
-          }}
-        >
-          <form
-            onSubmit={handleConfirmRejectProposal}
-            className="relative w-full max-w-md bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
+      {rejectTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !submittingProposal) {
+                setRejectTarget(null);
+              }
+            }}
           >
+            <form
+              onSubmit={handleConfirmRejectProposal}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md bg-surface-card rounded-2xl shadow-modal overflow-hidden animate-modal-in"
+            >
             <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-status-danger-bg/60">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-status-danger-bg border border-status-danger-border text-status-danger flex items-center justify-center shrink-0">
@@ -1337,7 +1369,8 @@ const ProductListPage = () => {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -291,11 +292,14 @@ const AdminPurchaseOrdersPage = () => {
   const inProgressCount =
     (summary.NCCDaXacNhan || 0) + (summary.NCCDangGiao || 0) + (summary.NCCDaGiaoKho || 0);
 
-  // ── Đóng modal trên cùng khi bấm Escape ──
+  // ── Khóa cuộn nền & đóng modal trên cùng khi bấm Escape ──
+  const hasOpenModal = Boolean(invoiceLightbox || cancelModalPO || editModalPO || selectedPO);
+
   useEffect(() => {
-    if (!invoiceLightbox && !cancelModalPO && !editModalPO && !selectedPO) {
-      return undefined;
-    }
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (invoiceLightbox) {
@@ -310,8 +314,12 @@ const AdminPurchaseOrdersPage = () => {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [
+    hasOpenModal,
     invoiceLightbox,
     cancelModalPO,
     cancelSubmitting,
@@ -1026,13 +1034,14 @@ const AdminPurchaseOrdersPage = () => {
       </div>
 
       {/* MODAL XEM CHI TIẾT ĐƠN ĐẶT HÀNG NCC */}
-      {selectedPO && (
-        <div
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedPO(null)}
-        >
+      {selectedPO &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setSelectedPO(null)}
+          >
           <div
             className="bg-surface-card rounded-2xl shadow-modal w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-modal-in"
             onClick={(e) => e.stopPropagation()}
@@ -1383,17 +1392,19 @@ const AdminPurchaseOrdersPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL SỬA ĐƠN ĐẶT HÀNG NCC (CHỈ KHI ChoNCCXacNhan) */}
-      {editModalPO && (
-        <div
-          className="fixed inset-0 z-[55] bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !editSubmitting && setEditModalPO(null)}
-        >
+      {editModalPO &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[55] bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !editSubmitting && setEditModalPO(null)}
+          >
           <div
             className="bg-surface-card rounded-2xl shadow-modal w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-modal-in"
             onClick={(e) => e.stopPropagation()}
@@ -1672,17 +1683,19 @@ const AdminPurchaseOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL XÁC NHẬN HỦY ĐƠN PO (CHỈ KHI ChoNCCXacNhan) */}
-      {cancelModalPO && (
-        <div
-          className="fixed inset-0 z-[55] bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !cancelSubmitting && setCancelModalPO(null)}
-        >
+      {cancelModalPO &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[55] bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !cancelSubmitting && setCancelModalPO(null)}
+          >
           <div
             className="bg-surface-card rounded-2xl shadow-modal w-full max-w-lg overflow-hidden animate-modal-in"
             onClick={(e) => e.stopPropagation()}
@@ -1762,24 +1775,26 @@ const AdminPurchaseOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* LIGHTBOX PHÓNG TO ẢNH HÓA ĐƠN / CHỨNG TỪ NCC */}
-      {invoiceLightbox && (
-        <div
-          className="fixed inset-0 z-[60] bg-ink/85 flex items-center justify-center p-4 animate-backdrop-in"
-          onClick={() => {
-            setInvoiceLightbox(null);
-            setIsLightboxZoomed(false);
-          }}
-        >
+      {invoiceLightbox &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[92vh]"
+            className="fixed inset-0 z-[60] bg-ink/85 flex items-center justify-center p-4 animate-backdrop-in"
+            onClick={() => {
+              setInvoiceLightbox(null);
+              setIsLightboxZoomed(false);
+            }}
           >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-5xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[92vh] animate-modal-in"
+            >
             <div className="px-5 py-3.5 bg-ink text-white flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h4 className="font-display font-bold text-sm sm:text-base truncate flex items-center gap-2">
@@ -1848,7 +1863,8 @@ const AdminPurchaseOrdersPage = () => {
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

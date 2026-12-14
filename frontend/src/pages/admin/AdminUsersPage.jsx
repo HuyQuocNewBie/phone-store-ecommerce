@@ -130,13 +130,19 @@ const AdminUsersPage = () => {
 
   useEffect(() => {
     if (!createModalOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && !creating) {
         closeCreateModal();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [createModalOpen, creating, closeCreateModal]);
 
   const handleCreateFieldChange = (field, value) => {

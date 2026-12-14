@@ -195,6 +195,17 @@ const AdminAdjustmentsPage = () => {
   const [isLightboxZoomed, setIsLightboxZoomed] = useState(false);
   const [lightboxImageError, setLightboxImageError] = useState(false);
 
+  // Khóa cuộn nền khi modal hoặc lightbox đang mở
+  const hasOpenModal = Boolean(rejectModal || invoiceLightbox);
+  useEffect(() => {
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasOpenModal]);
+
   // Đóng modal / lightbox khi bấm ESC
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -203,13 +214,13 @@ const AdminAdjustmentsPage = () => {
         setInvoiceLightbox(null);
         setIsLightboxZoomed(false);
         setLightboxImageError(false);
-      } else if (rejectModal) {
+      } else if (rejectModal && !processingMap[`import_${rejectModal.MaPhieuNhap}`]) {
         setRejectModal(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [rejectModal, invoiceLightbox]);
+  }, [rejectModal, invoiceLightbox, processingMap]);
 
   const openInvoiceLightbox = ({ url, title, subtitle }) => {
     setIsLightboxZoomed(false);
@@ -1450,7 +1461,7 @@ const AdminAdjustmentsPage = () => {
           'Yêu cầu Kho kiểm tra lại hàng đạt chuẩn và hàng lỗi',
         ];
 
-        return (
+        return createPortal(
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
             role="dialog"
@@ -1595,7 +1606,8 @@ const AdminAdjustmentsPage = () => {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
 

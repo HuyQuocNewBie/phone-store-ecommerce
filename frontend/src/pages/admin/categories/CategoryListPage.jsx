@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
   Tag, Plus, RefreshCw, Search, AlertCircle,
@@ -47,16 +48,23 @@ const CategoryListPage = () => {
     fetchCategories();
   }, [fetchCategories]);
 
-  // Keyboard shortcut listener (Escape key to close drawer)
+  // Khóa cuộn nền khi drawer đang mở & lắng nghe phím Escape
   useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isDrawerOpen) {
+      if (e.key === 'Escape' && !drawerLoading) {
         handleCloseDrawer();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isDrawerOpen]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDrawerOpen, drawerLoading]);
 
   // Open Add Drawer
   const handleOpenAddDrawer = () => {
@@ -311,21 +319,26 @@ const CategoryListPage = () => {
         )}
       </div>
 
-      {/* ── Slide-over Drawer ── */}
-      {/* Backdrop */}
-      <div
-        onClick={handleCloseDrawer}
-        className={`fixed inset-0 z-50 bg-ink/55 transition-opacity duration-200 ease-out ${
-          isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      />
+      {/* ── Slide-over Drawer (Portal vào document.body để phủ kín toàn bộ viewport) ── */}
+      {createPortal(
+        <>
+          {/* Backdrop */}
+          <div
+            onClick={handleCloseDrawer}
+            aria-hidden="true"
+            className={`fixed inset-0 z-50 bg-ink/55 transition-opacity duration-200 ease-out ${
+              isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+          />
 
-      {/* Right Drawer Panel */}
-      <div
-        className={`fixed inset-y-0 right-0 z-50 w-full max-w-md bg-surface-card shadow-modal flex flex-col transform transition-transform duration-200 ease-out ${
-          isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
-      >
+          {/* Right Drawer Panel */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            className={`fixed inset-y-0 right-0 z-50 w-full max-w-md bg-surface-card shadow-modal flex flex-col transform transition-transform duration-200 ease-out ${
+              isDrawerOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
+            }`}
+          >
         {/* Drawer Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-surface-subtle/75">
           <div className="flex items-center gap-3">
@@ -431,6 +444,9 @@ const CategoryListPage = () => {
           </button>
         </div>
       </div>
+        </>,
+        document.body
+      )}
 
       <ConfirmDeleteModal
         isOpen={Boolean(deleteTarget)}

@@ -519,6 +519,17 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     return () => clearTimeout(timer);
   }, [activeTab, fetchInventoryHistory]);
 
+  // Lock body scroll when inspection modal or invoice lightbox is open
+  const hasOpenModal = Boolean(inspectingPO || invoiceLightbox);
+  useEffect(() => {
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasOpenModal]);
+
   // Escape key to close active modal (when not submitting)
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -2368,7 +2379,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       {inspectingPO &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 animate-backdrop-in"
             onClick={() => !isSubmittingInspect && setInspectingPO(null)}
           >
             <div
@@ -2376,7 +2387,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
               aria-modal="true"
               aria-labelledby="inspect-po-modal-title"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl bg-surface-card border border-line rounded-2xl shadow-modal overflow-hidden max-h-[92vh] flex flex-col"
+              className="w-full max-w-4xl bg-surface-card border border-line rounded-2xl shadow-modal overflow-hidden max-h-[92vh] flex flex-col animate-modal-in"
             >
               {/* Header */}
               <div className="px-6 py-4 bg-surface-card border-b border-line flex items-center justify-between gap-3 shrink-0">
@@ -2799,14 +2810,14 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
       {invoiceLightbox &&
         createPortal(
           <div
-            className="fixed inset-0 z-[60] bg-ink/80 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[60] bg-ink/80 flex items-center justify-center p-4 animate-backdrop-in"
             onClick={() => setInvoiceLightbox(null)}
           >
             <div
               role="dialog"
               aria-modal="true"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[92vh]"
+              className="w-full max-w-4xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[92vh] animate-modal-in"
             >
               <div className="px-5 py-3.5 bg-ink text-white flex items-center justify-between gap-3">
                 <div className="min-w-0">

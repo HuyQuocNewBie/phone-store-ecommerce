@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { X, Upload, Plus, Loader2 } from 'lucide-react';
 import api from '../../services/api';
@@ -27,6 +28,23 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
   const [imagePreview, setImagePreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !loading) {
+        onClose?.();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, loading, onClose]);
 
   if (!isOpen) return null;
 
@@ -164,13 +182,17 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 overflow-y-auto animate-backdrop-in"
       role="dialog"
       aria-modal="true"
+      onClick={() => !loading && onClose?.()}
     >
-      <div className="relative w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in">
+      <div
+        className="relative w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden max-h-[90vh] flex flex-col animate-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line shrink-0">
           <div>
@@ -436,7 +458,8 @@ const AdminAddProductModal = ({ isOpen, onClose, onSuccess }) => {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
   Truck,
@@ -114,13 +115,30 @@ const AdminSuppliersPage = () => {
     setModalOpen(true);
   };
 
-  const closeModal = () => {
+  const closeModal = useCallback(() => {
     if (submitting) return;
     setModalOpen(false);
     setEditingSupplier(null);
     setForm(EMPTY_FORM);
     setFormErrors({});
-  };
+  }, [submitting]);
+
+  useEffect(() => {
+    if (!modalOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [modalOpen, submitting, closeModal]);
 
   // Toggle manufacturer checkbox
   const toggleManufacturer = (mfgId) => {
@@ -580,15 +598,18 @@ const AdminSuppliersPage = () => {
       </div>
 
       {/* ── Modal Thêm / Sửa Nhà cung cấp ── */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4"
-          onClick={closeModal}
-        >
+      {modalOpen &&
+        createPortal(
           <div
-            className="w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[90vh]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={closeModal}
           >
+            <div
+              className="w-full max-w-2xl bg-surface-card rounded-2xl shadow-modal overflow-hidden flex flex-col max-h-[90vh] animate-modal-in"
+              onClick={(e) => e.stopPropagation()}
+            >
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-surface-subtle/75 shrink-0">
               <div className="flex items-center gap-3">
@@ -897,7 +918,8 @@ const AdminSuppliersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <ConfirmDeleteModal

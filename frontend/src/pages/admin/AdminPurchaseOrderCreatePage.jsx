@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -542,16 +543,22 @@ const AdminPurchaseOrderCreatePage = () => {
     [suppliers, pendingSupplierId]
   );
 
-  // ── Đóng modal xác nhận đổi NCC khi nhấn Escape ──
+  // ── Khóa cuộn nền & đóng modal xác nhận đổi NCC khi nhấn Escape ──
   useEffect(() => {
     if (pendingSupplierId === null) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setPendingSupplierId(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [pendingSupplierId]);
 
   const applySupplierChange = useCallback(
@@ -1538,16 +1545,17 @@ const AdminPurchaseOrderCreatePage = () => {
       </form>
 
       {/* Modal xác nhận đổi Nhà cung cấp khi giỏ PO đang có sản phẩm */}
-      {pendingSupplierId !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 animate-backdrop-in"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="switch-supplier-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPendingSupplierId(null);
-          }}
-        >
+      {pendingSupplierId !== null &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="switch-supplier-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPendingSupplierId(null);
+            }}
+          >
           <div className="bg-surface-card rounded-2xl shadow-modal max-w-md w-full overflow-hidden animate-modal-in">
             <div className="px-5 py-4 border-b border-line-subtle flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1612,7 +1620,8 @@ const AdminPurchaseOrderCreatePage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

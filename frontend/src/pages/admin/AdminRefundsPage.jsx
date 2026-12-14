@@ -171,6 +171,19 @@ const AdminRefundsPage = () => {
     fetchPassedReturns();
   }, [fetchPassedReturns]);
 
+  // Khóa cuộn nền khi có modal hoặc lightbox đang mở
+  const hasOpenModal = Boolean(
+    stage1ModalItem || stage2ModalItem || (lightboxOpen && lightboxImages.length > 0)
+  );
+  useEffect(() => {
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasOpenModal]);
+
   // Keyboard navigation cho Lightbox & Modals
   useEffect(() => {
     const handleKeyDown = (e) => {

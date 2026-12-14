@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -106,6 +107,24 @@ const ProductFormPage = () => {
       setIsDirty(true);
     }
   };
+
+  // Khóa cuộn nền & đóng modal xác nhận rời trang khi bấm Escape
+  useEffect(() => {
+    if (!showExitConfirm) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowExitConfirm(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showExitConfirm]);
 
   // Đóng dropdown gợi ý nhóm khi click ra ngoài
   useEffect(() => {
@@ -1738,9 +1757,18 @@ const ProductFormPage = () => {
       </form>
 
       {/* ── Modal Confirmation: Unsaved Changes Guard ── */}
-      {showExitConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55">
-          <div className="relative w-full max-w-md bg-surface-card rounded-2xl p-6 shadow-modal space-y-4">
+      {showExitConfirm &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setShowExitConfirm(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md bg-surface-card rounded-2xl p-6 shadow-modal space-y-4 animate-modal-in"
+            >
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-status-warning-bg flex items-center justify-center text-status-warning-strong shrink-0">
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
@@ -1777,7 +1805,8 @@ const ProductFormPage = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

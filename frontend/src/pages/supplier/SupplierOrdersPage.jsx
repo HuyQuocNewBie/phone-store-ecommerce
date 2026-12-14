@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
   ClipboardList,
@@ -196,6 +197,20 @@ const SupplierOrdersPage = () => {
   useEffect(() => {
     fetchSupplierOrders();
   }, [fetchSupplierOrders]);
+
+  // Khóa cuộn nền (overflow: hidden trên body) khi có modal hoặc lightbox đang mở
+  const hasOpenModal = Boolean(
+    confirmModalPO || rejectModalPO || prepareModalPO || deliverModalPO || previewDocument
+  );
+
+  useEffect(() => {
+    if (!hasOpenModal) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasOpenModal]);
 
   // Đóng modal bằng phím Escape khi không đang gửi dữ liệu
   useEffect(() => {
@@ -1002,35 +1017,37 @@ const SupplierOrdersPage = () => {
       {/* ════════════════════════════════════════════════════════════════════════
           MODAL 1: XÁC NHẬN ĐƠN & CẬP NHẬT BÁO GIÁ THỰC TẾ
          ════════════════════════════════════════════════════════════════════════ */}
-      {confirmModalPO && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55"
-          onClick={() => !confirmSubmitting && setConfirmModalPO(null)}
-        >
+      {confirmModalPO &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            onClick={() => !confirmSubmitting && setConfirmModalPO(null)}
           >
-            <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
-              <div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Xác nhận đơn đặt hàng {confirmModalPO.MaPO}
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng
-                </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-modal-in"
+            >
+              <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    Xác nhận đơn đặt hàng {confirmModalPO.MaPO}
+                  </h3>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={confirmSubmitting}
+                  onClick={() => !confirmSubmitting && setConfirmModalPO(null)}
+                  aria-label="Đóng modal xác nhận đơn"
+                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => !confirmSubmitting && setConfirmModalPO(null)}
-                aria-label="Đóng modal xác nhận đơn"
-                className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
 
             <form onSubmit={handleSubmitConfirm} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4">
@@ -1137,7 +1154,7 @@ const SupplierOrdersPage = () => {
                   type="button"
                   disabled={confirmSubmitting}
                   onClick={() => setConfirmModalPO(null)}
-                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -1156,41 +1173,44 @@ const SupplierOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
           MODAL 1B: TỪ CHỐI ĐƠN ĐẶT HÀNG
          ════════════════════════════════════════════════════════════════════════ */}
-      {rejectModalPO && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55"
-          onClick={() => !rejectSubmitting && setRejectModalPO(null)}
-        >
+      {rejectModalPO &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-lg overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            onClick={() => !rejectSubmitting && setRejectModalPO(null)}
           >
-            <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-status-danger-bg/60">
-              <div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Từ chối đơn đặt hàng {rejectModalPO.MaPO}
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Vui lòng nêu rõ lý do từ chối để bộ phận mua hàng SmartZone nắm thông tin
-                </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-lg overflow-hidden animate-modal-in"
+            >
+              <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-status-danger-bg/60">
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    Từ chối đơn đặt hàng {rejectModalPO.MaPO}
+                  </h3>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Vui lòng nêu rõ lý do từ chối để bộ phận mua hàng SmartZone nắm thông tin
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={rejectSubmitting}
+                  onClick={() => !rejectSubmitting && setRejectModalPO(null)}
+                  aria-label="Đóng modal từ chối"
+                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => !rejectSubmitting && setRejectModalPO(null)}
-                aria-label="Đóng modal từ chối"
-                className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
 
             <form onSubmit={handleSubmitReject}>
               <div className="p-6 space-y-4">
@@ -1230,7 +1250,7 @@ const SupplierOrdersPage = () => {
                   type="button"
                   disabled={rejectSubmitting}
                   onClick={() => setRejectModalPO(null)}
-                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -1249,41 +1269,44 @@ const SupplierOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
           MODAL 2: CHUẨN BỊ & VẬN CHUYỂN HÀNG TỚI KHO SMARTZONE
          ════════════════════════════════════════════════════════════════════════ */}
-      {prepareModalPO && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55"
-          onClick={() => !prepareSubmitting && setPrepareModalPO(null)}
-        >
+      {prepareModalPO &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-lg overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            onClick={() => !prepareSubmitting && setPrepareModalPO(null)}
           >
-            <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
-              <div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Chuẩn bị &amp; Vận chuyển {prepareModalPO.MaPO}
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Chuyển trạng thái sang &ldquo;Đang chuẩn bị &amp; vận chuyển tới kho SmartZone&rdquo;
-                </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-lg overflow-hidden animate-modal-in"
+            >
+              <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    Chuẩn bị &amp; Vận chuyển {prepareModalPO.MaPO}
+                  </h3>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Chuyển trạng thái sang &ldquo;Đang chuẩn bị &amp; vận chuyển tới kho SmartZone&rdquo;
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={prepareSubmitting}
+                  onClick={() => !prepareSubmitting && setPrepareModalPO(null)}
+                  aria-label="Đóng modal chuẩn bị hàng"
+                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => !prepareSubmitting && setPrepareModalPO(null)}
-                aria-label="Đóng modal chuẩn bị hàng"
-                className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
 
             <form onSubmit={handleSubmitPrepare}>
               <div className="p-6 space-y-4">
@@ -1316,7 +1339,7 @@ const SupplierOrdersPage = () => {
                   type="button"
                   disabled={prepareSubmitting}
                   onClick={() => setPrepareModalPO(null)}
-                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -1335,41 +1358,44 @@ const SupplierOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
           MODAL 3: GIAO HÀNG & ĐÍNH KÈM CHỨNG TỪ (SoHoaDonNCC + AnhHoaDonNCC)
          ════════════════════════════════════════════════════════════════════════ */}
-      {deliverModalPO && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55"
-          onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
-        >
+      {deliverModalPO &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/55 animate-backdrop-in"
+            onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
           >
-            <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
-              <div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Giao hàng &amp; Gửi chứng từ — {deliverModalPO.MaPO}
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Nhập Số hóa đơn và tải lên ảnh chụp hoặc tệp PDF hóa đơn / phiếu xuất kho
-                </p>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface-card rounded-2xl border border-line shadow-modal w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden animate-modal-in"
+            >
+              <div className="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-card">
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    Giao hàng &amp; Gửi chứng từ — {deliverModalPO.MaPO}
+                  </h3>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Nhập Số hóa đơn và tải lên ảnh chụp hoặc tệp PDF hóa đơn / phiếu xuất kho
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={deliverSubmitting}
+                  onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
+                  aria-label="Đóng modal giao hàng"
+                  className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => !deliverSubmitting && setDeliverModalPO(null)}
-                aria-label="Đóng modal giao hàng"
-                className="p-2 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-subtle cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
 
             <form onSubmit={handleSubmitDeliver} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4">
@@ -1485,7 +1511,7 @@ const SupplierOrdersPage = () => {
                   type="button"
                   disabled={deliverSubmitting}
                   onClick={() => setDeliverModalPO(null)}
-                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl border border-line bg-surface-card text-ink-secondary text-sm font-semibold hover:bg-surface-subtle cursor-pointer disabled:opacity-50"
                 >
                   Hủy
                 </button>
@@ -1504,27 +1530,29 @@ const SupplierOrdersPage = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
           LIGHTBOX / MODAL XEM CHỨNG TỪ / HÓA ĐƠN (ẢNH HOẶC PDF)
          ════════════════════════════════════════════════════════════════════════ */}
-      {previewDocument && (() => {
-        const isPdf = isPdfDocumentUrl(previewDocument.url);
-        return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/80"
-            onClick={() => setPreviewDocument(null)}
-          >
+      {previewDocument &&
+        (() => {
+          const isPdf = isPdfDocumentUrl(previewDocument.url);
+          return createPortal(
             <div
-              role="dialog"
-              aria-modal="true"
-              className={`bg-surface-card rounded-2xl shadow-modal w-full overflow-hidden ${
-                isPdf ? 'max-w-4xl' : 'max-w-3xl'
-              }`}
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/80 animate-backdrop-in"
+              onClick={() => setPreviewDocument(null)}
             >
+              <div
+                role="dialog"
+                aria-modal="true"
+                className={`bg-surface-card rounded-2xl shadow-modal w-full overflow-hidden animate-modal-in ${
+                  isPdf ? 'max-w-4xl' : 'max-w-3xl'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
               <div className="px-5 py-3.5 bg-ink text-white flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h4 className="font-display text-sm font-bold truncate">
@@ -1577,7 +1605,8 @@ const SupplierOrdersPage = () => {
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>
