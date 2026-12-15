@@ -26,8 +26,6 @@ const {
 } = require('../../utils/variantStockHelper');
 const { evaluateMultiVouchers } = require('./voucherController');
 const {
-  SHIPPING_METHODS,
-  STORE_PICKUP_ADDRESS,
   resolveShippingMethod,
   computeShippingFee,
   calculateShipping
@@ -212,10 +210,7 @@ const createOrder = async (req, res, next) => {
 
     const finalTenNguoiNhan = String(TenNguoiNhan || receiver_name || '').trim();
     const finalSoDienThoai = String(SoDienThoai || phone || '').trim();
-    const rawAddressInput = String(DiaChiGiaoHang || shipping_address || '').trim();
-    const finalDiaChiGiaoHang =
-      rawAddressInput ||
-      (resolvedShippingMethod === SHIPPING_METHODS.PICKUP ? STORE_PICKUP_ADDRESS : '');
+    const finalDiaChiGiaoHang = String(DiaChiGiaoHang || shipping_address || '').trim();
     const finalGhiChu = GhiChu || note || null;
     const finalProvince = province_id || province || tinh_thanh || null;
     const finalDistrict = district_id || district || quan_huyen || null;

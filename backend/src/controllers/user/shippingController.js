@@ -2,36 +2,30 @@
  * Shipping Controller — Biểu phí vận chuyển thực tế theo khu vực & hình thức giao hàng
  *
  * Biểu phí chuẩn (KHÔNG tự động miễn phí ship theo giá trị đơn):
- *   1. Nhận tại cửa hàng (pickup): 0đ
- *   2. Giao tiêu chuẩn (standard):
+ *   1. Giao tiêu chuẩn (standard):
  *        - Nội thành TP.HCM:      15.000đ
  *        - Ngoại thành TP.HCM:    25.000đ
  *        - Tỉnh/Thành phố khác:   35.000đ
- *   3. Giao hỏa tốc 2H (express - chỉ áp dụng Nội thành TP.HCM): 35.000đ
+ *   2. Giao hỏa tốc 2H (express - chỉ áp dụng Nội thành TP.HCM): 35.000đ
  */
 
 const SHIPPING_METHODS = {
-  PICKUP: 'pickup',
   STANDARD: 'standard',
   EXPRESS: 'express'
 };
 
 const SHIPPING_ZONES = {
-  STORE_PICKUP: 'store_pickup',
   HCM_INNER: 'hcm_inner',
   HCM_OUTER: 'hcm_outer',
   OTHER_PROVINCE: 'other_province'
 };
 
 const SHIPPING_FEES = {
-  PICKUP: 0,
   STANDARD_HCM_INNER: 15000,
   STANDARD_HCM_OUTER: 25000,
   STANDARD_OTHER: 35000,
   EXPRESS_HCM_INNER: 35000
 };
-
-const STORE_PICKUP_ADDRESS = 'Nhận tại cửa hàng SmartZone (123 Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh)';
 
 /**
  * Helper chuẩn hóa chuỗi (lowercase + bỏ dấu tiếng Việt để so khớp linh hoạt)
@@ -48,24 +42,11 @@ const normalizeText = (value) => {
 };
 
 /**
- * Chuẩn hóa hình thức giao hàng về 1 trong 3 giá trị: 'pickup' | 'standard' | 'express'
+ * Chuẩn hóa hình thức giao hàng về 1 trong 2 giá trị: 'standard' | 'express'
  */
 const resolveShippingMethod = (rawMethod) => {
   if (!rawMethod) return SHIPPING_METHODS.STANDARD;
   const norm = normalizeText(rawMethod);
-
-  if (
-    norm === 'pickup' ||
-    norm === 'store_pickup' ||
-    norm === 'store' ||
-    norm === 'nhan_tai_cua_hang' ||
-    norm.includes('nhan tai cua hang') ||
-    norm.includes('tai cua hang') ||
-    norm.includes('tu den lay') ||
-    norm.includes('pickup')
-  ) {
-    return SHIPPING_METHODS.PICKUP;
-  }
 
   if (
     norm === 'express' ||
@@ -180,26 +161,10 @@ const computeShippingFee = (inputOrProvince, districtArg, methodArg) => {
   }
 
   const requestedMethod = resolveShippingMethod(rawMethod);
-
-  // 1. Nhận tại cửa hàng -> luôn 0đ
-  if (requestedMethod === SHIPPING_METHODS.PICKUP) {
-    return {
-      shipping_fee: SHIPPING_FEES.PICKUP,
-      phiShip: SHIPPING_FEES.PICKUP,
-      is_freeship: true,
-      shipping_method: SHIPPING_METHODS.PICKUP,
-      shipping_method_label: 'Nhận tại cửa hàng',
-      zone: SHIPPING_ZONES.STORE_PICKUP,
-      zone_label: 'Tại cửa hàng SmartZone',
-      express_available: false,
-      rule_applied: 'Nhận tại cửa hàng (0đ)'
-    };
-  }
-
   const zone = detectShippingZone({ province, district, address });
   const expressAvailable = zone === SHIPPING_ZONES.HCM_INNER;
 
-  // 2. Giao hỏa tốc 2H (chỉ áp dụng Nội thành TP.HCM -> 35.000đ)
+  // 1. Giao hỏa tốc 2H (chỉ áp dụng Nội thành TP.HCM -> 35.000đ)
   if (requestedMethod === SHIPPING_METHODS.EXPRESS) {
     if (expressAvailable) {
       return {
@@ -236,7 +201,7 @@ const computeShippingFee = (inputOrProvince, districtArg, methodArg) => {
     };
   }
 
-  // 3. Giao tiêu chuẩn theo khu vực
+  // 2. Giao tiêu chuẩn theo khu vực
   if (zone === SHIPPING_ZONES.HCM_INNER) {
     return {
       shipping_fee: SHIPPING_FEES.STANDARD_HCM_INNER,
@@ -335,7 +300,6 @@ module.exports = {
   SHIPPING_METHODS,
   SHIPPING_ZONES,
   SHIPPING_FEES,
-  STORE_PICKUP_ADDRESS,
   normalizeText,
   resolveShippingMethod,
   isHCMProvince,
