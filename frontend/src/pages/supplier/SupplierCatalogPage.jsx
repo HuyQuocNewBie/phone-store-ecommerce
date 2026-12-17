@@ -30,6 +30,11 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatVND, formatDateTime } from '../../utils/formatters';
+import {
+  groupSupplierProposals,
+  summarizeGroupedProposals,
+  matchesProposalGroupSearch,
+} from '../../utils/proposalGrouping';
 
 const QUOTE_FILTER_TABS = [
   { id: 'ALL', label: 'Tất cả phiên bản' },
@@ -265,7 +270,7 @@ const SupplierCatalogPage = () => {
   const handleJumpToCatalogSku = (proposal) => {
     setActiveQuoteTab('ALL');
     setSelectedBrandId('ALL');
-    setSearchTerm(proposal.MaSKUDaTao || proposal.TenSanPham || '');
+    setSearchTerm(proposal.TenSanPham || proposal.MaSKUDaTao || '');
     handleSwitchMainTab('existing');
   };
 
@@ -369,25 +374,19 @@ const SupplierCatalogPage = () => {
     });
   }, [items, activeQuoteTab, selectedBrandId, searchTerm]);
 
-  // ── Tab 2 Derived Data ──
-  const proposalSummary = useMemo(() => {
-    const counts = {
-      ALL: proposals.length,
-      ChoDuyet: 0,
-      DaDuyet: 0,
-      TuChoi: 0,
-    };
-    for (const p of proposals) {
-      if (Object.prototype.hasOwnProperty.call(counts, p.TrangThai)) {
-        counts[p.TrangThai] += 1;
-      }
-    }
-    return counts;
-  }, [proposals]);
+  // ── Tab 2 Derived Data (Gom nhóm theo phiên bản dùng chung các màu) ──
+  const groupedProposals = useMemo(
+    () => groupSupplierProposals(proposals),
+    [proposals]
+  );
+
+  const proposalSummary = useMemo(
+    () => summarizeGroupedProposals(groupedProposals),
+    [groupedProposals]
+  );
 
   const filteredProposals = useMemo(() => {
-    const q = proposalSearchTerm.trim().toLowerCase();
-    return proposals.filter((item) => {
+    return groupedProposals.filter((item) => {
       if (proposalStatusFilter !== 'ALL' && item.TrangThai !== proposalStatusFilter) {
         return false;
       }
@@ -397,24 +396,9 @@ const SupplierCatalogPage = () => {
       ) {
         return false;
       }
-      if (q) {
-        const matched =
-          (item.TenSanPham || '').toLowerCase().includes(q) ||
-          (item.NhomSanPham || '').toLowerCase().includes(q) ||
-          (item.TenNhaSanXuat || '').toLowerCase().includes(q) ||
-          (item.DungLuong || '').toLowerCase().includes(q) ||
-          (item.MauSac || '').toLowerCase().includes(q) ||
-          (item.ThongSoTomTat || '').toLowerCase().includes(q) ||
-          (item.GhiChuNCC || '').toLowerCase().includes(q) ||
-          (item.GhiChuAdmin || '').toLowerCase().includes(q) ||
-          (item.LyDoTuChoi || '').toLowerCase().includes(q) ||
-          (item.MaSKUDaTao || '').toLowerCase().includes(q) ||
-          `#${item.MaDeXuat}`.includes(q);
-        if (!matched) return false;
-      }
-      return true;
+      return matchesProposalGroupSearch(item, proposalSearchTerm);
     });
-  }, [proposals, proposalStatusFilter, proposalBrandFilter, proposalSearchTerm]);
+  }, [groupedProposals, proposalStatusFilter, proposalBrandFilter, proposalSearchTerm]);
 
   // ── Tab 1 Handlers ──
   const handleDraftChange = (maSanPham, field, value) => {
@@ -1575,10 +1559,10 @@ const SupplierCatalogPage = () => {
                       <th className="py-3 px-3 w-[16%] text-right">
                         Giá sỉ &amp; Giá bán lẻ
                       </th>
-                      <th className="py-3 px-3 w-[25%]">
+                      <th className="py-3 px-3 w-[23%]">
                         Trạng thái duyệt
                       </th>
-                      <th className="py-3 px-4 w-[12%] text-right">
+                      <th className="py-3 px-4 w-[14%] text-right">
                         Thời gian gửi
                       </th>
                     </tr>
@@ -1587,10 +1571,27 @@ const SupplierCatalogPage = () => {
                     {filteredProposals.map((item) => {
                       const statusMeta = getProposalStatusMeta(item.TrangThai);
                       const StatusIcon = statusMeta.icon;
+                      const variantsList =
+                        Array.isArray(item.variants) && item.variants.length > 0
+                          ? item.variants
+                          : [
+                              {
+                                MaDeXuat: item.MaDeXuat,
+                                MauSac: item.MauSac || 'Mặc định',
+                                AnhSanPham: item.AnhSanPham,
+                                MaSKUDaTao: item.MaSKUDaTao,
+                              },
+                            ];
+                      const skuList =
+                        Array.isArray(item.skuList) && item.skuList.length > 0
+                          ? item.skuList
+                          : item.MaSKUDaTao
+                            ? [item.MaSKUDaTao]
+                            : [];
 
                       return (
                         <tr
-                          key={item.MaDeXuat}
+                          key={item.groupKey || item.MaDeXuat}
                           className="hover:bg-surface-subtle/40 transition-colors"
                         >
                           {/* Sản phẩm / Phiên bản */}
@@ -1600,7 +1601,7 @@ const SupplierCatalogPage = () => {
                                 {item.AnhSanPham ? (
                                   <img
                                     src={formatImageUrl(item.AnhSanPham)}
-                                    alt={`${item.TenSanPham} - ${item.MauSac}`}
+                                    alt={item.TenSanPham}
                                     className="w-full h-full object-contain p-1"
                                   />
                                 ) : (
@@ -1630,11 +1631,31 @@ const SupplierCatalogPage = () => {
                                       {item.DungLuong}
                                     </span>
                                   )}
-                                  {item.MauSac && (
-                                    <span className="px-2 py-0.5 rounded-md bg-surface-subtle text-ink-secondary text-[11px] font-medium">
-                                      {item.MauSac}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                  {variantsList.map((v) => (
+                                    <span
+                                      key={v.MaDeXuat}
+                                      title={
+                                        v.MaSKUDaTao
+                                          ? `SKU: ${v.MaSKUDaTao}`
+                                          : `Đề xuất #${v.MaDeXuat}`
+                                      }
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-card border border-line text-[11px] font-medium text-ink-secondary"
+                                    >
+                                      {v.AnhSanPham && (
+                                        <img
+                                          src={formatImageUrl(v.AnhSanPham)}
+                                          alt={v.MauSac}
+                                          className="w-3.5 h-3.5 rounded object-cover border border-line shrink-0"
+                                          onError={(e) => {
+                                            e.currentTarget.style.display = 'none';
+                                          }}
+                                        />
+                                      )}
+                                      <span>{v.MauSac}</span>
                                     </span>
-                                  )}
+                                  ))}
                                 </div>
                               </div>
                             </div>
@@ -1670,9 +1691,13 @@ const SupplierCatalogPage = () => {
                                     Giá sỉ đã chốt
                                   </p>
                                   <p className="text-sm font-extrabold text-status-success-text">
-                                    {formatVND(
-                                      item.GiaBaoGiaHienTai ?? item.GiaBaoGiaSi
-                                    )}
+                                    {item.minCurrentQuote &&
+                                    item.maxCurrentQuote &&
+                                    item.minCurrentQuote !== item.maxCurrentQuote
+                                      ? `${formatVND(item.minCurrentQuote)} – ${formatVND(item.maxCurrentQuote)}`
+                                      : formatVND(
+                                          item.GiaBaoGiaHienTai ?? item.GiaBaoGiaSi
+                                        )}
                                   </p>
                                   {item.GiaBaoGiaHienTai &&
                                     Math.round(Number(item.GiaBaoGiaHienTai)) !==
@@ -1698,7 +1723,11 @@ const SupplierCatalogPage = () => {
                             ) : (
                               <>
                                 <p className="text-sm font-extrabold text-status-success-text">
-                                  {formatVND(item.GiaBaoGiaSi)}
+                                  {item.minWholesalePrice &&
+                                  item.maxWholesalePrice &&
+                                  item.minWholesalePrice !== item.maxWholesalePrice
+                                    ? `${formatVND(item.minWholesalePrice)} – ${formatVND(item.maxWholesalePrice)}`
+                                    : formatVND(item.GiaBaoGiaSi)}
                                 </p>
                                 <p className="text-[11px] text-ink-subtle mt-0.5">
                                   Giá sỉ đề xuất
@@ -1718,12 +1747,17 @@ const SupplierCatalogPage = () => {
 
                             {item.TrangThai === 'DaDuyet' && (
                               <div className="space-y-1.5">
-                                {item.MaSKUDaTao && (
-                                  <div>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-ink-secondary font-mono text-[11px] font-semibold">
-                                      <Barcode className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
-                                      {item.MaSKUDaTao}
-                                    </span>
+                                {skuList.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {skuList.map((skuCode) => (
+                                      <span
+                                        key={skuCode}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-ink-secondary font-mono text-[11px] font-semibold"
+                                      >
+                                        <Barcode className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
+                                        {skuCode}
+                                      </span>
+                                    ))}
                                   </div>
                                 )}
                                 {item.GhiChuAdmin && (
@@ -1756,12 +1790,9 @@ const SupplierCatalogPage = () => {
                           </td>
 
                           {/* Thời gian gửi */}
-                          <td className="py-4 px-5 align-top text-right whitespace-nowrap tabular-nums">
+                          <td className="py-4 px-4 align-top text-right whitespace-nowrap tabular-nums">
                             <p className="text-xs font-medium text-ink-secondary">
                               {item.NgayTao ? formatDateTime(item.NgayTao) : '—'}
-                            </p>
-                            <p className="text-[11px] text-ink-subtle mt-0.5 font-mono">
-                              Đề xuất #{item.MaDeXuat}
                             </p>
                           </td>
                         </tr>

@@ -410,32 +410,56 @@ const AdminPurchaseOrderCreatePage = () => {
           );
           setOnlyLowStock(false);
 
-          if (matchedVariant) {
-            const draftItem = buildDraftItem(
-              matchedVariant,
-              resolvedSupplierId,
-              threshold
-            );
-            const fallbackQuote = Number(navState.proposalQuotePrice);
-            if (
-              (!draftItem.quotedPrice || Number(draftItem.DonGiaNhap) <= 0) &&
-              Number.isFinite(fallbackQuote) &&
-              fallbackQuote > 0
-            ) {
-              draftItem.DonGiaNhap = fallbackQuote;
-              draftItem.quotedPrice = fallbackQuote;
-              draftItem.priceSource = 'quote';
-            }
+          const proposalSkuIds = Array.isArray(navState.proposalSkuIds)
+            ? navState.proposalSkuIds
+                .map(Number)
+                .filter((id) => Number.isInteger(id) && id > 0)
+            : [];
+          const targetSkuIds =
+            proposalSkuIds.length > 0
+              ? proposalSkuIds
+              : querySkuId
+                ? [querySkuId]
+                : [];
+          const matchedVariantsList = targetSkuIds
+            .map((id) => loadedVariants.find((v) => Number(v.MaBienThe) === id))
+            .filter(Boolean);
 
-            setFormItems([draftItem]);
+          if (matchedVariantsList.length > 0) {
+            const fallbackQuote = Number(navState.proposalQuotePrice);
+            const draftItems = matchedVariantsList.map((variant) => {
+              const draftItem = buildDraftItem(
+                variant,
+                resolvedSupplierId,
+                threshold
+              );
+              if (
+                (!draftItem.quotedPrice || Number(draftItem.DonGiaNhap) <= 0) &&
+                Number.isFinite(fallbackQuote) &&
+                fallbackQuote > 0
+              ) {
+                draftItem.DonGiaNhap = fallbackQuote;
+                draftItem.quotedPrice = fallbackQuote;
+                draftItem.priceSource = 'quote';
+              }
+              return draftItem;
+            });
+
+            setFormItems(draftItems);
+            const skuSummary = matchedVariantsList
+              .map((v) => v.MaSKU)
+              .filter(Boolean)
+              .join(', ');
             setFormNote(
               navState.proposalCode
-                ? `Đặt nhập hàng theo đề xuất ${navState.proposalCode} (SKU ${matchedVariant.MaSKU})`
-                : `Đặt nhập hàng cho SKU ${matchedVariant.MaSKU}`
+                ? `Đặt nhập hàng theo đề xuất ${navState.proposalCode} (${skuSummary})`
+                : `Đặt nhập hàng cho ${skuSummary}`
             );
             setOnlySupplierVariants(
               resolvedSupplierId
-                ? isVariantSuppliedBy(matchedVariant, resolvedSupplierId)
+                ? matchedVariantsList.every((v) =>
+                    isVariantSuppliedBy(v, resolvedSupplierId)
+                  )
                 : true
             );
           } else {

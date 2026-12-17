@@ -22,6 +22,11 @@ import {
 } from 'lucide-react';
 import api from '../../../services/api';
 import Pagination from '../../../components/common/Pagination';
+import {
+  groupSupplierProposals,
+  summarizeGroupedProposals,
+  matchesProposalGroupSearch
+} from '../../../utils/proposalGrouping';
 
 const PROPOSAL_STATUS_META = {
   ChoDuyet: {
@@ -83,12 +88,6 @@ const ProductListPage = () => {
 
   // ─── State Đề xuất sản phẩm mới từ Nhà cung cấp ──────────────────────────────
   const [proposals, setProposals] = useState([]);
-  const [proposalSummary, setProposalSummary] = useState({
-    ALL: 0,
-    ChoDuyet: 0,
-    DaDuyet: 0,
-    TuChoi: 0
-  });
   const [loadingProposals, setLoadingProposals] = useState(false);
   const [proposalStatusFilter, setProposalStatusFilter] = useState('ALL');
   const [proposalSearch, setProposalSearch] = useState('');
@@ -154,9 +153,6 @@ const ProductListPage = () => {
       const res = await api.get('/admin/products/supplier-proposals');
       if (res.data?.success) {
         setProposals(Array.isArray(res.data.data) ? res.data.data : []);
-        if (res.data.summary) {
-          setProposalSummary(res.data.summary);
-        }
       } else {
         setProposals([]);
       }
@@ -314,8 +310,14 @@ const ProductListPage = () => {
     if (proposal.MaNhaCungCap) {
       params.set('supplierId', String(proposal.MaNhaCungCap));
     }
-    if (proposal.MaBienTheDaTao) {
-      params.set('skuId', String(proposal.MaBienTheDaTao));
+    const skuIds = Array.isArray(proposal.variantIds) && proposal.variantIds.length > 0
+      ? proposal.variantIds
+      : proposal.MaBienTheDaTao
+        ? [Number(proposal.MaBienTheDaTao)]
+        : [];
+    const primarySkuId = skuIds[0] || null;
+    if (primarySkuId) {
+      params.set('skuId', String(primarySkuId));
     }
     const query = params.toString();
     const quotePrice =
@@ -327,32 +329,38 @@ const ProductListPage = () => {
           ? Number(proposal.GiaBaoGiaSi)
           : null;
 
+    const proposalCodeList = (proposal.proposalIds || [proposal.MaDeXuat])
+      .map((id) => `DX-${String(id).padStart(4, '0')}`)
+      .join(', ');
+
     navigate(`/admin/purchase-orders/new${query ? `?${query}` : ''}`, {
       state: {
         proposalQuotePrice: quotePrice,
-        proposalCode: `DX-${String(proposal.MaDeXuat).padStart(4, '0')}`
+        proposalCode: proposalCodeList,
+        proposalSkuIds: skuIds
       }
     });
   };
 
-  // ─── Lọc đề xuất từ NCC ──────────────────────────────────────────────────────
+  // ─── Gom nhóm & lọc đề xuất từ NCC theo phiên bản ──────────────────────────
+  const groupedProposals = useMemo(
+    () => groupSupplierProposals(proposals),
+    [proposals]
+  );
+
+  const proposalSummary = useMemo(
+    () => summarizeGroupedProposals(groupedProposals),
+    [groupedProposals]
+  );
+
   const filteredProposals = useMemo(() => {
-    const q = proposalSearch.toLowerCase().trim();
-    return proposals.filter((p) => {
+    return groupedProposals.filter((p) => {
       if (proposalStatusFilter !== 'ALL' && p.TrangThai !== proposalStatusFilter) {
         return false;
       }
-      if (!q) return true;
-      return (
-        (p.TenSanPham || '').toLowerCase().includes(q) ||
-        (p.NhomSanPham || '').toLowerCase().includes(q) ||
-        (p.TenNhaCungCap || '').toLowerCase().includes(q) ||
-        (p.TenNhaSanXuat || '').toLowerCase().includes(q) ||
-        (p.MauSac || '').toLowerCase().includes(q) ||
-        (p.DungLuong || '').toLowerCase().includes(q)
-      );
+      return matchesProposalGroupSearch(p, proposalSearch);
     });
-  }, [proposals, proposalStatusFilter, proposalSearch]);
+  }, [groupedProposals, proposalStatusFilter, proposalSearch]);
 
   const openApproveModal = (proposal) => {
     setApproveTarget(proposal);
@@ -679,13 +687,6 @@ const ProductListPage = () => {
                             <div className="font-semibold text-ink group-hover:text-brand-700 transition-colors">
                               {item.TenSanPham}
                             </div>
-                            {item.NhomSanPham && (
-                              <div className="text-[11px] mt-1 flex flex-wrap items-center">
-                                <span className="px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-medium">
-                                  {item.NhomSanPham}
-                                </span>
-                              </div>
-                            )}
                           </td>
 
                           <td className="py-3.5 px-3">
@@ -908,8 +909,12 @@ const ProductListPage = () => {
                           ? (((retail - wholesale) / wholesale) * 100).toFixed(1)
                           : null;
 
+                      const variantsList = Array.isArray(p.variants) && p.variants.length > 0
+                        ? p.variants
+                        : [{ MaDeXuat: p.MaDeXuat, MauSac: p.MauSac, AnhSanPham: p.AnhSanPham, MaSKUDaTao: p.MaSKUDaTao }];
+
                       return (
-                        <tr key={p.MaDeXuat} className="hover:bg-surface-subtle/50 transition-colors">
+                        <tr key={p.groupKey || p.MaDeXuat} className="hover:bg-surface-subtle/50 transition-colors">
                           <td className="py-4 pl-5 pr-3 align-top">
                             <div className="flex items-start gap-3">
                               <div className="w-11 h-11 rounded-xl bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center">
@@ -923,23 +928,51 @@ const ProductListPage = () => {
                                   <ImageIcon className="w-5 h-5 text-ink-subtle" aria-hidden="true" />
                                 )}
                               </div>
-                              <div className="min-w-0 space-y-1">
+                              <div className="min-w-0 space-y-1.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200">
-                                    DX-{String(p.MaDeXuat).padStart(4, '0')}
-                                  </span>
-                                  {p.MaSKUDaTao && (
-                                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-status-success-bg text-status-success-text border border-status-success-border">
-                                      SKU: {p.MaSKUDaTao}
+                                  {variantsList.map((v) => (
+                                    <span
+                                      key={v.MaDeXuat}
+                                      className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200"
+                                    >
+                                      DX-{String(v.MaDeXuat).padStart(4, '0')}
                                     </span>
-                                  )}
+                                  ))}
                                   <span className="font-semibold text-ink">
                                     {p.TenSanPham}
                                   </span>
                                 </div>
-                                <div className="text-xs text-ink-muted">
-                                  Màu: <strong className="text-ink-secondary">{p.MauSac}</strong> · Dung lượng:{' '}
-                                  <strong className="text-ink-secondary">{p.DungLuong}</strong>
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                                  {p.DungLuong && (
+                                    <span>
+                                      Dung lượng: <strong className="text-ink-secondary">{p.DungLuong}</strong>
+                                    </span>
+                                  )}
+                                  <span>·</span>
+                                  <span>
+                                    Màu sắc ({variantsList.length}):
+                                  </span>
+                                  {variantsList.map((v) => (
+                                    <span
+                                      key={`color-${v.MaDeXuat}`}
+                                      title={v.MaSKUDaTao ? `SKU: ${v.MaSKUDaTao}` : v.MauSac}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-[11px] font-medium text-ink-secondary"
+                                    >
+                                      {v.AnhSanPham && (
+                                        <img
+                                          src={v.AnhSanPham}
+                                          alt={v.MauSac}
+                                          className="w-3.5 h-3.5 rounded object-cover shrink-0"
+                                        />
+                                      )}
+                                      <span>{v.MauSac}</span>
+                                      {v.MaSKUDaTao && (
+                                        <span className="font-mono text-[10px] font-bold text-status-success-text">
+                                          ({v.MaSKUDaTao})
+                                        </span>
+                                      )}
+                                    </span>
+                                  ))}
                                 </div>
                                 {p.ThongSoTomTat && (
                                   <p className="text-xs text-ink-muted line-clamp-2 max-w-md">
@@ -978,7 +1011,9 @@ const ProductListPage = () => {
                           <td className="py-4 px-3 align-top text-right whitespace-nowrap tabular-nums">
                             <span className="inline-flex items-center gap-1 font-bold text-status-success-text">
                               <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-                              {formatVND(p.GiaBaoGiaSi)}
+                              {p.minWholesalePrice && p.maxWholesalePrice && p.minWholesalePrice !== p.maxWholesalePrice
+                                ? `${formatVND(p.minWholesalePrice)} – ${formatVND(p.maxWholesalePrice)}`
+                                : formatVND(p.GiaBaoGiaSi)}
                             </span>
                           </td>
 
@@ -1140,7 +1175,7 @@ const ProductListPage = () => {
                     Duyệt sản phẩm mới vào danh mục
                   </h3>
                   <p className="text-xs text-ink-muted">
-                    Tạo SKU (Tồn kho 0, Ngừng bán) &amp; lưu giá sỉ của {approveTarget.TenNhaCungCap}
+                    Tạo {approveTarget.variants?.length > 1 ? `${approveTarget.variants.length} SKU màu sắc` : 'SKU'} (Tồn kho 0, Ngừng bán) &amp; lưu giá sỉ của {approveTarget.TenNhaCungCap}
                   </p>
                 </div>
               </div>
@@ -1156,22 +1191,30 @@ const ProductListPage = () => {
             </div>
 
             <div className="p-6 space-y-4">
-              <div className="p-3.5 rounded-xl bg-surface-subtle/75 space-y-1.5 text-sm">
+              <div className="p-3.5 rounded-xl bg-surface-subtle/75 space-y-2 text-sm">
                 <div className="font-bold text-ink">
                   {approveTarget.TenSanPham}
                 </div>
                 <div className="text-xs text-ink-secondary">
-                  Màu: <strong>{approveTarget.MauSac}</strong> · Dung lượng:{' '}
-                  <strong>{approveTarget.DungLuong}</strong> · Hãng:{' '}
+                  Dung lượng: <strong>{approveTarget.DungLuong}</strong> · Hãng:{' '}
                   <strong>{approveTarget.TenNhaSanXuat}</strong>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-ink-muted">
+                    Màu sắc sẽ duyệt ({approveTarget.variants?.length || 1}):
+                  </span>
+                  {(approveTarget.variants || [{ MaDeXuat: approveTarget.MaDeXuat, MauSac: approveTarget.MauSac }]).map((v) => (
+                    <span
+                      key={v.MaDeXuat}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-card border border-line text-[11px] font-semibold text-ink"
+                    >
+                      {v.MauSac}
+                    </span>
+                  ))}
                 </div>
                 <div className="text-xs text-status-success-text font-semibold tabular-nums">
                   Giá sỉ NCC chào bán: {formatVND(approveTarget.GiaBaoGiaSi)}
                 </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-brand-50/70 text-xs text-ink-secondary leading-relaxed">
-                <strong className="text-brand-800">Lưu ý:</strong> Sản phẩm sẽ được thêm vào <strong>Quản lý sản phẩm</strong> với <strong>Tồn kho = 0</strong> và trạng thái <strong>Ngừng bán</strong> (chưa hiển thị trên trang khách hàng cho tới khi nhập kho) để Admin đặt đơn PO lô đầu tiên.
               </div>
 
               <div className="space-y-1.5">
@@ -1311,7 +1354,7 @@ const ProductListPage = () => {
                     Từ chối đề xuất sản phẩm
                   </h3>
                   <p className="text-xs text-ink-muted">
-                    {rejectTarget.TenSanPham} ({rejectTarget.MauSac})
+                    {rejectTarget.TenSanPham} ({rejectTarget.MauSac}{rejectTarget.DungLuong ? ` · ${rejectTarget.DungLuong}` : ''})
                   </p>
                 </div>
               </div>
