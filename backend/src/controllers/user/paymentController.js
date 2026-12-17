@@ -398,16 +398,11 @@ const createVnpayPayment = async (req, res, next) => {
       });
     }
 
-    // 2. Xác định số tiền thanh toán
-    let finalAmount = Number(amount);
-
-    // Nếu không truyền amount hoặc amount <= 0, thử tra cứu TongTien từ bảng donhang
-    if (isNaN(finalAmount) || finalAmount <= 0) {
-      const order = await findOrderById(orderId);
-      if (order && Number(order.TongTien) > 0) {
-        finalAmount = Number(order.TongTien);
-      }
-    }
+    // 2. Xác định số tiền thanh toán: luôn ưu tiên TongTien thực tế trong CSDL nếu đơn hàng tồn tại (chống sửa giá từ client)
+    const existingOrder = await findOrderById(orderId);
+    let finalAmount = existingOrder && Number(existingOrder.TongTien) > 0
+      ? Number(existingOrder.TongTien)
+      : Number(amount);
 
     if (isNaN(finalAmount) || finalAmount <= 0) {
       return res.status(400).json({
@@ -465,17 +460,11 @@ const createZalopayPayment = async (req, res, next) => {
       });
     }
 
-    // 2. Xác định số tiền thanh toán
-    let finalAmount = Number(amount);
-
-    // Nếu không truyền amount hoặc amount <= 0, thử tra cứu TongTien từ bảng donhang
-    let order = null;
-    if (isNaN(finalAmount) || finalAmount <= 0) {
-      order = await findOrderById(orderId);
-      if (order && Number(order.TongTien) > 0) {
-        finalAmount = Number(order.TongTien);
-      }
-    }
+    // 2. Xác định số tiền thanh toán: luôn ưu tiên TongTien thực tế trong CSDL nếu đơn hàng tồn tại (chống sửa giá từ client)
+    const order = await findOrderById(orderId);
+    let finalAmount = order && Number(order.TongTien) > 0
+      ? Number(order.TongTien)
+      : Number(amount);
 
     if (isNaN(finalAmount) || finalAmount <= 0) {
       return res.status(400).json({

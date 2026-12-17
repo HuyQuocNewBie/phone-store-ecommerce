@@ -259,16 +259,11 @@ const createOrder = async (req, res, next) => {
         const dungLuong = (matchingRaw?.DungLuong || matchingRaw?.dung_luong || matchingRaw?.capacity || matchingRaw?.storage || r.DungLuong || null);
         const mauSac = (matchingRaw?.MauSac || matchingRaw?.mau_sac || matchingRaw?.color || r.MauSac || null);
         const soLuong = parseInt(matchingRaw?.SoLuong || matchingRaw?.quantity || r.SoLuong, 10);
-        const rawDonGia = matchingRaw?.DonGia ?? matchingRaw?.don_gia ?? matchingRaw?.price ?? matchingRaw?.Gia;
-        const donGia = (rawDonGia !== undefined && rawDonGia !== null && !isNaN(Number(rawDonGia)) && Number(rawDonGia) >= 0)
-          ? Number(rawDonGia)
-          : null;
 
         return {
           MaSanPham: r.MaSanPham,
           MaBienThe: readVariantId(r) || readVariantId(matchingRaw),
           SoLuong: isNaN(soLuong) || soLuong <= 0 ? r.SoLuong : soLuong,
-          DonGia: donGia,
           DungLuong: dungLuong ? String(dungLuong).trim() : null,
           MauSac: mauSac ? String(mauSac).trim() : null,
           MaGioHang: r.MaGioHang
@@ -281,12 +276,10 @@ const createOrder = async (req, res, next) => {
         for (const it of rawItems) {
           const pId = parseInt(it.MaSanPham || it.product_id, 10);
           if (!isNaN(pId) && !processedCartProdIds.has(pId)) {
-            const rawDonGia = it.DonGia ?? it.don_gia ?? it.price ?? it.Gia;
             itemsToProcess.push({
               MaSanPham: pId,
               MaBienThe: readVariantId(it),
               SoLuong: parseInt(it.SoLuong || it.quantity || 1, 10),
-              DonGia: (rawDonGia !== undefined && rawDonGia !== null && !isNaN(Number(rawDonGia)) && Number(rawDonGia) >= 0) ? Number(rawDonGia) : null,
               DungLuong: (it.DungLuong || it.dung_luong || it.capacity || it.storage || null) ? String(it.DungLuong || it.dung_luong || it.capacity || it.storage).trim() : null,
               MauSac: (it.MauSac || it.mau_sac || it.color || null) ? String(it.MauSac || it.mau_sac || it.color).trim() : null,
               MaGioHang: it.MaGioHang || null
@@ -312,10 +305,6 @@ const createOrder = async (req, res, next) => {
       itemsToProcess = rawItems.map((item) => {
         const pId = parseInt(item.MaSanPham || item.product_id, 10);
         const soLuong = parseInt(item.SoLuong || item.quantity || 1, 10);
-        const rawDonGia = item.DonGia ?? item.don_gia ?? item.price ?? item.Gia;
-        const donGia = (rawDonGia !== undefined && rawDonGia !== null && !isNaN(Number(rawDonGia)) && Number(rawDonGia) >= 0)
-          ? Number(rawDonGia)
-          : null;
 
         let dungLuong = item.DungLuong || item.dung_luong || item.capacity || item.storage || null;
         let mauSac = item.MauSac || item.mau_sac || item.color || null;
@@ -341,7 +330,6 @@ const createOrder = async (req, res, next) => {
           MaSanPham: pId,
           MaBienThe: maBienThe,
           SoLuong: soLuong,
-          DonGia: donGia,
           DungLuong: dungLuong ? String(dungLuong).trim() : null,
           MauSac: mauSac ? String(mauSac).trim() : null,
           MaGioHang: maGioHang ? parseInt(maGioHang, 10) : null
@@ -468,11 +456,17 @@ const createOrder = async (req, res, next) => {
         });
       }
 
+      // Luôn lấy giá bán thực tế từ CSDL (tuyệt đối không tin tưởng DonGia từ payload client)
       const dbGia = Number(variant.GiaBan) > 0 ? Number(variant.GiaBan) : Number(product.Gia);
-      // Đọc DonGia: ưu tiên DonGia hợp lệ từ payload / cart, nếu không có lấy giá bán của biến thể từ DB
-      const itemDonGia = (item.DonGia !== undefined && item.DonGia !== null && !isNaN(Number(item.DonGia)) && Number(item.DonGia) > 0)
-        ? Number(item.DonGia)
-        : dbGia;
+      if (!Number.isFinite(dbGia) || dbGia <= 0) {
+        await connection.rollback();
+        connection.release();
+        return res.status(400).json({
+          success: false,
+          message: `Phiên bản "${variantLabel}" chưa có giá bán hợp lệ`
+        });
+      }
+      const itemDonGia = dbGia;
 
       const itemSubtotal = item.SoLuong * itemDonGia;
       subtotal += itemSubtotal;
