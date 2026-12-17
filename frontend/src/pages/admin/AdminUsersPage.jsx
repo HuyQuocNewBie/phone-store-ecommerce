@@ -33,11 +33,11 @@ import ConfirmDeleteModal from '../../components/admin/ConfirmDeleteModal';
 import { useAuth } from '../../context/AuthContext';
 
 const ROLE_OPTIONS = [
-  { value: 1, label: 'Quản trị viên (Admin)' },
+  { value: 1, label: 'Quản trị viên' },
   { value: 2, label: 'Khách hàng' },
   { value: 3, label: 'Nhân viên Kho' },
   { value: 4, label: 'Nhà cung cấp' },
-  { value: 5, label: 'Nhân viên giao hàng (Shipper)' },
+  { value: 5, label: 'Nhân viên giao hàng' },
 ];
 
 const ROLE_SELECT_STYLE = {
@@ -486,7 +486,7 @@ const AdminUsersPage = () => {
         {/* Card 2: Quản trị viên */}
         <div className="bg-surface-card border border-line rounded-2xl p-5 flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-ink-muted">Quản trị viên (Admin)</p>
+            <p className="text-xs font-semibold text-ink-muted">Quản trị viên</p>
             <p className="font-display text-2xl font-bold text-brand-700 tabular-nums mt-1">
               {stats.adminCount}
             </p>

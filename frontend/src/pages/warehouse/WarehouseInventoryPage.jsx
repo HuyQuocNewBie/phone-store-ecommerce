@@ -302,6 +302,67 @@ const formatVariantDropdownLabel = (variant) => {
   return `${name} (${attrs})`;
 };
 
+const groupPOItemsByVersion = (items = []) => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const map = new Map();
+
+  for (const item of items) {
+    const key = item.MaSanPham
+      ? `sp:${Number(item.MaSanPham)}`
+      : `name:${String(item.TenSanPham || '').trim().toLowerCase()}::${String(
+          item.DungLuong || ''
+        )
+          .trim()
+          .toLowerCase()}`;
+
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        MaSanPham: item.MaSanPham || null,
+        TenSanPham: item.TenSanPham || 'Sản phẩm',
+        DungLuong: item.DungLuong || 'Tiêu chuẩn',
+        Anh: item.Anh || null,
+        variants: [],
+      });
+    }
+    const group = map.get(key);
+    if (!group.Anh && item.Anh) {
+      group.Anh = item.Anh;
+    }
+    group.variants.push(item);
+  }
+
+  return Array.from(map.values()).map((group) => {
+    const totalOrdered = group.variants.reduce(
+      (sum, v) => sum + (Number(v.SoLuongDat) || 0),
+      0
+    );
+    const totalAmount = group.variants.reduce((sum, v) => {
+      const lineTotal =
+        v.ThanhTien !== undefined && v.ThanhTien !== null
+          ? Number(v.ThanhTien) || 0
+          : (Number(v.SoLuongDat) || 0) * (Number(v.DonGiaNhap) || 0);
+      return sum + lineTotal;
+    }, 0);
+    const totalCurrentStock = group.variants.reduce(
+      (sum, v) => sum + (Number(v.TonKhoHienTai) || 0),
+      0
+    );
+    const prices = group.variants
+      .map((v) => Number(v.DonGiaNhap) || 0)
+      .filter((p) => p > 0);
+
+    return {
+      ...group,
+      totalOrdered,
+      totalAmount,
+      totalCurrentStock,
+      minPrice: prices.length > 0 ? Math.min(...prices) : 0,
+      maxPrice: prices.length > 0 ? Math.max(...prices) : 0,
+    };
+  });
+};
+
 const getStockBadge = (tonKho, variantStatus) => {
   const qty = Number(tonKho) || 0;
   if (variantStatus === 'NgungBan') {
@@ -755,40 +816,112 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
     };
   }, [products, importReceipts, incomingPOs]);
 
-  // Filtered SKU variants
+  // Gom nhóm biến thể SKU theo từng phiên bản sản phẩm (MaSanPham) để hiển thị gọn gàng
+  const groupedProducts = useMemo(() => {
+    const groupsMap = new Map();
+
+    for (const v of products) {
+      const pid = Number(v.MaSanPham || v.MaBienThe);
+      if (!groupsMap.has(pid)) {
+        groupsMap.set(pid, {
+          MaSanPham: pid,
+          TenSanPham: v.TenSanPham,
+          Anh: v.Anh || v.AnhBienThe || null,
+          DungLuong: v.DungLuong || 'Tiêu chuẩn',
+          TenLoaiSanPham: v.TenLoaiSanPham || null,
+          MaNhaSanXuat: v.MaNhaSanXuat || null,
+          TenNhaSanXuat: v.TenNhaSanXuat || null,
+          variants: [],
+        });
+      }
+      const group = groupsMap.get(pid);
+      if (!group.Anh && (v.Anh || v.AnhBienThe)) {
+        group.Anh = v.Anh || v.AnhBienThe;
+      }
+      group.variants.push(v);
+    }
+
+    return Array.from(groupsMap.values()).map((group) => {
+      const totalStock = group.variants.reduce(
+        (sum, v) => sum + (Number(v.TonKho) || 0),
+        0
+      );
+      const sellPrices = group.variants
+        .map((v) => Number(v.GiaBan) || 0)
+        .filter((p) => p > 0);
+      const importPrices = group.variants
+        .map((v) => Number(v.GiaNhapGanNhat) || 0)
+        .filter((p) => p > 0);
+      const allStopped =
+        group.variants.length > 0 &&
+        group.variants.every((v) => v.TrangThai === 'NgungBan');
+
+      return {
+        ...group,
+        totalStock,
+        minPrice: sellPrices.length > 0 ? Math.min(...sellPrices) : 0,
+        maxPrice: sellPrices.length > 0 ? Math.max(...sellPrices) : 0,
+        minImportPrice: importPrices.length > 0 ? Math.min(...importPrices) : 0,
+        maxImportPrice: importPrices.length > 0 ? Math.max(...importPrices) : 0,
+        allStopped,
+      };
+    });
+  }, [products]);
+
+  // Filtered product groups
   const filteredProducts = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
 
-    return products.filter((v) => {
-      const qty = Number(v.TonKho) || 0;
-      if (stockFilter === 'in_stock' && qty < 5) return false;
-      if (stockFilter === 'low_stock' && (qty <= 0 || qty >= 5)) return false;
-      if (stockFilter === 'out_of_stock' && qty > 0) return false;
+    return groupedProducts.filter((group) => {
+      if (stockFilter === 'in_stock' && !group.variants.some((v) => Number(v.TonKho) >= 5)) {
+        return false;
+      }
+      if (
+        stockFilter === 'low_stock' &&
+        !group.variants.some((v) => {
+          const qty = Number(v.TonKho) || 0;
+          return qty > 0 && qty < 5;
+        })
+      ) {
+        return false;
+      }
+      if (stockFilter === 'out_of_stock' && !group.variants.some((v) => (Number(v.TonKho) || 0) <= 0)) {
+        return false;
+      }
 
       if (!keyword) return true;
 
-      const name = String(v.TenSanPham || '').toLowerCase();
-      const variantLabel = formatVariantDropdownLabel(v).toLowerCase();
-      const btIdStr = String(v.MaBienThe || '');
-      const spIdStr = String(v.MaSanPham || '');
-      const sku = String(v.MaSKU || '').toLowerCase();
-      const color = String(v.MauSac || '').toLowerCase();
-      const storage = String(v.DungLuong || '').toLowerCase();
-      const manu = String(v.TenNhaSanXuat || '').toLowerCase();
+      const name = String(group.TenSanPham || '').toLowerCase();
+      const spIdStr = String(group.MaSanPham || '');
+      const storage = String(group.DungLuong || '').toLowerCase();
+      const category = String(group.TenLoaiSanPham || '').toLowerCase();
+      const manu = String(group.TenNhaSanXuat || '').toLowerCase();
 
-      return (
+      if (
         name.includes(keyword) ||
-        variantLabel.includes(keyword) ||
-        sku.includes(keyword) ||
-        btIdStr.includes(keyword) ||
         spIdStr.includes(keyword) ||
-        `#${btIdStr}`.includes(keyword) ||
-        color.includes(keyword) ||
         storage.includes(keyword) ||
+        category.includes(keyword) ||
         manu.includes(keyword)
-      );
+      ) {
+        return true;
+      }
+
+      return group.variants.some((v) => {
+        const variantLabel = formatVariantDropdownLabel(v).toLowerCase();
+        const btIdStr = String(v.MaBienThe || '');
+        const sku = String(v.MaSKU || '').toLowerCase();
+        const color = String(v.MauSac || '').toLowerCase();
+        return (
+          variantLabel.includes(keyword) ||
+          sku.includes(keyword) ||
+          btIdStr.includes(keyword) ||
+          `#${btIdStr}`.includes(keyword) ||
+          color.includes(keyword)
+        );
+      });
     });
-  }, [products, searchTerm, stockFilter]);
+  }, [groupedProducts, searchTerm, stockFilter]);
 
   // Filtered import receipts
   const filteredImportReceipts = useMemo(() => {
@@ -1611,31 +1744,42 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-surface-subtle/70 border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wider">
-                    <th className="py-3.5 px-4 min-w-[320px]">
-                      Biến thể Sản phẩm (Màu sắc &amp; Dung lượng)
+                    <th className="py-3.5 px-4 min-w-[240px]">
+                      Sản phẩm / Phiên bản
                     </th>
-                    <th className="py-3.5 px-4 hidden md:table-cell">Nhà sản xuất</th>
-                    <th className="py-3.5 px-4 text-right whitespace-nowrap">Giá bán / Giá nhập</th>
+                    <th className="py-3.5 px-4 min-w-[260px]">
+                      Màu sắc &amp; Tồn kho (SKU)
+                    </th>
+                    <th className="py-3.5 px-4 hidden md:table-cell whitespace-nowrap">
+                      Nhà sản xuất
+                    </th>
+                    <th className="py-3.5 px-4 text-right whitespace-nowrap">
+                      Giá bán / Giá nhập
+                    </th>
                     <th className="py-3.5 px-4 text-center whitespace-nowrap">
-                      Tồn kho biến thể
+                      Tổng tồn kho
                     </th>
-                    <th className="py-3.5 px-4 text-center whitespace-nowrap">Trạng thái</th>
+                    <th className="py-3.5 px-4 text-center whitespace-nowrap">
+                      Trạng thái
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-subtle text-sm">
-                  {paginatedProducts.map((variant) => {
+                  {paginatedProducts.map((group) => {
+                    const normalizedKeyword = searchTerm.trim().toLowerCase();
+
                     return (
                       <tr
-                        key={variant.MaBienThe}
+                        key={group.MaSanPham}
                         className="transition-colors hover:bg-surface-subtle/50"
                       >
-                        <td className="py-4 px-4">
-                          <div className="flex items-center gap-3">
+                        <td className="py-4 px-4 align-top">
+                          <div className="flex items-start gap-3">
                             <div className="w-12 h-12 rounded-xl bg-surface-subtle border border-line overflow-hidden shrink-0 flex items-center justify-center p-1">
-                              {variant.Anh ? (
+                              {group.Anh ? (
                                 <img
-                                  src={formatImageUrl(variant.Anh)}
-                                  alt={variant.TenSanPham}
+                                  src={formatImageUrl(group.Anh)}
+                                  alt={group.TenSanPham}
                                   className="w-full h-full object-contain"
                                   onError={(e) => {
                                     e.currentTarget.onerror = null;
@@ -1648,7 +1792,7 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                               ) : null}
                               <div
                                 className={`w-full h-full items-center justify-center text-ink-subtle ${
-                                  variant.Anh ? 'hidden' : 'flex'
+                                  group.Anh ? 'hidden' : 'flex'
                                 }`}
                               >
                                 <Smartphone className="w-5 h-5" aria-hidden="true" />
@@ -1656,35 +1800,19 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                             </div>
 
                             <div className="min-w-0 space-y-1.5">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-bold text-ink leading-snug">
-                                  {variant.TenSanPham}
-                                </p>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-line font-mono text-[11px] font-semibold text-ink-secondary">
-                                  <Barcode className="w-3 h-3 text-ink-subtle" aria-hidden="true" />
-                                  {variant.MaSKU}
-                                </span>
-                              </div>
+                              <p className="font-bold text-ink leading-snug">
+                                {group.TenSanPham}
+                              </p>
 
                               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-subtle text-ink-secondary border border-line font-semibold">
-                                  <span
-                                    aria-hidden="true"
-                                    className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
-                                      variant.MauSac
-                                    )}`}
-                                  />
-                                  <span>{variant.MauSac || 'Mặc định'}</span>
-                                </span>
-
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 font-semibold">
                                   <HardDrive className="w-3 h-3" aria-hidden="true" />
-                                  <span>{variant.DungLuong || 'Tiêu chuẩn'}</span>
+                                  <span>{group.DungLuong || 'Tiêu chuẩn'}</span>
                                 </span>
 
-                                {variant.TenLoaiSanPham && (
+                                {group.TenLoaiSanPham && (
                                   <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-subtle text-ink-muted text-[11px] font-medium">
-                                    {variant.TenLoaiSanPham}
+                                    {group.TenLoaiSanPham}
                                   </span>
                                 )}
                               </div>
@@ -1692,47 +1820,105 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                           </div>
                         </td>
 
-                        <td className="py-4 px-4 hidden md:table-cell">
-                          {variant.TenNhaSanXuat ? (
+                        <td className="py-4 px-4 align-top">
+                          <div className="flex flex-wrap gap-1.5">
+                            {group.variants.map((variant) => {
+                              const qty = Number(variant.TonKho) || 0;
+                              const isMatchedKeyword =
+                                normalizedKeyword !== '' &&
+                                ((variant.MauSac || '').toLowerCase().includes(normalizedKeyword) ||
+                                  (variant.MaSKU || '').toLowerCase().includes(normalizedKeyword));
+
+                              return (
+                                <div
+                                  key={variant.MaBienThe}
+                                  title={`SKU: ${variant.MaSKU} | Giá bán: ${formatVND(
+                                    variant.GiaBan
+                                  )}${
+                                    variant.GiaNhapGanNhat > 0
+                                      ? ` | Giá nhập gần nhất: ${formatVND(variant.GiaNhapGanNhat)}`
+                                      : ''
+                                  }`}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs transition-colors ${
+                                    isMatchedKeyword
+                                      ? 'bg-brand-50 border-brand-400 text-brand-800'
+                                      : 'bg-surface-subtle/70 border-line text-ink-secondary'
+                                  }`}
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                      variant.MauSac
+                                    )}`}
+                                  />
+                                  <span className="font-medium">
+                                    {variant.MauSac || 'Mặc định'}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center justify-center min-w-[22px] px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
+                                      qty >= 5
+                                        ? 'bg-brand-50 text-brand-700'
+                                        : qty > 0
+                                        ? 'bg-status-warning-bg text-status-warning-text'
+                                        : 'bg-status-danger-bg text-status-danger-text'
+                                    }`}
+                                  >
+                                    {qty.toLocaleString('vi-VN')}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        <td className="py-4 px-4 align-top hidden md:table-cell">
+                          {group.TenNhaSanXuat ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
                               <Building2 className="w-3.5 h-3.5 text-ink-subtle shrink-0" aria-hidden="true" />
-                              {variant.TenNhaSanXuat}
+                              {group.TenNhaSanXuat}
                             </span>
                           ) : (
                             <span className="text-xs text-ink-subtle">—</span>
                           )}
                         </td>
 
-                        <td className="py-4 px-4 text-right whitespace-nowrap tabular-nums">
+                        <td className="py-4 px-4 align-top text-right whitespace-nowrap tabular-nums">
                           <div className="font-bold text-ink">
-                            {formatVND(variant.GiaBan)}
+                            {group.maxPrice > group.minPrice
+                              ? `${formatVND(group.minPrice)} – ${formatVND(group.maxPrice)}`
+                              : formatVND(group.minPrice)}
                           </div>
-                          {variant.GiaNhapGanNhat > 0 && (
+                          {group.maxImportPrice > 0 && (
                             <div className="text-xs text-ink-muted mt-0.5">
                               Nhập gần nhất:{' '}
                               <span className="font-semibold text-status-success-text">
-                                {formatVND(variant.GiaNhapGanNhat)}
+                                {group.maxImportPrice > group.minImportPrice && group.minImportPrice > 0
+                                  ? `${formatVND(group.minImportPrice)} – ${formatVND(group.maxImportPrice)}`
+                                  : formatVND(group.maxImportPrice)}
                               </span>
                             </div>
                           )}
                         </td>
 
-                        <td className="py-4 px-4 text-center">
+                        <td className="py-4 px-4 align-top text-center">
                           <span
                             className={`inline-flex items-center justify-center min-w-[64px] px-3 py-1 rounded-xl font-display font-extrabold text-sm border tabular-nums ${
-                              variant.TonKho >= 5
+                              group.totalStock >= 5
                                 ? 'bg-brand-50 text-brand-700 border-brand-200'
-                                : variant.TonKho > 0
+                                : group.totalStock > 0
                                 ? 'bg-status-warning-bg text-status-warning-text border-status-warning-border'
                                 : 'bg-status-danger-bg text-status-danger-text border-status-danger-border'
                             }`}
                           >
-                            {variant.TonKho.toLocaleString('vi-VN')}
+                            {group.totalStock.toLocaleString('vi-VN')}
                           </span>
                         </td>
 
-                        <td className="py-4 px-4 text-center whitespace-nowrap">
-                          {getStockBadge(variant.TonKho, variant.TrangThai)}
+                        <td className="py-4 px-4 align-top text-center whitespace-nowrap">
+                          {getStockBadge(
+                            group.totalStock,
+                            group.allStopped ? 'NgungBan' : 'DangBan'
+                          )}
                         </td>
                       </tr>
                     );
@@ -2089,28 +2275,29 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                       ) : null}
                     </div>
 
-                    {/* Danh sách biến thể trong PO */}
+                    {/* Danh sách sản phẩm trong PO (gom theo phiên bản + các màu sắc) */}
                     <div className="w-full overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-surface-subtle/60 border-b border-line text-[11px] font-bold text-ink-muted uppercase tracking-wider">
-                            <th className="py-2.5 px-5 min-w-[280px]">Biến thể SKU trong đơn PO</th>
-                            <th className="py-2.5 px-4 text-center whitespace-nowrap">SL đặt</th>
+                            <th className="py-2.5 px-5 min-w-[220px]">Sản phẩm / Phiên bản</th>
+                            <th className="py-2.5 px-4 min-w-[240px]">Màu sắc &amp; SL đặt (SKU)</th>
+                            <th className="py-2.5 px-4 text-center whitespace-nowrap">Tổng SL đặt</th>
                             <th className="py-2.5 px-4 text-right whitespace-nowrap">Đơn giá nhập</th>
                             <th className="py-2.5 px-4 text-right whitespace-nowrap">Thành tiền</th>
                             <th className="py-2.5 px-5 text-center whitespace-nowrap">Tồn kho hiện tại</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-line-subtle text-xs sm:text-sm">
-                          {items.map((item) => (
-                            <tr key={item.MaCT} className="hover:bg-surface-subtle/40">
-                              <td className="py-3 px-5">
-                                <div className="flex items-center gap-3">
+                          {groupPOItemsByVersion(items).map((group) => (
+                            <tr key={group.key} className="hover:bg-surface-subtle/40">
+                              <td className="py-3 px-5 align-top">
+                                <div className="flex items-start gap-3">
                                   <div className="w-10 h-10 rounded-lg bg-surface-subtle border border-line overflow-hidden shrink-0 flex items-center justify-center p-0.5">
-                                    {item.Anh ? (
+                                    {group.Anh ? (
                                       <img
-                                        src={formatImageUrl(item.Anh)}
-                                        alt={item.TenSanPham}
+                                        src={formatImageUrl(group.Anh)}
+                                        alt={group.TenSanPham}
                                         className="w-full h-full object-contain"
                                         onError={(e) => {
                                           e.currentTarget.onerror = null;
@@ -2123,57 +2310,71 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                                     ) : null}
                                     <div
                                       className={`w-full h-full items-center justify-center text-ink-subtle ${
-                                        item.Anh ? 'hidden' : 'flex'
+                                        group.Anh ? 'hidden' : 'flex'
                                       }`}
                                     >
                                       <Smartphone className="w-4 h-4" aria-hidden="true" />
                                     </div>
                                   </div>
                                   <div className="min-w-0 space-y-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <p className="font-bold text-ink">{item.TenSanPham}</p>
-                                      <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line font-mono text-[11px] font-semibold text-ink-secondary">
-                                        {item.MaSKU}
-                                      </span>
-                                    </div>
+                                    <p className="font-bold text-ink leading-snug">
+                                      {group.TenSanPham}
+                                    </p>
                                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-subtle text-ink-secondary border border-line font-semibold">
-                                        <span
-                                          aria-hidden="true"
-                                          className={`w-2 h-2 rounded-full ${getColorDotClass(
-                                            item.MauSac
-                                          )}`}
-                                        />
-                                        {item.MauSac || 'Mặc định'}
-                                      </span>
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 font-semibold">
                                         <HardDrive className="w-3 h-3" aria-hidden="true" />
-                                        {item.DungLuong || 'Tiêu chuẩn'}
+                                        {group.DungLuong || 'Tiêu chuẩn'}
                                       </span>
                                     </div>
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-3 px-4 text-center">
+                              <td className="py-3 px-4 align-top">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {group.variants.map((v) => (
+                                    <span
+                                      key={v.MaCT}
+                                      title={`SKU: ${v.MaSKU || 'N/A'} | Tồn hiện tại: ${v.TonKhoHienTai ?? 0} máy | Đơn giá: ${formatVND(v.DonGiaNhap)}`}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-subtle/70 border border-line text-xs text-ink-secondary"
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`w-2 h-2 rounded-full shrink-0 ${getColorDotClass(
+                                          v.MauSac
+                                        )}`}
+                                      />
+                                      <span className="font-medium">
+                                        {v.MauSac || 'Mặc định'}
+                                      </span>
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 font-mono text-[11px] font-bold tabular-nums">
+                                        {v.SoLuongDat}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 align-top text-center">
                                 <span className="inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 font-mono font-bold text-xs tabular-nums">
-                                  {item.SoLuongDat}
+                                  {group.totalOrdered}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right font-semibold text-ink-secondary whitespace-nowrap tabular-nums">
-                                {formatVND(item.DonGiaNhap)}
+                              <td className="py-3 px-4 align-top text-right font-semibold text-ink-secondary whitespace-nowrap tabular-nums">
+                                {group.maxPrice > group.minPrice
+                                  ? `${formatVND(group.minPrice)} – ${formatVND(group.maxPrice)}`
+                                  : formatVND(group.minPrice)}
                               </td>
-                              <td className="py-3 px-4 text-right font-bold text-ink whitespace-nowrap tabular-nums">
-                                {formatVND(item.ThanhTien)}
+                              <td className="py-3 px-4 align-top text-right font-bold text-ink whitespace-nowrap tabular-nums">
+                                {formatVND(group.totalAmount)}
                               </td>
-                              <td className="py-3 px-5 text-center font-semibold text-ink-muted whitespace-nowrap tabular-nums">
-                                {item.TonKhoHienTai} máy
+                              <td className="py-3 px-5 align-top text-center font-semibold text-ink-muted whitespace-nowrap tabular-nums">
+                                {group.totalCurrentStock} máy
                               </td>
                             </tr>
                           ))}
                         </tbody>
                         <tfoot>
                           <tr className="bg-surface-subtle/60 border-t border-line text-xs font-bold text-ink-secondary">
-                            <td className="py-2.5 px-5">
+                            <td colSpan={2} className="py-2.5 px-5">
                               Tổng cộng ({po.SoMatHang} biến thể SKU)
                             </td>
                             <td className="py-2.5 px-4 text-center text-brand-700 font-mono tabular-nums">
@@ -2877,10 +3078,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                           const datYC = Number(row.SoLuongDatYeuCau) || 0;
                           const loi = Number(row.SoLuongLoi) || 0;
                           const diffFromPO = thucNhan - row.SoLuongDat;
-                          const docItem = findMatchedDocItem(
-                            inspectDocInfo.eDocData?.DanhSachHangGiao,
-                            row
-                          );
 
                           return (
                             <tr key={row.MaCT || row.MaBienThe} className="hover:bg-surface-subtle/35">
@@ -2944,20 +3141,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                                 <span className="inline-flex items-center justify-center min-w-[40px] px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 font-mono font-bold text-xs tabular-nums">
                                   {row.SoLuongDat}
                                 </span>
-                                {docItem && (
-                                  <p className="text-[11px] font-medium text-ink-muted mt-1 tabular-nums whitespace-nowrap">
-                                    NCC giao:{' '}
-                                    <strong
-                                      className={
-                                        docItem.SoLuongGiao !== thucNhan
-                                          ? 'text-status-warning-text'
-                                          : 'text-ink'
-                                      }
-                                    >
-                                      {docItem.SoLuongGiao}
-                                    </strong>
-                                  </p>
-                                )}
                               </td>
 
                               <td className="py-3.5 px-3 text-center align-top">
@@ -3008,9 +3191,6 @@ const WarehouseInventoryPage = ({ section = 'inventory' }) => {
                                   aria-label={`SL đạt yêu cầu ${row.TenSanPham}`}
                                   className="w-24 mx-auto text-center px-2.5 py-2 bg-status-success-bg/60 border border-status-success-border rounded-xl text-sm font-extrabold text-status-success-text tabular-nums focus:outline-none focus:border-status-success focus:ring-2 focus:ring-status-success/15"
                                 />
-                                <p className="text-[11px] text-status-success-text font-medium mt-1 tabular-nums">
-                                  Cộng +{datYC} tồn kho
-                                </p>
                               </td>
 
                               <td className="py-3.5 px-3 text-center align-top">

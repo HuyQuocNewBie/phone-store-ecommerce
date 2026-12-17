@@ -316,7 +316,7 @@ const UserEditPage = () => {
               {Number(maVaiTro) === 1 ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-800 border border-brand-200">
                   <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Quản trị viên (Admin)</span>
+                  <span>Quản trị viên</span>
                 </span>
               ) : Number(maVaiTro) === 3 ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text border border-status-warning-border">
@@ -331,12 +331,12 @@ const UserEditPage = () => {
               ) : Number(maVaiTro) === 5 ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent-50 text-accent-700 border border-accent-200">
                   <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Nhân viên giao hàng (Shipper)</span>
+                  <span>Nhân viên giao hàng</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-status-info-bg text-status-info-text border border-status-info-border">
                   <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Khách hàng (User)</span>
+                  <span>Khách hàng</span>
                 </span>
               )}
             </div>
@@ -569,7 +569,7 @@ const UserEditPage = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Shield className="w-4 h-4 text-brand-600 shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-bold text-ink">Quản trị viên (Admin)</span>
+                    <span className="text-sm font-bold text-ink">Quản trị viên</span>
                   </div>
                   <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                     Toàn quyền quản trị Dashboard, sản phẩm, duyệt tồn kho, hoàn tiền và phân quyền.
@@ -627,7 +627,7 @@ const UserEditPage = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <UserCheck className="w-4 h-4 text-status-info-strong shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-bold text-ink">Khách hàng (User)</span>
+                    <span className="text-sm font-bold text-ink">Khách hàng</span>
                   </div>
                   <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                     Tài khoản khách hàng thông thường, mua hàng, lưu giỏ hàng và theo dõi đơn đã đặt.
@@ -685,7 +685,7 @@ const UserEditPage = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Truck className="w-4 h-4 text-accent-600 shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-bold text-ink">Nhân viên giao hàng (Shipper)</span>
+                    <span className="text-sm font-bold text-ink">Nhân viên giao hàng</span>
                   </div>
                   <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                     Truy cập cổng Giao hàng: nhận đơn từ Kho, thu hộ COD và xác nhận giao hàng thành công.

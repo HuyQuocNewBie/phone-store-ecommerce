@@ -1245,13 +1245,6 @@ const SupplierOrdersPage = () => {
 
             <form onSubmit={handleSubmitConfirm} className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4">
-                <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning-text">
-                  <AlertCircle className="w-4 h-4 text-status-warning shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="font-medium leading-relaxed">
-                    Lưu ý báo giá: <strong>Chỉ được giữ nguyên hoặc giảm giá chiết khấu so với đơn đặt hàng</strong> (không được nhập cao hơn đơn giá gốc trên đơn đặt hàng).
-                  </p>
-                </div>
-
                 <div className="border border-line rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-sm">
