@@ -452,7 +452,11 @@ const ProductDetailPage = () => {
       const res = await api.get("/products", { params: { limit: 20, page: 1 } });
       if (res.data?.success) {
         const all = res.data.data.filter((p) => String(p.MaSanPham) !== String(id));
-        setSuggestedProducts(all.sort(() => Math.random() - 0.5).slice(0, 8));
+        for (let i = all.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [all[i], all[j]] = [all[j], all[i]];
+        }
+        setSuggestedProducts(all.slice(0, 4));
       }
     } catch {
     } finally {
@@ -1725,7 +1729,7 @@ const ProductDetailPage = () => {
 
           {loadingSuggested ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {[...Array(8)].map((_, i) => (
+              {[...Array(4)].map((_, i) => (
                 <div
                   key={i}
                   className="animate-pulse space-y-3 bg-surface-card rounded-2xl p-4 border border-line"
