@@ -99,16 +99,6 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
   const remainingQty = Math.max(0, Number(voucher.SoLuong) || 0);
   const isLowStock = remainingQty <= 10;
 
-  // Thanh tiến trình mức độ tiêu thụ / khan hiếm dựa trên lượt còn lại thực tế
-  const usageProgressPct = (() => {
-    if (remainingQty <= 0) return 100;
-    if (remainingQty <= 5) return 90;
-    if (remainingQty <= 10) return 78;
-    if (remainingQty <= 25) return 60;
-    if (remainingQty <= 50) return 42;
-    return 24;
-  })();
-
   // Cấu hình màu sắc & biểu tượng phân loại rõ: Giảm %, Giảm tiền mặt, Freeship
   const theme = isFreeShip
     ? {
@@ -117,7 +107,6 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
       typeLabel: 'Freeship',
       typeChip: 'bg-status-success-bg text-status-success-text border-status-success-border',
       codeIcon: 'text-status-success',
-      progressFill: isLowStock ? 'bg-accent-600' : 'bg-status-success',
       ctaBtn: 'bg-status-success hover:bg-status-success-strong text-white',
       Icon: Truck,
     }
@@ -128,7 +117,6 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
         typeLabel: 'Giảm theo %',
         typeChip: 'bg-brand-50 text-brand-700 border-brand-200',
         codeIcon: 'text-brand-700',
-        progressFill: isLowStock ? 'bg-accent-600' : 'bg-brand-600',
         ctaBtn: 'bg-brand-700 hover:bg-brand-800 text-white',
         Icon: Percent,
       }
@@ -138,7 +126,6 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
         typeLabel: 'Giảm tiền mặt',
         typeChip: 'bg-accent-50 text-accent-700 border-accent-200',
         codeIcon: 'text-accent-600',
-        progressFill: isLowStock ? 'bg-status-danger' : 'bg-accent-500',
         ctaBtn: 'bg-brand-700 hover:bg-brand-800 text-white',
         Icon: Banknote,
       };
@@ -237,7 +224,7 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
         <span className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-canvas border border-line" />
       </div>
 
-      {/* ── THÂN VÉ PHẢI: Mã Code, Điều kiện, Thanh tiến trình lượt & Nút thao tác ── */}
+      {/* ── THÂN VÉ PHẢI: Mã Code, Điều kiện, Trạng thái lượt & Nút thao tác ── */}
       <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3.5 min-w-0">
         <div className="space-y-2.5">
           {/* Dòng trên: Mã Code + Trạng thái hạn/lượt */}
@@ -298,25 +285,17 @@ const VoucherCard = ({ voucher, isCopied, isSaved, onCopy, onToggleSave, onUseNo
             </span>
           </div>
 
-          {/* Thanh tiến trình lượt còn lại */}
-          <div className="space-y-1 pt-0.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span
-                className={`font-semibold ${isLowStock ? 'text-accent-700' : 'text-ink-muted'
-                  }`}
-              >
-                {isLowStock ? 'Sắp hết lượt sử dụng' : 'Đang phát hành'}
-              </span>
-              <span className="font-semibold text-ink tabular-nums">
-                Còn {remainingQty} lượt
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-surface-subtle rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${theme.progressFill}`}
-                style={{ width: `${usageProgressPct}%` }}
-              />
-            </div>
+          {/* Trạng thái phát hành & lượt còn lại */}
+          <div className="flex items-center justify-between text-xs pt-0.5">
+            <span
+              className={`font-semibold ${isLowStock ? 'text-accent-700' : 'text-ink-muted'
+                }`}
+            >
+              {isLowStock ? 'Sắp hết lượt sử dụng' : 'Đang phát hành'}
+            </span>
+            <span className="font-semibold text-ink tabular-nums">
+              Còn {remainingQty} lượt
+            </span>
           </div>
         </div>
 
@@ -396,7 +375,10 @@ const VoucherSkeleton = () => (
           </div>
           <div className="h-5 w-3/4 bg-surface-subtle rounded" />
           <div className="h-4 w-2/3 bg-canvas rounded" />
-          <div className="h-1.5 w-full bg-surface-subtle rounded-full" />
+          <div className="flex justify-between pt-0.5">
+            <div className="h-3.5 w-24 bg-surface-subtle rounded" />
+            <div className="h-3.5 w-20 bg-surface-subtle rounded" />
+          </div>
           <div className="flex gap-2 pt-2">
             <div className="h-9 w-24 bg-surface-subtle rounded-xl" />
             <div className="h-9 flex-1 bg-surface-subtle rounded-xl" />
